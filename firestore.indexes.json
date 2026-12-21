@@ -1,0 +1,22 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "jobCards",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "settings", "fieldPath": "logo", "indexes": [] },
+    { "collectionGroup": "settingsVersions", "fieldPath": "logo", "indexes": [] },
+    { "collectionGroup": "estimates", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "invoices", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "invoices", "fieldPath": "snapshot", "indexes": [] },
+    { "collectionGroup": "creditNotes", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "jobCards", "fieldPath": "serviceNotes", "indexes": [] },
+    { "collectionGroup": "jobCards", "fieldPath": "inspectionNotes", "indexes": [] }
+  ]
+}

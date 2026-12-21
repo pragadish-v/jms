@@ -1,0 +1,459 @@
+rules_version = '2';
+
+// JMS CAR SERVICE - Firestore security rules
+// Only verified Google accounts listed in settings/access may read or write.
+// Finalized financial records are create-only. Counters only increase.
+// Rules are updated and reviewed at the end of every phase.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isGoogleUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAllowed() {
+      return isGoogleUser()
+        && email() in get(/databases/$(database)/documents/settings/access).data.emails;
+    }
+
+    function isServerTime(value) {
+      return value == request.time;
+    }
+
+    function onlyChanges(allowedKeys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys);
+    }
+
+    function isText(value, maxSize) {
+      return value is string && value.size() > 0 && value.size() <= maxSize;
+    }
+
+    function isOptionalText(value, maxSize) {
+      return value is string && value.size() <= maxSize;
+    }
+
+    // A lowercase search field must match the saved text exactly.
+    function isLowerOf(lowerValue, textValue, maxSize) {
+      return textValue is string
+        && lowerValue is string
+        && textValue.size() <= maxSize
+        && lowerValue == textValue.lower();
+    }
+
+    function isGstinOrEmpty(value) {
+      return value is string
+        && value.size() <= 15
+        && (value == '' || value.matches('^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'));
+    }
+
+    // ---------- Settings ----------
+    // Access allow-list. Managed only in the Firebase console.
+    match /settings/access {
+      allow read: if isAllowed();
+      allow write: if false;
+    }
+
+    // Business settings. The client writes them through an online transaction
+    // with a server timestamp and the signed-in email.
+    match /settings/{settingId} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed()
+        && settingId != 'access'
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['updatedAt', 'updatedBy'])
+        && isServerTime(request.resource.data.updatedAt)
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
+      allow delete: if false;
+    }
+
+    // Immutable logo versions referenced by finalized invoices.
+    match /settingsVersions/{versionId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['logo', 'createdAt', 'createdBy'])
+        && request.resource.data.logo is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email();
+      allow update, delete: if false;
+    }
+
+    // ---------- Customers and vehicles ----------
+    // Customer fields: name, nameLower, mobile (10 digits), address (optional),
+    // gstin (optional), createdAt, updatedAt, createdBy, updatedBy.
+    match /customers/{customerId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'name', 'nameLower', 'mobile', 'address', 'gstin',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.name, 120)
+        && isLowerOf(request.resource.data.nameLower, request.resource.data.name, 120)
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.matches('^[0-9]{10}$')
+        && isOptionalText(request.resource.data.address, 400)
+        && isGstinOrEmpty(request.resource.data.gstin)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email()
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
+      allow update: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'name', 'nameLower', 'mobile', 'address', 'gstin',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.name, 120)
+        && isLowerOf(request.resource.data.nameLower, request.resource.data.name, 120)
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.matches('^[0-9]{10}$')
+        && isOptionalText(request.resource.data.address, 400)
+        && isGstinOrEmpty(request.resource.data.gstin)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+    }
+
+    // Vehicle fields: regNo, make, makeLower, model, modelLower, year,
+    // customerId (owner), customerName (copy for lists), timestamps and emails.
+    match /vehicles/{vehicleId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'regNo', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'customerId', 'customerName',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && request.resource.data.regNo is string
+        && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
+        && isText(request.resource.data.make, 80)
+        && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
+        && isText(request.resource.data.model, 80)
+        && isLowerOf(request.resource.data.modelLower, request.resource.data.model, 80)
+        && request.resource.data.year is int
+        && request.resource.data.year >= 1900
+        && request.resource.data.year <= 2100
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email()
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
+      allow update: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'regNo', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'customerId', 'customerName',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && request.resource.data.regNo is string
+        && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
+        && isText(request.resource.data.make, 80)
+        && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
+        && isText(request.resource.data.model, 80)
+        && isLowerOf(request.resource.data.modelLower, request.resource.data.model, 80)
+        && request.resource.data.year is int
+        && request.resource.data.year >= 1900
+        && request.resource.data.year <= 2100
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+    }
+
+    // Deterministic uniqueness documents: mobile_<digits> and reg_<REGNO>.
+    // They are written only with their customer or vehicle. An old lookup is
+    // kept with active == false when a mobile or registration number changes.
+    match /lookups/{lookupId} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed()
+        && request.resource.data is map;
+      allow delete: if false;
+    }
+
+    // ---------- Job cards ----------
+    // Job card fields: number, customer, vehicle, complaint, odometer, fuel,
+    // status, notes, timestamps and emails.
+    match /jobCards/{jobCardId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'jobCardNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'complaint', 'odometer', 'fuelLevel',
+          'status', 'inspectionNotes', 'serviceNotes',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && request.resource.data.keys().hasAll([
+          'jobCardNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'complaint', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.jobCardNo, 40)
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && isLowerOf(request.resource.data.customerNameLower, request.resource.data.customerName, 120)
+        && request.resource.data.vehicleId is string
+        && request.resource.data.vehicleId.size() > 0
+        && request.resource.data.vehicleId.size() <= 128
+        && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+        && request.resource.data.vehicleRegNo is string
+        && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
+        && isText(request.resource.data.complaint, 1000)
+        && (request.resource.data.odometer == null || (request.resource.data.odometer is int && request.resource.data.odometer >= 0 && request.resource.data.odometer <= 999999))
+        && isOptionalText(request.resource.data.fuelLevel, 40)
+        && request.resource.data.status in [
+          'draft', 'received', 'estimate_sent', 'approved',
+          'in_progress', 'ready', 'delivered'
+        ]
+        && isOptionalText(request.resource.data.inspectionNotes, 4000)
+        && isOptionalText(request.resource.data.serviceNotes, 4000)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email()
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
+      allow update: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'jobCardNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'complaint', 'odometer', 'fuelLevel',
+          'status', 'inspectionNotes', 'serviceNotes',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.jobCardNo, 40)
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && isLowerOf(request.resource.data.customerNameLower, request.resource.data.customerName, 120)
+        && request.resource.data.vehicleId is string
+        && request.resource.data.vehicleId.size() > 0
+        && request.resource.data.vehicleId.size() <= 128
+        && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+        && request.resource.data.vehicleRegNo is string
+        && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
+        && isText(request.resource.data.complaint, 1000)
+        && (request.resource.data.odometer == null || (request.resource.data.odometer is int && request.resource.data.odometer >= 0 && request.resource.data.odometer <= 999999))
+        && isOptionalText(request.resource.data.fuelLevel, 40)
+        && request.resource.data.status in [
+          'draft', 'received', 'estimate_sent', 'approved',
+          'in_progress', 'ready', 'delivered'
+        ]
+        && isOptionalText(request.resource.data.inspectionNotes, 4000)
+        && isOptionalText(request.resource.data.serviceNotes, 4000)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.jobCardNo == resource.data.jobCardNo;
+      allow delete: if false;
+    }
+
+    // ---------- Estimates ----------
+    match /estimates/{estimateId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll([
+          'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'subtotal', 'totalGst', 'discount', 'roundOff', 'grandTotal',
+          'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.estimateNo, 40)
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && isLowerOf(request.resource.data.customerNameLower, request.resource.data.customerName, 120)
+        && request.resource.data.vehicleId is string
+        && request.resource.data.vehicleId.size() > 0
+        && request.resource.data.vehicleId.size() <= 128
+        && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+        && request.resource.data.vehicleRegNo is string
+        && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
+        && request.resource.data.date is string
+        && request.resource.data.validTill is string
+        && request.resource.data.items is list
+        && request.resource.data.subtotal is number
+        && request.resource.data.totalGst is number
+        && request.resource.data.discount is number
+        && request.resource.data.roundOff is number
+        && request.resource.data.grandTotal is number
+        && request.resource.data.status in ['draft', 'sent', 'approved', 'rejected']
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email()
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
+      allow update: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly([
+          'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(request.resource.data.estimateNo, 40)
+        && request.resource.data.customerId is string
+        && request.resource.data.customerId.size() > 0
+        && request.resource.data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(request.resource.data.customerId))
+        && isText(request.resource.data.customerName, 120)
+        && isLowerOf(request.resource.data.customerNameLower, request.resource.data.customerName, 120)
+        && request.resource.data.vehicleId is string
+        && request.resource.data.vehicleId.size() > 0
+        && request.resource.data.vehicleId.size() <= 128
+        && exists(/databases/$(database)/documents/vehicles/$(request.resource.data.vehicleId))
+        && request.resource.data.vehicleRegNo is string
+        && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
+        && request.resource.data.date is string
+        && request.resource.data.validTill is string
+        && request.resource.data.items is list
+        && request.resource.data.subtotal is number
+        && request.resource.data.totalGst is number
+        && request.resource.data.discount is number
+        && request.resource.data.roundOff is number
+        && request.resource.data.grandTotal is number
+        && request.resource.data.status in ['draft', 'sent', 'approved', 'rejected']
+        && request.resource.data.version is int
+        && request.resource.data.version >= 1
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.estimateNo == resource.data.estimateNo
+        && request.resource.data.version > resource.data.version;
+      allow delete: if false;
+    }
+
+    // ---------- Spare parts and stock ----------
+    match /parts/{partId} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.name is string
+        && request.resource.data.qty is number
+        && request.resource.data.qty >= 0;
+      allow delete: if false;
+    }
+
+    match /stockMovements/{movementId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['partId', 'qty', 'type', 'date'])
+        && request.resource.data.type in ['purchase', 'issued', 'adjustment', 'return']
+        && request.resource.data.qty is number;
+      allow update, delete: if false;
+    }
+
+    // ---------- Invoices and payments ----------
+    // Finalized invoices are never edited or deleted.
+    // Only the payment summary fields may change, through the payment transaction.
+    match /invoices/{invoiceId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['invoiceNo', 'grandTotal', 'items', 'date'])
+        && request.resource.data.invoiceNo is string
+        && request.resource.data.grandTotal is number
+        && request.resource.data.items is list;
+      allow update: if isAllowed()
+        && onlyChanges(['paidAmount', 'balance', 'status', 'updatedAt'])
+        && request.resource.data.grandTotal == resource.data.grandTotal
+        && request.resource.data.invoiceNo == resource.data.invoiceNo
+        && request.resource.data.status in ['unpaid', 'partial', 'paid'];
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['invoiceId', 'amount', 'method', 'receiptNo', 'date'])
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+      allow update, delete: if false;
+    }
+
+    match /creditNotes/{creditNoteId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.keys().hasAll(['invoiceId', 'amount', 'date'])
+        && request.resource.data.amount is number;
+      allow update, delete: if false;
+    }
+
+    // ---------- Counters (increase only) ----------
+    match /counters/{counterId} {
+      allow read: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data is map
+        && request.resource.data.value is int
+        && request.resource.data.value >= 1;
+      allow update: if isAllowed()
+        && onlyChanges(['value', 'updatedAt'])
+        && request.resource.data.value is int
+        && request.resource.data.value > resource.data.value;
+      allow delete: if false;
+    }
+
+    // ---------- Stats summary ----------
+    match /stats/{statId} {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed() && request.resource.data is map;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,917 @@
+import { jsPDF } from 'jspdf'
+import autoTable from 'jspdf-autotable'
+import { makeQrDataUrl } from '../qr/generate.js'
+import { buildQrPayloads } from '../qr/links.js'
+import { formatDate, formatIndianNumber } from '../utils/format.js'
+import { isNoChargeLine } from '../utils/estimates.js'
+
+// A4 portrait, millimetres.
+const PAGE_W = 210
+const PAGE_H = 297
+const M = 12
+const CONTENT_W = PAGE_W - 2 * M
+
+const CONTACT_H = 14
+const CONTACT_Y = 265
+const FOOTER_LINE_Y = 283
+const FOOTER_TEXT_Y = 287
+const BOTTOM = CONTACT_Y - 4 // content must end here
+
+const NAVY = [17, 39, 90]
+const BLUE = [37, 99, 235]
+const LIGHT_BLUE = [219, 234, 254]
+const PALE = [238, 244, 252]
+const LINE = [203, 213, 225]
+const SLATE = [51, 65, 85]
+const MUTED = [100, 116, 139]
+const GREEN = [22, 122, 88]
+
+const COL = [9, 68, 22, 15, 24, 27, 21] // # Description Category Qty Rate Amount GST = 186
+
+const rupee = '\u20B9'
+
+function numberText(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  return formatIndianNumber(n, 2)
+}
+
+function round2(value) {
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+}
+
+const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries' }
+
+function categoryLabel(value) {
+  const key = String(value || '').toLowerCase()
+  return CATEGORY_LABELS[key] || ''
+}
+
+// Rows for the item table. Group headings carry the group number in the #
+// column and the group subtotal in the Amount column. No-charge lines show "Incl.".
+export function buildPdfRows(estimate) {
+  const rows = []
+  const groups = Array.isArray(estimate && estimate.items) ? estimate.items : []
+  let number = 0
+  for (const group of groups) {
+    const lines = Array.isArray(group && group.lines) ? group.lines : []
+    if (lines.length === 0) continue
+    number += 1
+    const total = lines.reduce((sum, line) => sum + (Number(line && line.amount) || 0), 0)
+    const subtotal = group && typeof group.subtotal === 'number' ? group.subtotal : total
+    const rawHeading = String((group && group.heading) || '').trim()
+    rows.push({ type: 'group', number, heading: rawHeading, subtotal: round2(subtotal) })
+    for (const line of lines) {
+      const noCharge = isNoChargeLine(line)
+      rows.push({
+        type: 'line',
+        description: String(line.description || ''),
+        category: categoryLabel(line.category),
+        qty: numberText(line.qty),
+        rate: noCharge ? 'Incl.' : line.rate === '' || line.rate == null ? '' : numberText(line.rate),
+        amount: noCharge ? 'Incl.' : line.amount == null || line.amount === '' ? '' : numberText(line.amount),
+        gst: noCharge || line.gstPercent == null ? '' : `${Number(line.gstPercent)}%`,
+        noCharge,
+      })
+    }
+  }
+  return rows
+}
+
+// Summary rows in order. Discount and Round Off only when not zero. Category
+// subtotals are rendered as a separate strip below the box.
+export function buildPdfSummary(estimate, settings) {
+  const e = estimate || {}
+  const rates = Array.isArray(e.gstByRate) ? e.gstByRate.filter((r) => r && Number.isFinite(Number(r.amount))) : []
+  const rows = [{ label: 'Subtotal (Before Tax)', value: round2(e.subtotal) }]
+  for (const rate of rates) {
+    rows.push({ label: `GST (${Number(rate.percent)}%)`, value: round2(rate.amount) })
+  }
+  const discount = round2(e.discount)
+  if (discount !== 0) rows.push({ label: 'Discount', value: discount })
+  const roundOff = round2(e.roundOff)
+  if (roundOff !== 0) rows.push({ label: 'Round Off', value: roundOff })
+  rows.push({ label: 'Grand Total', value: round2(e.grandTotal), grand: true })
+  return rows
+}
+
+async function loadFont(doc) {
+  try {
+    const res = await fetch('/fonts/NotoSans-Regular.ttf')
+    if (!res.ok) throw new Error('font fetch failed')
+    const buffer = await res.arrayBuffer()
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+    const chunk = 0x8000
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk))
+    }
+    doc.addFileToVFS('NotoSans-Regular.ttf', btoa(binary))
+    doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal')
+    doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'bold')
+    return 'NotoSans'
+  } catch {
+    return 'helvetica'
+  }
+}
+
+function strong(doc, text, x, y, options) {
+  doc.text(text, x, y, options)
+  doc.text(text, x + 0.18, y, options)
+}
+
+function fitOneLine(doc, text, width) {
+  return (wrapLines(doc, text, width, 1)[0]) || ''
+}
+
+function wrapLines(doc, text, width, maxLines) {
+  const value = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!value) return []
+  let lines = doc.splitTextToSize(value, width)
+  if (maxLines && lines.length > maxLines) {
+    lines = lines.slice(0, maxLines)
+    const last = lines[maxLines - 1]
+    lines[maxLines - 1] = `${last.replace(/\s+\S*$/, '').trim()}...`
+  }
+  return lines
+}
+
+async function imageAspect(dataUrl) {
+  if (typeof Image === 'undefined') return 1
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1)
+    img.onerror = () => resolve(1)
+    img.src = dataUrl
+  })
+}
+
+function drawPin(doc, x, y, size = 3.5) {
+  const r = size * 0.32
+  doc.setFillColor(...BLUE)
+  doc.circle(x, y - r * 0.6, r, 'F')
+  doc.triangle(x - r, y - r * 0.3, x + r, y - r * 0.3, x, y + r * 1.6, 'F')
+  doc.setFillColor(255, 255, 255)
+  doc.circle(x, y - r * 0.6, r * 0.36, 'F')
+}
+
+function drawPhoneIcon(doc, x, y, size = 3.5) {
+  const w = size * 0.5
+  const h = size * 0.85
+  doc.setFillColor(...BLUE)
+  doc.roundedRect(x - w / 2, y - h / 2, w, h, w * 0.25, w * 0.25, 'F')
+  doc.setFillColor(255, 255, 255)
+  doc.rect(x - w * 0.25, y - h * 0.2, w * 0.5, h * 0.5, 'F')
+}
+
+function drawMailIcon(doc, x, y, size = 3.5) {
+  const w = size * 0.85
+  const h = size * 0.6
+  doc.setDrawColor(...BLUE)
+  doc.setLineWidth(0.35)
+  doc.rect(x - w / 2, y - h / 2, w, h)
+  doc.line(x - w / 2, y - h / 2, x, y + h / 2 - 0.2)
+  doc.line(x + w / 2, y - h / 2, x, y + h / 2 - 0.2)
+}
+
+function drawDocIcon(doc, x, y) {
+  doc.setFillColor(255, 255, 255)
+  doc.roundedRect(x, y, 7, 9, 1, 1, 'F')
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.35)
+  for (let i = 0; i < 4; i += 1) doc.line(x + 1.4, y + 2 + i * 1.6, x + 5.6, y + 2 + i * 1.6)
+}
+
+function drawPersonIcon(doc, x, y) {
+  doc.setFillColor(255, 255, 255)
+  doc.circle(x, y - 1.4, 0.9, 'F')
+  doc.ellipse(x, y + 0.9, 1.7, 1.4, 'F')
+}
+
+function drawCarIcon(doc, x, y) {
+  doc.setFillColor(255, 255, 255)
+  doc.roundedRect(x - 2.4, y - 0.2, 4.8, 1.9, 0.6, 0.6, 'F')
+  doc.roundedRect(x - 1.6, y - 1.7, 3.2, 1.8, 0.8, 0.8, 'F')
+  doc.setFillColor(...NAVY)
+  doc.circle(x - 1.4, y + 1.9, 0.55, 'F')
+  doc.circle(x + 1.4, y + 1.9, 0.55, 'F')
+}
+
+function drawCheckBadge(doc, x, y) {
+  doc.setFillColor(...BLUE)
+  doc.circle(x, y, 2.1, 'F')
+  doc.setDrawColor(255, 255, 255)
+  doc.setLineWidth(0.55)
+  doc.line(x - 1, y + 0.1, x - 0.3, y + 0.9)
+  doc.line(x - 0.3, y + 0.9, x + 1.1, y - 0.9)
+}
+
+export async function drawHeader(doc, settings, documentType) {
+  const profile = (settings && settings.profile) || {}
+  const logo = (settings && settings.logo) || ''
+
+  const fontList = typeof doc.getFontList === 'function' ? doc.getFontList() : {}
+  const font = fontList && fontList['NotoSans'] ? 'NotoSans' : 'helvetica'
+
+  const type = String(documentType || 'estimate').toLowerCase()
+  const isInvoiceLike = type.includes('invoice') || type.includes('receipt') || type.includes('tax')
+
+  const gstinText = String(profile.gstin || '').trim().toUpperCase()
+  const showGstin = isInvoiceLike
+    ? Boolean(gstinText)
+    : (Boolean(profile.showGstinOnEstimates) && Boolean(gstinText))
+
+  const regName = String(profile.tradeName || profile.legalName || '').trim()
+
+  const boxes = []
+  const addBox = (box) => boxes.push(box)
+  const PT = 0.3527777778
+
+  // Decoration FIRST, in extreme top-right corner (y 0..9, x 140..210).
+  addBox({ id: 'decoration', x: 140, y: 0, w: 70, h: 9, truncated: false })
+  doc.setFillColor(...PALE)
+  doc.triangle(170, 0, PAGE_W, 0, PAGE_W, 9, 'F')
+  doc.setFillColor(219, 234, 254)
+  doc.triangle(190, 0, PAGE_W, 0, PAGE_W, 5, 'F')
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.8)
+  doc.line(175, 9, PAGE_W, 0)
+  doc.setLineWidth(0.3)
+  doc.line(180, 9, PAGE_W, 3)
+
+  // Logo slot.
+  const logoBox = { id: 'logo', x: 12, y: 10, w: 36, h: 22, truncated: false }
+  addBox(logoBox)
+  const logoAspect = logo ? await imageAspect(logo) : 1
+  if (logo) {
+    let w = 36
+    let h = 22
+    if (logoAspect > 1) h = 36 / logoAspect
+    else w = 22 * logoAspect
+    try {
+      const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
+      const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
+      doc.addImage(logo, fmt, 12 + (36 - w) / 2, 10 + (22 - h) / 2, w, h)
+    } catch {
+      // Ignore a broken logo.
+    }
+  }
+
+  const textX = 54
+  const centreW = 84
+
+  // Business name.
+  doc.setTextColor(...NAVY)
+  doc.setFont(font, 'normal')
+  doc.setFontSize(24)
+  const rawName = String(profile.businessName || 'JMS CAR SERVICE').trim()
+  const nameText = fitOneLine(doc, rawName, centreW)
+  const nameTruncated = nameText.endsWith('...') || (rawName.length > 0 && nameText.replace(/\.\.\.$/, '').trim().length < rawName.length)
+  const nameW = doc.getTextWidth(nameText)
+  addBox({ id: 'businessName', x: textX, y: 20 - 24 * PT * 0.8, w: nameW, h: 24 * PT * 1.1, truncated: nameTruncated })
+  strong(doc, nameText, textX, 20)
+
+  // Tagline.
+  let taglineY = 26
+  const taglineText = String(profile.tagline || '').trim()
+  let taglineTruncated = false
+  if (taglineText) {
+    doc.setTextColor(...BLUE)
+    let size = 12
+    let lines = []
+    while (size > 10) {
+      doc.setFontSize(size)
+      const cand = doc.splitTextToSize(taglineText, centreW)
+      if (cand.length <= 2) {
+        lines = cand
+        break
+      }
+      size -= 0.5
+    }
+    if (lines.length === 0) {
+      doc.setFontSize(size)
+      lines = doc.splitTextToSize(taglineText, centreW)
+    }
+    if (lines.length > 2) {
+      lines = wrapLines(doc, taglineText, centreW, 2)
+      taglineTruncated = true
+    }
+    if (lines.some((l) => String(l).endsWith('...'))) taglineTruncated = true
+    const pitch = size * 0.45
+    const h = lines.length * pitch
+    doc.setFontSize(size)
+    try {
+      doc.saveGraphicsState()
+      doc.setCurrentTransformationMatrix(new doc.Matrix(1, 0, 0.18, 1, 0, 0))
+      lines.forEach((line, i) => strong(doc, line, textX, taglineY + i * pitch))
+      doc.restoreGraphicsState()
+    } catch {
+      lines.forEach((line, i) => strong(doc, line, textX, taglineY + i * pitch))
+    }
+    addBox({ id: 'tagline', x: textX, y: taglineY - size * PT * 0.8, w: centreW, h, truncated: taglineTruncated })
+    taglineY += h + 1
+  }
+
+  // Extra header line.
+  if (profile.showExtraHeaderLine && profile.extraHeaderLine) {
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.5)
+    doc.setTextColor(...MUTED)
+    const extra = fitOneLine(doc, profile.extraHeaderLine, centreW)
+    const extraTrunc = extra.endsWith('...')
+    doc.text(extra, textX, taglineY)
+    addBox({ id: 'extraHeaderLine', x: textX, y: taglineY - 8.5 * PT * 0.8, w: doc.getTextWidth(extra), h: 8.5 * PT * 1.1, truncated: extraTrunc })
+    taglineY += 4
+  }
+
+  // Thin navy rule.
+  const ruleY = (taglineText || (profile.showExtraHeaderLine && profile.extraHeaderLine)) ? taglineY + 1 : 26
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.4)
+  doc.line(54, ruleY, 138, ruleY)
+  addBox({ id: 'rule', x: 54, y: ruleY - 0.2, w: 84, h: 0.4, truncated: false })
+
+  // Contact block.
+  doc.setFont(font, 'normal')
+  doc.setFontSize(9.5)
+  doc.setTextColor(...SLATE)
+  const iconSize = 4
+  const textMaxW = 77.5
+  const contactX = 54
+  const textXc = 60.5
+  let rowY = ruleY + 5
+
+  // Row 1: address.
+  if (profile.address) {
+    const addrRaw = String(profile.address).trim()
+    const addrLines = wrapLines(doc, addrRaw, textMaxW, 2)
+    const addrTrunc = addrLines.some((l) => String(l).endsWith('...'))
+    drawPin(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
+    addrLines.forEach((l, i) => doc.text(l, textXc, rowY + i * 4))
+    const rowH = 7 + (addrLines.length - 1) * 4
+    addBox({ id: 'contactRow1Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
+    addBox({ id: 'contactRow1Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: textMaxW, h: addrLines.length * 4, truncated: addrTrunc })
+    rowY += rowH
+  }
+
+  // Row 2: phone.
+  if (profile.phone) {
+    drawPhoneIcon(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
+    doc.text(String(profile.phone), textXc, rowY)
+    addBox({ id: 'contactRow2Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
+    addBox({ id: 'contactRow2Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: doc.getTextWidth(String(profile.phone)), h: 9.5 * PT * 1.1, truncated: false })
+    rowY += 7
+  }
+
+  // Row 3: email.
+  if (profile.email) {
+    const emailRaw = String(profile.email).trim()
+    const emailLines = wrapLines(doc, emailRaw, textMaxW, 2)
+    const emailTrunc = emailLines.some((l) => String(l).endsWith('...'))
+    drawMailIcon(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
+    emailLines.forEach((l, i) => doc.text(l, textXc, rowY + i * 4))
+    addBox({ id: 'contactRow3Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
+    addBox({ id: 'contactRow3Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: textMaxW, h: emailLines.length * 4, truncated: emailTrunc })
+    rowY += 7 + (emailLines.length - 1) * 4
+  }
+
+  // GSTIN plain text (no box).
+  if (showGstin) {
+    doc.setFont(font, 'bold')
+    doc.setFontSize(10.5)
+    doc.setTextColor(...NAVY)
+    const gstLine = `GSTIN: ${gstinText}`
+    const gstW = doc.getTextWidth(gstLine)
+    doc.text(gstLine, 198, 14, { align: 'right' })
+    addBox({ id: 'gstin', x: 198 - gstW, y: 14 - 10.5 * PT * 0.8, w: gstW, h: 10.5 * PT * 1.1, truncated: false })
+
+    if (isInvoiceLike && regName) {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(8)
+      doc.setTextColor(...MUTED)
+      const regLines = wrapLines(doc, regName, 56, 2)
+      const regTrunc = regLines.some((l) => String(l).endsWith('...'))
+      const regMaxW = regLines.reduce((m, l) => Math.max(m, doc.getTextWidth(l)), 0)
+      regLines.forEach((l, i) => doc.text(l, 198, 19 + i * (8 * 0.42), { align: 'right' }))
+      addBox({ id: 'registeredName', x: 198 - regMaxW, y: 19 - 8 * PT * 0.8, w: regMaxW, h: regLines.length * 8 * 0.42, truncated: regTrunc })
+    }
+  }
+
+  const lowestBottom = boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0)
+  const bottomY = lowestBottom + 5
+
+  doc.setTextColor(0, 0, 0)
+  return { boxes, bottomY }
+}
+
+
+export async function generateEstimatePdf(estimate, settings, customer, vehicle) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+  const font = await loadFont(doc)
+
+  const profile = (settings && settings.profile) || {}
+  const policies = (settings && settings.policies) || {}
+  const payment = (settings && settings.payment) || {}
+  const businessName = profile.businessName || 'JMS CAR SERVICE'
+
+  const qr = buildQrPayloads(settings)
+  const [upiImage, reviewImage, mapsImage] = await Promise.all([
+    qr.upi ? makeQrDataUrl(qr.upi, 240) : Promise.resolve(''),
+    qr.review ? makeQrDataUrl(qr.review, 240) : Promise.resolve(''),
+    qr.maps ? makeQrDataUrl(qr.maps, 240) : Promise.resolve(''),
+  ])
+
+  const logo = (settings && settings.logo) || ''
+  const logoAspect = logo ? await imageAspect(logo) : 1
+
+  const summary = buildPdfSummary(estimate, settings)
+  const rows = buildPdfRows(estimate)
+  const termsText = String(estimate.terms || policies.estimateFooter || policies.quotationFooter || '').trim()
+
+  const customerName = (customer && customer.name) || estimate.customerName || ''
+  const customerMobile = (customer && customer.mobile) || ''
+  const customerAddress = (customer && customer.address) || ''
+  const vehicleReg = (vehicle && vehicle.regNo) || estimate.vehicleRegNo || ''
+  const vehicleMake = vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : ''
+  const kilometres = estimate.odometer != null && estimate.odometer !== '' ? `${formatIndianNumber(estimate.odometer, 0)} km` : '-'
+
+  const state = { y: 0 }
+
+  function drawSlimHeader() {
+    doc.setFillColor(...NAVY)
+    doc.rect(0, 0, PAGE_W, 14, 'F')
+    doc.setFont(font, 'normal')
+    doc.setFontSize(9)
+    doc.setTextColor(255, 255, 255)
+    strong(doc, businessName, M, 9)
+    doc.setFontSize(8)
+    const line = [estimate.estimateNo, customerName, vehicleReg].filter(Boolean).join('  ·  ')
+    doc.text(fitOneLine(doc, line, 90), PAGE_W - M, 9, { align: 'right' })
+    doc.setTextColor(0, 0, 0)
+    state.y = 20
+  }
+
+  function drawTitleBar() {
+    const y = state.y
+    doc.setFillColor(...NAVY)
+    doc.roundedRect(M, y, CONTENT_W, 16, 2, 2, 'F')
+
+    drawDocIcon(doc, M + 5, y + 5)
+    doc.setTextColor(255, 255, 255)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(16.5)
+    strong(doc, 'ESTIMATE / QUOTATION', M + 15, y + 12.4)
+
+    doc.setDrawColor(120, 145, 200)
+    doc.setLineWidth(0.4)
+    doc.line(M + 112, y + 4, M + 112, y + 15)
+
+    const labels = [
+      ['Estimate No.', estimate.estimateNo || '\u2014'],
+      ['Date', formatDate(estimate.date) || '\u2014'],
+      ['Valid Till', formatDate(estimate.validTill) || '\u2014'],
+    ]
+    let ly = y + 6.6
+    doc.setFontSize(8.2)
+    labels.forEach(([label, value]) => {
+      doc.setTextColor(190, 208, 240)
+      doc.text(label, M + 117, ly)
+      doc.setTextColor(255, 255, 255)
+      doc.text(String(value), M + 147, ly)
+      ly += 4.5
+    })
+    state.y = y + 18
+  }
+
+  function drawDetailsCards() {
+    const y = state.y
+    const h = 20
+    const gap = 4
+    const cardW = (CONTENT_W - gap) / 2
+    const x2 = M + cardW + gap
+
+    const card = (x) => {
+      doc.setFillColor(255, 255, 255)
+      doc.setDrawColor(...LINE)
+      doc.setLineWidth(0.35)
+      doc.roundedRect(x, y, cardW, h, 2, 2, 'FD')
+    }
+    card(M)
+    card(x2)
+
+    const tab = (x, label, icon) => {
+      doc.setFillColor(...NAVY)
+      doc.roundedRect(x, y, 46, 7.5, 2, 2, 'F')
+      doc.rect(x, y + 5.5, 46, 2, 'F')
+      icon(doc, x + 4.5, y + 3.9)
+      doc.setTextColor(255, 255, 255)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(8.8)
+      strong(doc, label, x + 8, y + 5)
+      doc.setTextColor(0, 0, 0)
+    }
+    tab(M, 'Customer Details', drawPersonIcon)
+    tab(x2, 'Vehicle Details', drawCarIcon)
+
+    const row = (x, label, value, rowY) => {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(8.6)
+      doc.setTextColor(...MUTED)
+      doc.text(label, x + 3, rowY)
+      doc.text(':', x + 24, rowY)
+      doc.setTextColor(...SLATE)
+      doc.text(fitOneLine(doc, value, cardW - 28), x + 27, rowY)
+    }
+
+    row(M, 'Name', customerName, y + 13)
+    row(M, 'Mobile', customerMobile, y + 18)
+    row(M, 'Address', customerAddress, y + 23)
+
+    row(x2, 'Reg. No.', vehicleReg, y + 13)
+    row(x2, 'Make & Model', vehicleMake, y + 18)
+    row(x2, 'Kilometres', kilometres, y + 23)
+
+    state.y = y + h + 5
+  }
+
+  function rowHeight(row) {
+    doc.setFont(font, 'normal')
+    if (row.type === 'group') {
+      doc.setFontSize(9)
+      const lines = doc.splitTextToSize(row.heading || ' ', COL[1] + COL[2] - 4).length
+      return Math.max(5.8, lines * 3.6 + 2.3)
+    }
+    doc.setFontSize(8.5)
+    const lines = doc.splitTextToSize(row.description || ' ', COL[1] - 3.2).length
+    return Math.max(5.8, lines * 3.6 + 2.3)
+  }
+
+  function bodyFor(slice) {
+    return slice.map((row) => {
+      if (row.type === 'group') {
+        return [
+          { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, halign: 'center' } },
+          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9 } },
+          { content: '', styles: { fillColor: LIGHT_BLUE } },
+          { content: '', styles: { fillColor: LIGHT_BLUE } },
+          { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, halign: 'right' } },
+          { content: '', styles: { fillColor: LIGHT_BLUE } },
+        ]
+      }
+      const base = row.noCharge ? { textColor: MUTED } : {}
+      return [
+        { content: '', styles: base },
+        { content: row.description, styles: base },
+        { content: row.category, styles: { ...base, halign: 'center' } },
+        { content: row.qty, styles: { ...base, halign: 'right' } },
+        { content: row.rate, styles: { ...base, halign: 'right' } },
+        { content: row.amount, styles: { ...base, halign: 'right' } },
+        { content: row.gst, styles: { ...base, halign: 'right' } },
+      ]
+    })
+  }
+
+  function drawTableHeaderRow(y) {
+    doc.setFillColor(...NAVY)
+    doc.rect(M, y, CONTENT_W, 7.5, 'F')
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.6)
+    doc.setTextColor(255, 255, 255)
+    const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
+    let x = M
+    headers.forEach((label, i) => {
+      const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
+      const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
+      doc.text(label, tx, y + 5, { align })
+      x += COL[i]
+    })
+    state.y = y + 7.5
+  }
+
+  function drawTableSlice(slice, y) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M, bottom: 0 },
+      tableWidth: CONTENT_W,
+      theme: 'grid',
+      body: bodyFor(slice),
+      styles: {
+        font,
+        fontSize: 8.5,
+        cellPadding: { top: 1.2, right: 1.6, bottom: 1.2, left: 1.6 },
+        lineColor: [241, 245, 249],
+        lineWidth: 0.15,
+        textColor: SLATE,
+        overflow: 'linebreak',
+        valign: 'middle',
+      },
+      columnStyles: {
+        0: { cellWidth: COL[0], halign: 'center' },
+        1: { cellWidth: COL[1], halign: 'left' },
+        2: { cellWidth: COL[2], halign: 'center' },
+        3: { cellWidth: COL[3], halign: 'right' },
+        4: { cellWidth: COL[4], halign: 'right' },
+        5: { cellWidth: COL[5], halign: 'right' },
+        6: { cellWidth: COL[6], halign: 'right' },
+      },
+      rowPageBreak: 'avoid',
+      showHead: 'never',
+    })
+    state.y = doc.lastAutoTable.finalY
+  }
+
+  const summaryH = summary.filter((row) => !row.grand).length * 5.8 + 8.0
+  const reservedEnd = summaryH + 8
+
+  function drawTable() {
+    drawTableHeaderRow(state.y)
+    const heights = rows.map(rowHeight)
+    let index = 0
+    while (index < rows.length) {
+      const available = BOTTOM - reservedEnd - state.y
+      const slice = []
+      let used = 0
+      while (index < rows.length) {
+        if (used + heights[index] > available && slice.length > 0) break
+        slice.push(rows[index])
+        used += heights[index]
+        index += 1
+      }
+      if (slice.length === 0 && index < rows.length) {
+        // force at least one row
+        slice.push(rows[index])
+        used += heights[index]
+        index += 1
+      }
+      drawTableSlice(slice, state.y)
+      if (index < rows.length) {
+        doc.addPage()
+        drawSlimHeader()
+        drawTableHeaderRow(state.y)
+      }
+    }
+    state.y += 4
+  }
+
+  // ----- End block helpers -----
+  const upiH = 26
+  const summaryW = 96
+  const leftColW = CONTENT_W - summaryW - 6
+  const termsW = leftColW
+
+  function drawUpiCard(x, y, width, height) {
+    doc.setFillColor(...PALE)
+    doc.setDrawColor(...LIGHT_BLUE)
+    doc.setLineWidth(0.4)
+    doc.roundedRect(x, y, width, height, 2, 2, 'FD')
+    if (upiImage) {
+      try {
+        doc.addImage(upiImage, 'PNG', x + 3, y + 3, 22, 22)
+      } catch {
+        // Ignore a failed QR image.
+      }
+    }
+    doc.setTextColor(...NAVY)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(10)
+    strong(doc, 'Pay by UPI', x + 28, y + 9)
+    doc.setFontSize(7.4)
+    doc.setTextColor(...MUTED)
+    doc.text('Scan the QR code to pay', x + 28, y + 14)
+    doc.setFillColor(255, 255, 255)
+    doc.roundedRect(x + 28, y + 17, width - 31, 7.5, 3.6, 3.6, 'F')
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.3)
+    doc.roundedRect(x + 28, y + 17, width - 31, 7.5, 3.6, 3.6, 'S')
+    doc.setTextColor(...NAVY)
+    doc.setFontSize(7.6)
+    doc.text(fitOneLine(doc, payment.upiId, width - 35), x + 28 + (width - 31) / 2, y + 22, { align: 'center' })
+    doc.setTextColor(0, 0, 0)
+  }
+
+  function drawSummary(x, y, width) {
+    const rowH = 5.8
+    const bandH = 8.0
+    const body = summary.filter((row) => !row.grand)
+    const height = body.length * rowH + bandH
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.4)
+    doc.roundedRect(x, y, width, height, 1.5, 1.5, 'FD')
+
+    doc.setFont(font, 'normal')
+    let ry = y + 4.4
+    body.forEach((row) => {
+      doc.setFontSize(8.6)
+      doc.setTextColor(...SLATE)
+      doc.text(row.label, x + 3, ry)
+      doc.setTextColor(...NAVY)
+      doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
+      doc.setDrawColor(226, 232, 240)
+      doc.setLineWidth(0.2)
+      doc.line(x + 1.5, ry + 2.1, x + width - 1.5, ry + 2.1)
+      ry += rowH
+    })
+
+    doc.setFillColor(...NAVY)
+    doc.roundedRect(x, y + height - bandH, width, bandH, 1.5, 1.5, 'F')
+    doc.rect(x, y + height - bandH, width, 2, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(9.5)
+    strong(doc, 'Grand Total', x + 3, y + height - 3.2)
+    doc.setFontSize(10.5)
+    strong(doc, `${rupee} ${numberText(estimate.grandTotal)}`, x + width - 3, y + height - 3.1, { align: 'right' })
+    doc.setTextColor(0, 0, 0)
+    return height
+  }
+
+  function termsBlockHeight(width) {
+    if (!termsText) return 0
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.6)
+    const lines = doc.splitTextToSize(termsText, width - 7)
+    return 11.0 + lines.length * 3.3 + 2
+  }
+
+  function drawTerms(x, y, width) {
+    if (!termsText) return 0
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.6)
+    const lines = doc.splitTextToSize(termsText, width - 7)
+    const height = 11.0 + lines.length * 3.3 + 2
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.35)
+    doc.roundedRect(x, y, width, height, 1.5, 1.5, 'S')
+    drawCheckBadge(doc, x + 5, y + 5.5)
+    doc.setTextColor(...NAVY)
+    doc.setFontSize(9)
+    strong(doc, 'Terms & Conditions', x + 9, y + 6.9)
+
+    doc.setTextColor(...SLATE)
+    doc.setFontSize(7.6)
+    let ty = y + 13
+    lines.forEach((line, i) => {
+      const prefix = lines.length > 1 ? `${i + 1}. ` : ''
+      doc.text(`${prefix}${line}`.trim(), x + 3.5, ty)
+      ty += 3.0
+    })
+    doc.setTextColor(0, 0, 0)
+    return height
+  }
+
+  function drawQrCard(x, y, width, height, image, title) {
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.35)
+    doc.roundedRect(x, y, width, height, 1.5, 1.5, 'S')
+    if (image) {
+      try {
+        const qrSize = 20
+        doc.addImage(image, 'PNG', x + (width - qrSize) / 2, y + 2.5, qrSize, qrSize)
+      } catch {
+        // Ignore a failed QR image.
+      }
+    }
+    doc.setTextColor(...NAVY)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.2)
+    strong(doc, title, x + width / 2, y + height - 2, { align: 'center' })
+    doc.setTextColor(0, 0, 0)
+  }
+
+  function drawOfWhichStrip(x, y, width) {
+    const spares = round2(estimate.sparesSubtotal)
+    const labour = round2(estimate.labourSubtotal)
+    const mach = round2(estimate.machineriesSubtotal)
+    const show = Boolean(policies.showCategorySubtotals) || spares !== 0 || labour !== 0 || mach !== 0
+    if (!show) return 0
+    const h = 7
+    doc.setFillColor(241, 245, 249)
+    doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.6)
+    doc.setTextColor(...MUTED)
+    doc.text('Of which:', x + 3, y + 4.6)
+    let cx = x + 22
+    const items = [
+      ['Spares', spares],
+      ['Labour', labour],
+      ['Machineries', mach],
+    ]
+    items.forEach(([label, value]) => {
+      doc.setTextColor(...MUTED)
+      doc.text(`${label}:`, cx, y + 4.6)
+      cx += doc.getTextWidth(`${label}:`) + 1.5
+      doc.setTextColor(...SLATE)
+      doc.text(`${rupee} ${numberText(value)}`, cx, y + 4.6)
+      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 6
+    })
+    doc.setTextColor(0, 0, 0)
+    return h
+  }
+
+  function drawStrip(y) {
+    const cardW = 42
+    const cardH = 27
+    const gap = 4
+    const slogan = String(policies.footerSlogan || 'Drive Safe... Always!').trim()
+    const leftPresent = Boolean(reviewImage)
+    const rightPresent = Boolean(mapsImage)
+    const leftSlot = leftPresent ? cardW + gap : 0
+    const rightSlot = rightPresent ? cardW + gap : 0
+    const sloganW = CONTENT_W - leftSlot - rightSlot
+    let cx = M
+    if (leftPresent) {
+      drawQrCard(cx, y, cardW, cardH, reviewImage, 'Rate Us on Google')
+      cx += cardW + gap
+    }
+    if (slogan) {
+      doc.setTextColor(...NAVY)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(11)
+      strong(doc, slogan, cx + sloganW / 2, y + cardH / 2, { align: 'center' })
+      doc.setDrawColor(...GREEN)
+      doc.setLineWidth(0.6)
+      const sw = doc.getTextWidth(slogan)
+      doc.line(cx + sloganW / 2 - sw / 2, y + cardH / 2 + 1.6, cx + sloganW / 2 + sw / 2, y + cardH / 2 + 1.6)
+      doc.setTextColor(0, 0, 0)
+    }
+    cx += sloganW + gap
+    if (rightPresent) {
+      drawQrCard(cx, y, cardW, cardH, mapsImage, 'Find Us on Maps')
+    }
+    return cardH
+  }
+
+  function drawEndBlock() {
+    const showUpi = Boolean(upiImage)
+    const termsH = termsBlockHeight(termsW)
+    const leftColH = (showUpi ? upiH : 0) + (termsH > 0 ? 2 + termsH : 0)
+    const stripH = 27
+    const totalH = Math.max(leftColH, summaryH) + 2 + stripH
+
+    if (state.y + totalH > CONTACT_Y) {
+      doc.addPage()
+      drawSlimHeader()
+    }
+
+    const y = state.y
+    if (showUpi) drawUpiCard(M, y, leftColW, upiH)
+    if (termsText) drawTerms(M, y + (showUpi ? upiH + 6 : 0), termsW)
+    drawSummary(M + CONTENT_W - summaryW, y, summaryW)
+    drawOfWhichStrip(M + CONTENT_W - summaryW, y + summaryH + 2, summaryW)
+
+    const bottomY = y + Math.max(leftColH, summaryH) + 2
+    drawStrip(bottomY)
+    state.y = bottomY + stripH + 4
+  }
+
+  function drawContactBar() {
+    doc.setFillColor(...NAVY)
+    doc.rect(0, CONTACT_Y, PAGE_W, CONTACT_H, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.6)
+    let x = M
+    if (profile.phone) {
+      drawPhoneIcon(doc, x + 1.5, CONTACT_Y + 8.4)
+      doc.text(String(profile.phone), x + 4.5, CONTACT_Y + 8.6)
+      x += 4.5 + doc.getTextWidth(String(profile.phone)) + 7
+    }
+    if (profile.address) {
+      drawPin(doc, x + 1.5, CONTACT_Y + 8.4)
+      doc.text(fitOneLine(doc, profile.address, 92), x + 4.5, CONTACT_Y + 8.6)
+    }
+    const title = businessName.toUpperCase()
+    strong(doc, title, PAGE_W - M, CONTACT_Y + 8.6, { align: 'right' })
+  }
+
+  function drawFooters() {
+    const total = doc.getNumberOfPages()
+    for (let i = 1; i <= total; i += 1) {
+      doc.setPage(i)
+      doc.setDrawColor(...LINE)
+      doc.setLineWidth(0.3)
+      doc.line(M, FOOTER_LINE_Y, PAGE_W - M, FOOTER_LINE_Y)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(7.6)
+      doc.setTextColor(...MUTED)
+      doc.text(`${estimate.estimateNo || 'Estimate'}  \u00b7  ${businessName}`, M, FOOTER_TEXT_Y)
+      doc.text(`Page ${i} of ${total}`, PAGE_W - M, FOOTER_TEXT_Y, { align: 'right' })
+      doc.setTextColor(0, 0, 0)
+    }
+  }
+
+  const header = await drawHeader(doc, settings, 'estimate')
+  state.y = header.bottomY
+  drawTitleBar()
+  drawDetailsCards()
+  drawTable()
+  drawEndBlock()
+  drawContactBar()
+  drawFooters()
+
+  return doc.output('blob')
+}

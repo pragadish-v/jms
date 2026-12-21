@@ -1,0 +1,106 @@
+# JMS CAR SERVICE
+
+Cloud-based car service centre billing and management system.
+Developed by Pragadish Web Solutions (PWS) for JMS CAR SERVICE.
+
+**Stack:** React + Vite + Tailwind CSS + React Router (JavaScript) -> Firebase Authentication (Google) + Cloud Firestore (Spark free plan only) -> Firebase Hosting. Installable PWA.
+
+**Online only:** the app needs internet for all business operations. Firestore uses the default in-memory cache. No business data is kept in localStorage or sessionStorage. Only temporary unsaved form text is kept in sessionStorage, per tab. It is cleared on save and on sign out.
+
+## Commands
+
+```sh
+npm install        # install packages
+npm run dev        # dev server on http://127.0.0.1:5173
+npm run build      # production build into dist/
+npm run preview    # preview the production build
+npm test           # unit tests (node --test)
+npm run icons      # regenerate PWA icons in public/
+```
+
+## Firebase setup (one time)
+
+1. Create a Firebase project on the **Spark (free)** plan. Do not add a billing card.
+2. **Build -> Authentication -> Get started -> Sign-in method:** enable **Google**. Keep the project support email.
+3. **Authentication -> Settings -> Authorized domains:** `localhost` is present by default. Add your Hosting domain (for example `your-project.web.app` and any custom domain) after the first deploy.
+4. **Build -> Firestore Database -> Create database:** production mode, choose a nearby region (for example `asia-south1`).
+5. **Project settings -> General -> Your apps -> Web app:** register the app and copy the config values.
+6. Copy `.env.example` to `.env` and fill in the values. Restart the dev server.
+7. In Firestore, create the allow-list document:
+   - Collection `settings`, document `access`
+   - Field `emails` (type: array) with the allowed Google emails (Jana and the admin).
+   Only these verified Google accounts can read or write. This document can be changed only in the Firebase console.
+8. Install the Firebase CLI (`npm i -g firebase-tools`), run `firebase login`, then set the project in `.firebaserc` or pass `--project`.
+9. Deploy rules, indexes and the app:
+
+```sh
+npm run build
+firebase deploy --only firestore:rules,firestore:indexes,hosting
+```
+
+## Folder layout
+
+```
+src/
+  components/   reusable UI components
+  pages/        one file per screen
+  layouts/      desktop sidebar + mobile bottom navigation layout
+  contexts/     React contexts (AuthContext, SyncContext, SettingsContext, ToastContext)
+  hooks/        custom hooks
+  services/     firebase/ + one module per data area (customers, vehicles, jobCards, ...)
+  config/       initial settings defaults and default logo
+  utils/        formatting, validation and image helpers
+  pdf/          browser-side PDF generators (Phase 9)
+  qr/           browser-side QR link builders and image generation
+  i18n/         all UI labels (en.js)
+  styles/       Tailwind entry CSS and theme
+```
+
+Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.example`, `vite.config.js`.
+
+## Phase status
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Foundation: React/Vite/Tailwind, routing, layouts, Firebase Auth, rules, indexes, access denied, setup screen | Done |
+| 2 | Central Settings (business profile, logo, UPI, QR codes, tax, policies, services, WhatsApp templates) | Done |
+| 3 | Online sync layer: live settings listener, Online/Saving/Offline badge, strict online saves, form recovery | Done |
+| 4 | Customers and Vehicles | Done |
+| 5 | Job Cards | Done |
+| 6 | Estimates and Quotations | Done |
+| 7 | Spare Parts and Stock | Next |
+| 8 | Invoices and Payments | Planned |
+| 9 | PDF, Print and WhatsApp sharing | Planned |
+| 10 | Reports | Planned |
+| 11 | Backup and Restore | Planned |
+| 12 | PWA testing, rules review, CA review, deployment | Planned |
+
+## Settings notes
+
+- All business content is stored in one Firestore document, `settings/business`. The first Save creates it with the details from `src/config/businessDefaults.js`. Nothing is hardcoded after that; edit everything in **Settings**.
+- The logo is resized in the browser to under 100 KB and stored inside `settings/business`. Each logo change also creates an immutable document in `settingsVersions`, and `logoVersionId` points to the current one. Finalized invoices will reference the version they used.
+- QR codes are generated in the browser (library `qrcode`) from the UPI link, Google review link and Google Maps link. No QR image is uploaded. A QR is hidden when its setting is empty.
+- `settings/access` can be changed only in the Firebase console. All other settings documents can be written only by an allowed verified Google account, with a server timestamp and its own email.
+
+## Online synchronization notes
+
+- `settings/business` is read with a live Firestore listener (`onSnapshot`). A save on one device reaches every other signed-in device without a refresh.
+- The header shows an **Online / Saving... / Offline** badge. **Offline** comes from the browser connection state. **Saving...** shows while any Firestore write is running.
+- Saves are online only. When the device is offline, the save is refused and the user sees a message. No write is queued and no offline write exists.
+- Unsaved form text is kept in `sessionStorage` per signed-in email and per tab, so a reload or a dropped page does not lose typing. It is removed after a successful save and on sign out.
+- If another device changes settings while this form has no local edits, the form follows the cloud copy. Local edits are never overwritten automatically.
+
+## Customers and vehicles notes
+
+- Customers are saved in `customers` with `name`, `nameLower`, `mobile` (10 digits), `address` and optional `gstin`. Vehicles are saved in `vehicles` with `regNo` (uppercase, no spaces), `make`, `model`, `year`, `customerId` and a copy of `customerName` for lists.
+- A mobile number is unique per customer. A registration number is unique per vehicle. Each record writes a lookup document (`lookups/mobile_<digits>` or `lookups/reg_<REGNO>`) in the SAME transaction as the customer or vehicle. A duplicate shows a warning and a link to the existing record. When a mobile number or registration number is changed, the old lookup is kept with `active: false` and the new lookup is written in the same transaction.
+- Search uses Firestore prefix queries only (name, mobile, registration, make, model), limited to 20 results. The app never downloads a whole collection to filter it in the browser. The lists use one-time reads of 20 rows with a "Load more" button.
+- Customer page: details, vehicles, job cards, estimates, invoices, payments and outstanding balance. Vehicle page: details, owner link and the service history (job cards, estimates, invoices, costs and parts used). These lists are one-time reads of at most 20 rows each and update when the page is opened again.
+- Customer and vehicle forms keep unsaved text in `sessionStorage` only, like Settings. It is restored after a reload and removed after a save or sign out.
+- Nothing can be deleted from the app. Firestore rules check field types, sizes, normalized fields, timestamps and that lookups are written only with their customer or vehicle.
+
+## Notes
+
+- Firebase web keys in `.env` are public identifiers. Firestore rules and Google sign-in are the real protection.
+- The PWA service worker caches only the app shell (static files). It never caches business data or Firebase responses.
+- Reports and backups are not in the free Firebase automatic backup. Backups are manual JSON downloads (Phase 11).
