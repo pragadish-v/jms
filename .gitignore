@@ -3,3 +3,5 @@ dist/
 .firebase/
 .env
 *.log
+phase7.patch
+samples/

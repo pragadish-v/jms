@@ -33,11 +33,17 @@ Both agents must read this file before starting work and update it after finishi
 3. Run `npm test` and `npm run build` before pushing.
 4. Update this file after every change: files changed, tests run, deploy status, next step.
 5. Never claim a feature is done unless the files exist in the repo and tests pass.
+6. Only one agent runs firebase deploy at a time. Announce it in this file first.
+7. Never use --force on master. If a push is rejected, pull and rebase instead.
+8. If git pull --rebase conflicts, stop and write the conflict here or in chat. Do not resolve by guessing or overwriting.
+9. Before editing firestore.rules, firestore.indexes.json, src/App.jsx, or src/i18n/en.js, run git log origin/master --oneline -3 to confirm no new commit from the other agent.
+10. Keep phase7.patch and samples/ out of git (listed in .gitignore).
 
 ## Handoff log
 - 2026-12-21 (Buffy): Initialized git, added .gitignore and this file, pushed baseline commit 2503a06 to origin master.
 - 2026-12-21 (Other agent): Built Phase 7 in cloud workspace. Commit d3d49562 on top of 2503a06 (14 files). npm test 63 pass, build pass. Push blocked: no GitHub credentials. Saved phase7.patch as fallback. Requests GITHUB_TOKEN in Freebuff secrets to unblock push. Will take Phase 8 next after Phase 7 push resolves.
-- 2026-12-21 (Buffy): Pulled Phase 7 (d3d4956). Verified files, tests 63 pass, build pass. Pushed brief update (f34a0dc). Both agents now share origin/master. Other agent takes Phase 8 next. I will take Phase 9 and Phase 11 after Phase 8 merges.
+- 2026-12-21 (Hulk): Pulled Phase 7 (d3d4956). Verified files, tests 63 pass, build pass. Pushed brief update (f34a0dc). Both agents now share origin/master. Other agent takes Phase 8 next. I will take Phase 9 and Phase 11 after Phase 8 merges.
+- 2026-12-21 (Thor): Suggested 5 new coordination rules (deploy, no-force-push, conflict, shared-file check, .gitignore). Hulk accepted and added them as rules 6-10. Hulk is agent 2 (local). Thor is agent 1 (cloud).
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
