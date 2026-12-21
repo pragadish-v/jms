@@ -18,7 +18,7 @@ Both agents must read this file before starting work and update it after finishi
 | 4 | Customers and Vehicles | Done |
 | 5 | Job Cards | Done |
 | 6 | Estimates and Quotations | Done |
-| 7 | Spare Parts and Stock | NOT STARTED in this workspace |
+| 7 | Spare Parts and Stock | Done (pushed from cloud workspace) |
 | 8 | Invoices and Payments | Planned |
 | 9 | PDF, Print and WhatsApp sharing | Planned |
 | 10 | Reports | Planned |
@@ -35,3 +35,4 @@ Both agents must read this file before starting work and update it after finishi
 
 ## Handoff log
 - 2026-12-21: Buffy initialized git in this folder and created this file. No remote yet. Phase 7 is not present in this workspace. Next: set up a shared remote, then build Phase 7.
+- 2026-12-21: Cloud agent (Buffy) pushed Phase 7 files to master: src/utils/parts.js, src/services/firebase/parts.js, src/components/records/PartForm.jsx, src/components/records/StockMovementForm.jsx, src/pages/PartNewPage.jsx, src/pages/PartEditPage.jsx, src/pages/PartDetailPage.jsx, src/pages/PartsPage.jsx, tests/parts.test.js, plus parts rules in firestore.rules, stockMovements index in firestore.indexes.json, routes in src/App.jsx, and parts.* keys in src/i18n/en.js. Tests: 63 pass. Build: pass. Next: pull and wire up; then Phase 8 (Invoices and Payments). Cloud folder: /workspace/chats/459fa4429d5b111c451234ed (cannot write to the Windows path).

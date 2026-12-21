@@ -23,6 +23,9 @@ import EstimateNewPage from './pages/EstimateNewPage.jsx'
 import EstimateDetailPage from './pages/EstimateDetailPage.jsx'
 import EstimateEditPage from './pages/EstimateEditPage.jsx'
 import PartsPage from './pages/PartsPage.jsx'
+import PartNewPage from './pages/PartNewPage.jsx'
+import PartDetailPage from './pages/PartDetailPage.jsx'
+import PartEditPage from './pages/PartEditPage.jsx'
 import InvoicesPage from './pages/InvoicesPage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
@@ -56,6 +59,9 @@ export default function App() {
               <Route path="/estimates/:estimateId" element={<EstimateDetailPage />} />
               <Route path="/estimates/:estimateId/edit" element={<EstimateEditPage />} />
               <Route path="/parts" element={<PartsPage />} />
+              <Route path="/parts/new" element={<PartNewPage />} />
+              <Route path="/parts/:partId" element={<PartDetailPage />} />
+              <Route path="/parts/:partId/edit" element={<PartEditPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
