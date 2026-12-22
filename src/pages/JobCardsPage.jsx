@@ -7,12 +7,62 @@ import { useToast } from '../contexts/ToastContext.jsx'
 import { listJobCards, updateJobCard } from '../services/firebase/jobCards.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { JOB_CARD_STATUSES } from '../utils/jobCards.js'
+import { formatDate } from '../utils/format.js'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
 import { t } from '../i18n/index.js'
 
 const PRIMARY =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700'
+
+function JobCardItem({ job, changingId, onChangeStatus }) {
+  const created = job.createdAt && job.createdAt.toDate ? job.createdAt.toDate() : null
+  const createdLabel = created ? formatDate(created.toISOString().slice(0, 10)) : ''
+  return (
+    <article className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+      <div className="flex items-start justify-between gap-2">
+        <Link
+          to={`/jobs/${job.id}`}
+          className="text-sm font-semibold text-brand-800 hover:underline"
+        >
+          {job.jobCardNo || t('records.noNumber')}
+        </Link>
+        <span className="text-xs text-slate-500">
+          {t('jobs.status.' + job.status)}
+        </span>
+      </div>
+      <p className="mt-1 truncate text-sm font-medium text-slate-900">
+        {job.customerName || '—'}
+      </p>
+      <p className="truncate text-xs tracking-wide text-slate-600">
+        {job.vehicleRegNo || '—'}
+      </p>
+      {job.complaint ? (
+        <p className="mt-1 line-clamp-2 text-xs text-slate-600">{job.complaint}</p>
+      ) : null}
+      {createdLabel ? (
+        <p className="mt-1 text-[11px] text-slate-500">
+          {t('jobs.createdOn', { date: createdLabel })}
+        </p>
+      ) : null}
+      <div className="mt-2">
+        <select
+          value={job.status}
+          disabled={changingId === job.id}
+          onChange={(event) => void onChangeStatus(job, event.target.value)}
+          className="min-h-9 w-full rounded-lg bg-white px-2 text-xs ring-1 ring-slate-300"
+          aria-label={t('jobs.changeStatus')}
+        >
+          {JOB_CARD_STATUSES.map((statusOption) => (
+            <option key={statusOption} value={statusOption}>
+              {t(`jobs.status.${statusOption}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+    </article>
+  )
+}
 
 export default function JobCardsPage() {
   const { user } = useAuth()
@@ -23,6 +73,7 @@ export default function JobCardsPage() {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [changingId, setChangingId] = useState('')
+  const [selectedStatus, setSelectedStatus] = useState(JOB_CARD_STATUSES[0])
 
   useEffect(() => {
     let active = true
@@ -38,6 +89,8 @@ export default function JobCardsPage() {
         const next = {}
         for (const result of results) next[result.status] = result.items
         setColumns(next)
+        const firstNonEmpty = JOB_CARD_STATUSES.find((status) => (next[status] || []).length > 0)
+        if (firstNonEmpty) setSelectedStatus(firstNonEmpty)
         setLoading(false)
       })
       .catch((err) => {
@@ -49,6 +102,14 @@ export default function JobCardsPage() {
       active = false
     }
   }, [reloadKey])
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setReloadKey((key) => key + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
 
   const changeStatus = async (job, nextStatus) => {
     if (changingId || nextStatus === job.status) return
@@ -98,72 +159,82 @@ export default function JobCardsPage() {
           <p className="text-sm text-slate-600">{t('jobs.empty')}</p>
         </div>
       ) : (
-        <div className="mt-5 overflow-x-auto pb-2">
-          <div className="flex min-w-max gap-4">
-            {JOB_CARD_STATUSES.map((status) => {
-              const items = columns[status] || []
-              return (
-                <section
-                  key={status}
-                  className="w-72 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
-                >
-                  <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                    <h2 className="text-sm font-semibold text-slate-900">{t(`jobs.status.${status}`)}</h2>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                      {items.length}
-                    </span>
-                  </header>
-                  <div className="max-h-[60vh] space-y-3 overflow-y-auto p-3">
-                    {items.length === 0 ? (
-                      <p className="px-1 py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
-                    ) : (
-                      items.map((job) => (
-                        <article
-                          key={job.id}
-                          className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <Link
-                              to={`/jobs/${job.id}`}
-                              className="text-sm font-semibold text-brand-800 hover:underline"
-                            >
-                              {job.jobCardNo || t('records.noNumber')}
-                            </Link>
-                            <span className="text-xs text-slate-500">{t('jobs.status.' + job.status)}</span>
-                          </div>
-                          <p className="mt-1 truncate text-sm font-medium text-slate-900">
-                            {job.customerName || '—'}
-                          </p>
-                          <p className="truncate text-xs tracking-wide text-slate-600">
-                            {job.vehicleRegNo || '—'}
-                          </p>
-                          {job.complaint ? (
-                            <p className="mt-1 line-clamp-2 text-xs text-slate-600">{job.complaint}</p>
-                          ) : null}
-                          <div className="mt-2">
-                            <select
-                              value={job.status}
-                              disabled={changingId === job.id}
-                              onChange={(event) => void changeStatus(job, event.target.value)}
-                              className="min-h-9 w-full rounded-lg bg-white px-2 text-xs ring-1 ring-slate-300"
-                              aria-label={t('jobs.changeStatus')}
-                            >
-                              {JOB_CARD_STATUSES.map((statusOption) => (
-                                <option key={statusOption} value={statusOption}>
-                                  {t(`jobs.status.${statusOption}`)}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </article>
-                      ))
-                    )}
-                  </div>
-                </section>
-              )
-            })}
+        <>
+          {/* Mobile: status tabs + single column list */}
+          <div className="mt-5 md:hidden">
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {JOB_CARD_STATUSES.map((status) => {
+                const count = (columns[status] || []).length
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setSelectedStatus(status)}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ${
+                      selectedStatus === status
+                        ? 'bg-brand-800 text-white ring-brand-800'
+                        : 'bg-white text-slate-700 ring-slate-300'
+                    }`}
+                  >
+                    {t(`jobs.status.${status}`)} ({count})
+                  </button>
+                )
+              })}
+            </div>
+            <div className="space-y-3">
+              {(columns[selectedStatus] || []).length === 0 ? (
+                <p className="py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
+              ) : (
+                (columns[selectedStatus] || []).map((job) => (
+                  <JobCardItem
+                    key={job.id}
+                    job={job}
+                    changingId={changingId}
+                    onChangeStatus={changeStatus}
+                  />
+                ))
+              )}
+            </div>
           </div>
-        </div>
+
+          {/* Desktop: Kanban columns */}
+          <div className="mt-5 hidden overflow-x-auto pb-2 md:block">
+            <div className="flex min-w-max gap-4">
+              {JOB_CARD_STATUSES.map((status) => {
+                const items = columns[status] || []
+                return (
+                  <section
+                    key={status}
+                    className="w-72 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
+                  >
+                    <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        {t(`jobs.status.${status}`)}
+                      </h2>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                        {items.length}
+                      </span>
+                    </header>
+                    <div className="max-h-[60vh] space-y-3 overflow-y-auto p-3">
+                      {items.length === 0 ? (
+                        <p className="px-1 py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
+                      ) : (
+                        items.map((job) => (
+                          <JobCardItem
+                            key={job.id}
+                            job={job}
+                            changingId={changingId}
+                            onChangeStatus={changeStatus}
+                          />
+                        ))
+                      )}
+                    </div>
+                  </section>
+                )
+              })}
+            </div>
+          </div>
+        </>
       )}
     </div>
   )

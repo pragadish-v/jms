@@ -231,3 +231,5 @@ Both agents must read this file before starting work and update it after finishi
   - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
   - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-CrPDh7ul.js` matches the local build.
+
+- 2026-12-22 (Buffy): Mobile upgrade pass. Fixed Dashboard search settled-result handling (was reading .length on settled objects and dropping results); added tabbed mobile view for Job Cards with status tabs, card dates and recently-added-first ordering (desktop Kanban kept); added created-on date to job cards; added visibility-change reload for Dashboard and Job Cards so mobile and desktop stay in sync. Checks: npm test 129 pass, npm run build pass.

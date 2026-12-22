@@ -607,6 +607,7 @@ export default {
   'jobs.notFound': 'Job card not found.',
   'jobs.created': 'Job card saved.',
   'jobs.updated': 'Job card changes saved.',
+  'jobs.createdOn': 'Added {date}',
   'jobs.edit': 'Edit job card',
   'jobs.changeStatus': 'Change status',
   'jobs.form.newTitle': 'New Job Card',

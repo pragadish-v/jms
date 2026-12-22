@@ -127,6 +127,15 @@ export default function DashboardPage() {
     }
   }, [reloadKey])
 
+  // Keep the dashboard in sync when the user returns to the tab (mobile or desktop).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setReloadKey((key) => key + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
   useEffect(() => {
     const id = ++searchId.current
     let active = true
@@ -144,8 +153,17 @@ export default function DashboardPage() {
       searchInvoices(searchText, { maxResults: 5 }),
       searchJobCards(searchText, { maxResults: 5 }),
     ])
-      .then(async ([customers, vehicles, invoices, jobCards]) => {
+      .then(async ([customersRes, vehiclesRes, invoicesRes, jobCardsRes]) => {
         if (!active || id !== searchId.current) return
+        const failed =
+          customersRes.status === 'rejected' ||
+          vehiclesRes.status === 'rejected' ||
+          invoicesRes.status === 'rejected' ||
+          jobCardsRes.status === 'rejected'
+        let customers = customersRes.status === 'fulfilled' ? customersRes.value : []
+        let vehicles = vehiclesRes.status === 'fulfilled' ? vehiclesRes.value : []
+        let invoices = invoicesRes.status === 'fulfilled' ? invoicesRes.value : []
+        let jobCards = jobCardsRes.status === 'fulfilled' ? jobCardsRes.value : []
         const hasAny =
           customers.length > 0 ||
           vehicles.length > 0 ||
@@ -200,17 +218,14 @@ export default function DashboardPage() {
             .slice(0, 5)
         }
         if (!active || id !== searchId.current) return
-        const failed = [customers, vehicles, invoices, jobCards].some((result) => result.status === 'rejected')
         if (failed) {
-          for (const result of [customers, vehicles, invoices, jobCards]) {
-            if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
-          }
+          console.error('Dashboard search had failed queries')
         }
         setResults({
-          customers: customers.status === 'fulfilled' ? customers.value : [],
-          vehicles: vehicles.status === 'fulfilled' ? vehicles.value : [],
-          invoices: invoices.status === 'fulfilled' ? invoices.value : [],
-          jobCards: jobCards.status === 'fulfilled' ? jobCards.value : [],
+          customers,
+          vehicles,
+          invoices,
+          jobCards,
         })
         setSearchError(failed ? 'Some search results could not be loaded.' : '')
         setSearching(false)
