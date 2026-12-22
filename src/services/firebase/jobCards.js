@@ -221,7 +221,7 @@ export async function searchJobCards(term, { maxResults = 20 } = {}) {
   const reg = normalizeRegNo(text)
   const lower = normalizeName(text).toLowerCase()
   const queries = []
-  queries.push({ field: 'jobCardNo', value: text })
+  queries.push({ field: 'jobCardNo', value: text.toUpperCase() })
   queries.push({ field: 'customerNameLower', value: lower })
   if (reg && /^[A-Z0-9]+$/.test(reg)) queries.push({ field: 'vehicleRegNo', value: reg })
   const snaps = await Promise.allSettled(

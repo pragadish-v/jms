@@ -13,10 +13,11 @@ import {
 } from 'lucide-react'
 import useDebouncedValue from '../hooks/useDebouncedValue.js'
 import { loadDashboardData } from '../services/firebase/dashboard.js'
-import { searchCustomers } from '../services/firebase/customers.js'
-import { searchVehicles } from '../services/firebase/vehicles.js'
-import { searchInvoices } from '../services/firebase/invoices.js'
-import { searchJobCards } from '../services/firebase/jobCards.js'
+import { listCustomers, searchCustomers } from '../services/firebase/customers.js'
+import { listVehicles, searchVehicles } from '../services/firebase/vehicles.js'
+import { listInvoices, searchInvoices } from '../services/firebase/invoices.js'
+import { listJobCards, searchJobCards } from '../services/firebase/jobCards.js'
+import { digitsOnly } from '../utils/format.js'
 import { REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
 import { buildDashboard } from '../utils/dashboard.js'
 import { rangeForPreset } from '../utils/reports.js'
@@ -143,7 +144,56 @@ export default function DashboardPage() {
       searchInvoices(searchText, { maxResults: 5 }),
       searchJobCards(searchText, { maxResults: 5 }),
     ])
-      .then(([customers, vehicles, invoices, jobCards]) => {
+      .then(async ([customers, vehicles, invoices, jobCards]) => {
+        if (!active || id !== searchId.current) return
+        const hasAny =
+          customers.length > 0 ||
+          vehicles.length > 0 ||
+          invoices.length > 0 ||
+          jobCards.length > 0
+        if (!hasAny) {
+          // Prefix search found nothing. Try a partial match in recent records.
+          const needle = searchText.toLowerCase()
+          const needleDigits = digitsOnly(searchText)
+          const [custPage, vehPage, invPage, jobPage] = await Promise.all([
+            listCustomers({ pageSize: 200 }),
+            listVehicles({ pageSize: 200 }),
+            listInvoices({ pageSize: 200 }),
+            listJobCards({ pageSize: 200 }),
+          ])
+          customers = custPage.items
+            .filter(
+              (item) =>
+                (item.name || '').toLowerCase().includes(needle) ||
+                (needleDigits && (item.mobile || '').includes(needleDigits)),
+            )
+            .slice(0, 5)
+          vehicles = vehPage.items
+            .filter(
+              (item) =>
+                (item.regNo || '').toLowerCase().includes(needle) ||
+                (item.make || '').toLowerCase().includes(needle) ||
+                (item.model || '').toLowerCase().includes(needle) ||
+                (item.customerName || '').toLowerCase().includes(needle),
+            )
+            .slice(0, 5)
+          invoices = invPage.items
+            .filter(
+              (item) =>
+                (item.invoiceNo || '').toLowerCase().includes(needle) ||
+                (item.customerName || '').toLowerCase().includes(needle) ||
+                (item.vehicleRegNo || '').toLowerCase().includes(needle),
+            )
+            .slice(0, 5)
+          jobCards = jobPage.items
+            .filter(
+              (item) =>
+                (item.jobCardNo || '').toLowerCase().includes(needle) ||
+                (item.customerName || '').toLowerCase().includes(needle) ||
+                (item.vehicleRegNo || '').toLowerCase().includes(needle),
+            )
+            .slice(0, 5)
+        }
         if (!active || id !== searchId.current) return
         const failed = [customers, vehicles, invoices, jobCards].some((result) => result.status === 'rejected')
         if (failed) {
