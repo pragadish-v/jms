@@ -493,40 +493,164 @@ service cloud.firestore {
     }
 
     // ---------- Invoices and payments ----------
-    // Finalized invoices are never edited or deleted.
-    // Only the payment summary fields may change, through the payment transaction.
+    // Finalized invoices are never edited or deleted. Only the payment summary
+    // fields (paidAmount, balance, status) change, inside a payment or credit
+    // note transaction. Items and totals never change after create.
+    // Invoice fields: invoiceNo, customer and vehicle copies, date, odometer,
+    // items, totals, terms, payment summary, version, settingsVersionId,
+    // timestamps and emails.
+    function isValidInvoiceCreate(data) {
+      return data is map
+        && data.keys().hasOnly([
+          'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
+          'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasAll([
+          'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
+          'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
+          'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isText(data.invoiceNo, 40)
+        && data.customerId is string
+        && data.customerId.size() > 0
+        && data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(data.customerId))
+        && isText(data.customerName, 120)
+        && isLowerOf(data.customerNameLower, data.customerName, 120)
+        && data.vehicleId is string
+        && data.vehicleId.size() > 0
+        && data.vehicleId.size() <= 128
+        && exists(/databases/$(database)/documents/vehicles/$(data.vehicleId))
+        && data.vehicleRegNo is string
+        && data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
+        && isText(data.date, 20)
+        && (data.odometer == null || (data.odometer is int && data.odometer >= 0 && data.odometer <= 999999))
+        && data.items is list
+        && data.subtotal is number && data.subtotal >= 0
+        && data.gstByRate is list
+        && data.totalGst is number && data.totalGst >= 0
+        && data.discount is number && data.discount >= 0
+        && data.roundOff is number
+        && data.grandTotal is number && data.grandTotal >= 0
+        && data.sparesSubtotal is number && data.sparesSubtotal >= 0
+        && data.labourSubtotal is number && data.labourSubtotal >= 0
+        && data.machineriesSubtotal is number && data.machineriesSubtotal >= 0
+        && isOptionalText(data.terms, 4000)
+        && data.status == 'unpaid'
+        && data.paidAmount is number && data.paidAmount == 0
+        && data.balance is number && data.balance == data.grandTotal
+        && data.version is int && data.version == 1
+        && isOptionalText(data.settingsVersionId, 128);
+    }
+
     match /invoices/{invoiceId} {
       allow read: if isAllowed();
       allow create: if isAllowed()
-        && request.resource.data is map
-        && request.resource.data.keys().hasAll(['invoiceNo', 'grandTotal', 'items', 'date'])
-        && request.resource.data.invoiceNo is string
-        && request.resource.data.grandTotal is number
-        && request.resource.data.items is list;
+        && isValidInvoiceCreate(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email()
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
       allow update: if isAllowed()
-        && onlyChanges(['paidAmount', 'balance', 'status', 'updatedAt'])
+        && onlyChanges(['paidAmount', 'balance', 'status', 'updatedAt', 'updatedBy', 'version'])
         && request.resource.data.grandTotal == resource.data.grandTotal
         && request.resource.data.invoiceNo == resource.data.invoiceNo
-        && request.resource.data.status in ['unpaid', 'partial', 'paid'];
+        && request.resource.data.items == resource.data.items
+        && request.resource.data.paidAmount is number && request.resource.data.paidAmount >= 0
+        && request.resource.data.balance is number && request.resource.data.balance >= 0
+        && request.resource.data.balance <= request.resource.data.grandTotal
+        && request.resource.data.status in ['unpaid', 'partial', 'paid']
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email()
+        && request.resource.data.version is int
+        && request.resource.data.version > resource.data.version;
       allow delete: if false;
+    }
+
+    // Payment fields: receiptNo, invoice and customer copies, amount, method,
+    // date, notes, timestamps and email. Payments are create-only.
+    function isValidPaymentCreate(data) {
+      return data is map
+        && data.keys().hasOnly([
+          'receiptNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
+          'amount', 'method', 'date', 'notes', 'createdAt', 'createdBy'
+        ])
+        && data.keys().hasAll([
+          'receiptNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
+          'amount', 'method', 'date', 'notes', 'createdAt', 'createdBy'
+        ])
+        && isText(data.receiptNo, 40)
+        && data.invoiceId is string
+        && data.invoiceId.size() > 0
+        && data.invoiceId.size() <= 128
+        && exists(/databases/$(database)/documents/invoices/$(data.invoiceId))
+        && isText(data.invoiceNo, 40)
+        && data.customerId is string
+        && data.customerId.size() > 0
+        && data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(data.customerId))
+        && isText(data.customerName, 120)
+        && data.amount is number && data.amount > 0
+        && data.method in ['cash', 'upi', 'card', 'bank', 'cheque', 'other']
+        && isText(data.date, 20)
+        && isOptionalText(data.notes, 400);
     }
 
     match /payments/{paymentId} {
       allow read: if isAllowed();
       allow create: if isAllowed()
-        && request.resource.data is map
-        && request.resource.data.keys().hasAll(['invoiceId', 'amount', 'method', 'receiptNo', 'date'])
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0;
+        && isValidPaymentCreate(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email();
       allow update, delete: if false;
+    }
+
+    // Credit note fields: creditNoteNo, invoice and customer copies, amount,
+    // date, reason, timestamps and email. Credit notes are create-only.
+    function isValidCreditNoteCreate(data) {
+      return data is map
+        && data.keys().hasOnly([
+          'creditNoteNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
+          'amount', 'date', 'reason', 'createdAt', 'createdBy'
+        ])
+        && data.keys().hasAll([
+          'creditNoteNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
+          'amount', 'date', 'reason', 'createdAt', 'createdBy'
+        ])
+        && isText(data.creditNoteNo, 40)
+        && data.invoiceId is string
+        && data.invoiceId.size() > 0
+        && data.invoiceId.size() <= 128
+        && exists(/databases/$(database)/documents/invoices/$(data.invoiceId))
+        && isText(data.invoiceNo, 40)
+        && data.customerId is string
+        && data.customerId.size() > 0
+        && data.customerId.size() <= 128
+        && exists(/databases/$(database)/documents/customers/$(data.customerId))
+        && isText(data.customerName, 120)
+        && data.amount is number && data.amount > 0
+        && isText(data.date, 20)
+        && isOptionalText(data.reason, 400);
     }
 
     match /creditNotes/{creditNoteId} {
       allow read: if isAllowed();
       allow create: if isAllowed()
-        && request.resource.data is map
-        && request.resource.data.keys().hasAll(['invoiceId', 'amount', 'date'])
-        && request.resource.data.amount is number;
+        && isValidCreditNoteCreate(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdBy.lower() == email();
       allow update, delete: if false;
     }
 
@@ -536,11 +660,15 @@ service cloud.firestore {
       allow create: if isAllowed()
         && request.resource.data is map
         && request.resource.data.value is int
-        && request.resource.data.value >= 1;
+        && request.resource.data.value >= 1
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.lower() == email();
       allow update: if isAllowed()
         && onlyChanges(['value', 'updatedAt'])
         && request.resource.data.value is int
-        && request.resource.data.value > resource.data.value;
+        && request.resource.data.value > resource.data.value
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
