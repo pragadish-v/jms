@@ -154,6 +154,7 @@ export default function DashboardPage() {
         if (!hasAny) {
           // Prefix search found nothing. Try a partial match in recent records.
           const needle = searchText.toLowerCase()
+          const needlePrefix = needle.slice(0, 4)
           const needleDigits = digitsOnly(searchText)
           const [custPage, vehPage, invPage, jobPage] = await Promise.all([
             listCustomers({ pageSize: 200 }),
@@ -165,6 +166,7 @@ export default function DashboardPage() {
             .filter(
               (item) =>
                 (item.name || '').toLowerCase().includes(needle) ||
+                (needlePrefix && (item.name || '').toLowerCase().startsWith(needlePrefix)) ||
                 (needleDigits && (item.mobile || '').includes(needleDigits)),
             )
             .slice(0, 5)
@@ -174,7 +176,8 @@ export default function DashboardPage() {
                 (item.regNo || '').toLowerCase().includes(needle) ||
                 (item.make || '').toLowerCase().includes(needle) ||
                 (item.model || '').toLowerCase().includes(needle) ||
-                (item.customerName || '').toLowerCase().includes(needle),
+                (item.customerName || '').toLowerCase().includes(needle) ||
+                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
           invoices = invPage.items
@@ -182,7 +185,8 @@ export default function DashboardPage() {
               (item) =>
                 (item.invoiceNo || '').toLowerCase().includes(needle) ||
                 (item.customerName || '').toLowerCase().includes(needle) ||
-                (item.vehicleRegNo || '').toLowerCase().includes(needle),
+                (item.vehicleRegNo || '').toLowerCase().includes(needle) ||
+                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
           jobCards = jobPage.items
@@ -190,7 +194,8 @@ export default function DashboardPage() {
               (item) =>
                 (item.jobCardNo || '').toLowerCase().includes(needle) ||
                 (item.customerName || '').toLowerCase().includes(needle) ||
-                (item.vehicleRegNo || '').toLowerCase().includes(needle),
+                (item.vehicleRegNo || '').toLowerCase().includes(needle) ||
+                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
         }
@@ -246,7 +251,6 @@ export default function DashboardPage() {
           className={`${inputClass(false)} pl-9`}
         />
       </div>
-      <p className="mt-1 text-xs text-slate-500">{t('dashboard.searchHint')}</p>
       {searchText && (
         <div className="mt-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
           {searching ? (
