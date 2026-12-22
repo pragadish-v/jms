@@ -9,8 +9,10 @@ import {
   normalizeCustomerInput,
   normalizeVehicleInput,
   parseCustomerSearch,
+  parseRegSuffixSearch,
   parseVehicleSearch,
   prefixEnd,
+  regNoSuffix,
   recordErrorMessage,
   sortByDateDesc,
   sumOutstanding,
@@ -66,6 +68,7 @@ test('vehicle input is normalized: uppercase registration, lowercase make and mo
     customerId: 'cust1',
   })
   assert.equal(v.regNo, 'TN09AB1234')
+  assert.equal(v.regNoLast4, '1234')
   assert.equal(v.make, 'Maruti Suzuki')
   assert.equal(v.makeLower, 'maruti suzuki')
   assert.equal(v.model, 'SWIFT')
@@ -73,6 +76,33 @@ test('vehicle input is normalized: uppercase registration, lowercase make and mo
   assert.equal(v.year, 2020)
   assert.equal(v.customerId, 'cust1')
   assert.equal(normalizeVehicleInput({ year: '' }).year, '')
+  assert.equal(normalizeVehicleInput({ year: '' }).regNoLast4, null)
+})
+
+test('regNoSuffix keeps the last 4 characters as text, or null when short or missing', () => {
+  assert.equal(regNoSuffix('TN09AB1234'), '1234')
+  assert.equal(regNoSuffix('tn-09-ab-1234'), '1234')
+  assert.equal(regNoSuffix('MH120067'), '0067')
+  assert.equal(typeof regNoSuffix('MH120067'), 'string')
+  assert.equal(regNoSuffix('0001'), '0001')
+  assert.equal(regNoSuffix('AB123'), 'B123')
+  assert.equal(regNoSuffix('TN09'), 'TN09')
+  assert.equal(regNoSuffix('TN9'), null)
+  assert.equal(regNoSuffix(''), null)
+  assert.equal(regNoSuffix(null), null)
+  assert.equal(regNoSuffix(undefined), null)
+})
+
+test('last-4 search term is exactly 4 letters or numbers after normalization', () => {
+  assert.equal(parseRegSuffixSearch('1234'), '1234')
+  assert.equal(parseRegSuffixSearch(' 12 34 '), '1234')
+  assert.equal(parseRegSuffixSearch('abcd'), 'ABCD')
+  assert.equal(parseRegSuffixSearch('ab-12'), 'AB12')
+  assert.equal(parseRegSuffixSearch('123'), null)
+  assert.equal(parseRegSuffixSearch('12345'), null)
+  assert.equal(parseRegSuffixSearch(''), null)
+  assert.equal(parseRegSuffixSearch('  '), null)
+  assert.equal(parseRegSuffixSearch('1234A'), null)
 })
 
 test('validateVehicle checks registration, make, model, year and owner', () => {

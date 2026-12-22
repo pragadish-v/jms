@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Car, ChevronRight, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, Car, ChevronRight, History, Pencil, Plus } from 'lucide-react'
 import { getCustomerOverview } from '../services/firebase/customers.js'
 import {
   docAmount,
@@ -123,6 +123,10 @@ export default function CustomerDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{customer.mobile}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/customers/${customer.id}/activity`} className={`${SECONDARY} flex-1 sm:flex-none`}>
+            <History className="h-4 w-4" aria-hidden="true" />
+            {t('customers.activity.open')}
+          </Link>
           <Link to={`/customers/${customer.id}/edit`} className={`${SECONDARY} flex-1 sm:flex-none`}>
             <Pencil className="h-4 w-4" aria-hidden="true" />
             {t('customers.edit')}

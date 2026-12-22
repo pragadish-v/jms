@@ -21,6 +21,20 @@ export function prefixEnd(value) {
   return `${str(value)}${SEARCH_END}`
 }
 
+// Last 4 characters of a registration number, kept as text so leading zeros
+// stay (for example 0067). Returns null when the number is missing or shorter
+// than 4 characters. Never pads.
+export function regNoSuffix(regNo) {
+  const reg = normalizeRegNo(regNo)
+  return reg.length >= 4 ? reg.slice(-4) : null
+}
+
+// Last-4 search term: exactly 4 letters or numbers after normalization, else null.
+export function parseRegSuffixSearch(term) {
+  const text = normalizeRegNo(term)
+  return /^[A-Z0-9]{4}$/.test(text) ? text : null
+}
+
 // Deterministic lookup document IDs. One document per mobile number and per
 // registration number, created inside the same transaction as its record.
 export function customerLookupId(mobile) {
@@ -66,8 +80,10 @@ export function normalizeVehicleInput(input) {
   const make = normalizeName(source.make)
   const model = normalizeName(source.model)
   const yearText = str(source.year).trim()
+  const regNo = normalizeRegNo(source.regNo)
   return {
-    regNo: normalizeRegNo(source.regNo),
+    regNo,
+    regNoLast4: regNoSuffix(regNo),
     make,
     makeLower: normalizeNameLower(make),
     model,

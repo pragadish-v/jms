@@ -20,6 +20,7 @@ import { db } from './firebase.js'
 import {
   buildVehicleTimeline,
   normalizeVehicleInput,
+  parseRegSuffixSearch,
   parseVehicleSearch,
   prefixEnd,
   sortByDateDesc,
@@ -70,7 +71,7 @@ export async function createVehicle(input, userEmail) {
     }
     customerName = (customerSnap.data() && customerSnap.data().name) || ''
 
-    // Writes after.
+    // Writes after. data includes regNoLast4 for last-4 search.
     transaction.set(vehicleRef, {
       ...data,
       customerName,
@@ -181,24 +182,28 @@ export async function listVehicles({ pageSize = 20, cursor = null } = {}) {
   }
 }
 
-// Prefix search by registration number, make or model. The results of the
-// queries are merged and limited to 20 vehicles.
+// Search by registration number, make or model prefix. When the term is
+// exactly 4 letters or numbers, also match regNoLast4 exactly (last 4 digits
+// of the registration number). Results are merged and limited to 20 vehicles.
 export async function searchVehicles(term, { maxResults = 20 } = {}) {
   const parsed = parseVehicleSearch(term)
-  if (!parsed) return []
-  const snaps = await Promise.allSettled(
-    parsed.map(({ field, value }) =>
-      getDocs(
-        query(
-          vehiclesCol(),
-          where(field, '>=', value),
-          where(field, '<=', prefixEnd(value)),
-          orderBy(field),
-          limit(maxResults),
-        ),
-      ),
+  const suffix = parseRegSuffixSearch(term)
+  if (!parsed && !suffix) return []
+  const queries = (parsed || []).map(({ field, value }) =>
+    query(
+      vehiclesCol(),
+      where(field, '>=', value),
+      where(field, '<=', prefixEnd(value)),
+      orderBy(field),
+      limit(maxResults),
     ),
   )
+  if (suffix) {
+    queries.push(
+      query(vehiclesCol(), where('regNoLast4', '==', suffix), limit(maxResults)),
+    )
+  }
+  const snaps = await Promise.allSettled(queries.map((q) => getDocs(q)))
   const seen = new Set()
   const out = []
   for (const result of snaps) {
