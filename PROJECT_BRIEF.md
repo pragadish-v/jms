@@ -280,3 +280,8 @@ Both agents must read this file before starting work and update it after finishi
   - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Result: Deploy complete. Hosting released 28 files; rules and indexes already up to date.
   - Live URL: https://jms-car-service.web.app.
+
+- 2026-12-22 (Thor): Deploy result for commit `9753d01f` (feat: redesign Job Cards UI and compact mobile header/nav).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Hosting released.
+  - Live URL: https://jms-car-service.web.app.
