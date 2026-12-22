@@ -104,3 +104,4 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 - Firebase web keys in `.env` are public identifiers. Firestore rules and Google sign-in are the real protection.
 - The PWA service worker caches only the app shell (static files). It never caches business data or Firebase responses.
 - Reports and backups are not in the free Firebase automatic backup. Backups are manual JSON downloads (Phase 11).
+- Restore adds only missing records. A paid or partial invoice is written in two steps: first as unpaid with version 1, then with its saved payment summary, because the security rules do not allow a new invoice to start as paid. If the second step fails, the invoice stays unpaid and the restore result marks it as failed.

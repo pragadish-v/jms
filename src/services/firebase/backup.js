@@ -12,6 +12,7 @@ import {
   BACKUP_SETTINGS_ID,
   EXPORT_COLLECTIONS,
   RESTORE_ORDER,
+  invoiceRestoreSteps,
   planRestore,
   prepareRestoreData,
   summarizeRestore,
@@ -105,11 +106,13 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
   for (const row of plan) {
     for (const item of row.items) {
       if (item.action === 'create') {
+        const steps = row.collection === 'invoices' ? invoiceRestoreSteps(item.data) : null
         writes.push({
           collection: row.collection,
           id: item.id,
           kind: 'create',
-          data: prepareRestoreData(item.data, userEmail, timestamp),
+          data: prepareRestoreData(steps ? steps.initial : item.data, userEmail, timestamp),
+          followUp: steps ? steps.summary : null,
         })
       } else if (item.action === 'raiseCounter') {
         writes.push({
@@ -123,14 +126,21 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
   }
 
   const failures = []
+  const failureOf = (write, error) => ({
+    collection: write.collection,
+    id: write.id,
+    code: (error && error.code) || 'error',
+  })
   let done = 0
   for (let index = 0; index < writes.length; index += CHUNK_SIZE) {
     const chunk = writes.slice(index, index + CHUNK_SIZE)
+    const committed = []
     try {
       const batch = writeBatch(db)
       for (const write of chunk) addWrite(batch, write)
       await batch.commit()
       done += chunk.length
+      committed.push(...chunk)
     } catch {
       // The whole batch was refused. Try each record alone to find the bad one.
       for (const write of chunk) {
@@ -139,13 +149,26 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
           addWrite(single, write)
           await single.commit()
           done += 1
+          committed.push(write)
         } catch (error) {
-          failures.push({
-            collection: write.collection,
-            id: write.id,
-            code: (error && error.code) || 'error',
-          })
+          failures.push(failureOf(write, error))
         }
+      }
+    }
+    // A paid or partial invoice is created unpaid first, then its saved
+    // payment summary is written in a second step (security rule).
+    for (const write of committed) {
+      if (!write.followUp) continue
+      try {
+        const single = writeBatch(db)
+        single.update(docRef(write), {
+          ...write.followUp,
+          updatedAt: timestamp,
+          updatedBy: userEmail,
+        })
+        await single.commit()
+      } catch (error) {
+        failures.push(failureOf(write, error))
       }
     }
     if (onProgress) onProgress(done, writes.length)

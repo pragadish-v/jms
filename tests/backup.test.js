@@ -9,6 +9,7 @@ import {
   backupCounts,
   backupFilename,
   buildBackup,
+  invoiceRestoreSteps,
   isValidDocId,
   parseBackupText,
   planRestore,
@@ -194,6 +195,39 @@ test('backupCounts lists only collections with records', () => {
     { collection: 'customers', count: 1 },
     { collection: 'invoices', count: 2 },
   ])
+})
+
+test('invoices with payments are restored in two steps, unpaid first then the saved summary', () => {
+  const unpaid = {
+    invoiceNo: 'INV/26-27/0001',
+    grandTotal: 1180,
+    status: 'unpaid',
+    paidAmount: 0,
+    balance: 1180,
+    version: 1,
+  }
+  assert.equal(invoiceRestoreSteps(unpaid), null)
+
+  const paid = { ...unpaid, status: 'paid', paidAmount: 1180, balance: 0, version: 3 }
+  const steps = invoiceRestoreSteps(paid)
+  assert.equal(steps.initial.status, 'unpaid')
+  assert.equal(steps.initial.paidAmount, 0)
+  assert.equal(steps.initial.balance, 1180)
+  assert.equal(steps.initial.version, 1)
+  assert.equal(steps.initial.grandTotal, 1180)
+  assert.deepEqual(steps.summary, { paidAmount: 1180, balance: 0, status: 'paid', version: 3 })
+
+  const partial = { ...unpaid, status: 'partial', paidAmount: 500, balance: 680, version: 2 }
+  const partialSteps = invoiceRestoreSteps(partial)
+  assert.equal(partialSteps.initial.status, 'unpaid')
+  assert.deepEqual(partialSteps.summary, { paidAmount: 500, balance: 680, status: 'partial', version: 2 })
+
+  // A credit note can leave an invoice unpaid but at version 2 with a lower balance.
+  const credited = { ...unpaid, status: 'unpaid', paidAmount: 0, balance: 900, version: 2 }
+  const creditedSteps = invoiceRestoreSteps(credited)
+  assert.equal(creditedSteps.initial.version, 1)
+  assert.equal(creditedSteps.initial.balance, 1180)
+  assert.deepEqual(creditedSteps.summary, { paidAmount: 0, balance: 900, status: 'unpaid', version: 2 })
 })
 
 test('backupFilename uses local date and time', () => {

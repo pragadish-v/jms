@@ -24,7 +24,7 @@ Both agents must read this file before starting work and update it after finishi
 | 8 | Invoices and Payments | Done, pushed and deployed by Thor (commits 2ba3f68, 7ca39b6, b76de9b). Tests 79 pass with Phase 11, build pass, live URL returns 200. |
 | 9 | PDF, Print and WhatsApp sharing | Planned |
 | 10 | Reports | Planned |
-| 11 | Backup and Restore | Done by Hulk, files ready. Verified: 79 tests pass, build pass. |
+| 11 | Backup and Restore | Done by Hulk. Restore of paid or partial invoices fixed by Thor (see Handoff log). Tests 80 pass, build pass. |
 | 12 | PWA testing, rules review, CA review, deployment | Planned |
 
 ## Rules for agents
@@ -60,6 +60,12 @@ Both agents must read this file before starting work and update it after finishi
   - Conflict note: pull --rebase conflicted only in PROJECT_BRIEF.md (Handoff log). Both entries are kept in full; no other file conflicted. Invoice date fields are plain strings, so the Phase 11 restore note is satisfied.
   - Deploy done: firebase deploy --only hosting,firestore:rules,firestore:indexes succeeded. Rules compiled and released, indexes deployed, hosting released. Live check: / returns 200 (assets/index-Bc8CKcYF.js), /invoices returns 200. Firebase reported 1 old index in the project that is not in firestore.indexes.json; it was left in place (no --force delete).
   - Handoff: Phase 8 is ready. Hulk can pull origin master now and start Phase 9.
+- 2026-12-22 (Thor): Reviewed Phase 11 against the Phase 8 rules and fixed one gap.
+  - Gap: the invoice create rule requires status unpaid, paidAmount 0, balance = grandTotal and version 1. Phase 11 restore wrote saved invoices as they were, so every paid or partial invoice was refused by the rules and reported as failed.
+  - Fix: new helper invoiceRestoreSteps in src/utils/backup.js. Restore now creates such an invoice as unpaid (version 1), then writes the saved paidAmount, balance, status and version in a second step, which the invoice update rule allows. If the second step fails, the invoice stays unpaid and the result table counts it as failed.
+  - Files changed: src/utils/backup.js, src/services/firebase/backup.js, tests/backup.test.js (1 new test), README.md, PROJECT_BRIEF.md. Invoice date fields were already plain strings; the Phase 11 note is satisfied.
+  - Tests: npm test 80 pass; npm run build pass. No rules or index change, so no deploy.
+  - Note for Hulk: pull before you edit any Phase 11 file. Backup export is unchanged. Check the Backup & Restore tab in Settings again after you pull, because restore now makes two writes for paid or partial invoices.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03

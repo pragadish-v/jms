@@ -270,6 +270,34 @@ export function summarizeRestore(plan) {
   return summary
 }
 
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100
+
+// A new invoice starts unpaid with version 1 (security rule). A saved invoice
+// can be partial or paid, so restore writes it in two steps: create it as
+// unpaid, then set the saved payment summary. Returns null when one create
+// write is enough.
+export function invoiceRestoreSteps(data) {
+  const source = data || {}
+  const grandTotal = Number(source.grandTotal) || 0
+  const paidAmount = Number(source.paidAmount) || 0
+  const savedBalance = Number(source.balance)
+  const balance = Number.isFinite(savedBalance) ? savedBalance : Math.max(0, grandTotal - paidAmount)
+  const version = Number(source.version) || 1
+  const status = source.status || 'unpaid'
+  const needsSummary =
+    status !== 'unpaid' || paidAmount !== 0 || version !== 1 || balance !== grandTotal
+  if (!needsSummary) return null
+
+  const initial = { ...source, status: 'unpaid', paidAmount: 0, balance: grandTotal, version: 1 }
+  const summary = {
+    paidAmount: Math.max(0, round2(paidAmount)),
+    balance: Math.min(grandTotal, Math.max(0, round2(balance))),
+    status,
+    version: version > 1 ? Math.floor(version) : 2,
+  }
+  return { initial, summary }
+}
+
 // Example: jms-backup-2026-12-22-1435.json (local time)
 export function backupFilename(dateValue = new Date()) {
   const date = dateValue instanceof Date ? dateValue : new Date(dateValue)
