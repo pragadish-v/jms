@@ -280,8 +280,8 @@ export default function JobCardsPage() {
       ) : (
         <>
           {/* Mobile: status tabs + single column list */}
-          <div className="mt-5 md:hidden">
-            <div className="flex gap-2 overflow-x-auto pb-2 pr-4">
+          <div className="mt-4 md:hidden">
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {JOB_CARD_STATUSES.map((status) => {
                 const count = (filteredColumns[status] || []).length
                 const active = selectedStatus === status
