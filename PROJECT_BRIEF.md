@@ -118,6 +118,7 @@ Both agents must read this file before starting work and update it after finishi
   - This header is used by estimate/quotation, invoice, payment receipt and report PDFs (all call drawHeader). The shorter header brings the common estimate with 3 items, UPI, terms, slogan and both QR cards back to 1 page.
   - Checks: npm test 102 pass (all 5 header box tests pass: normal, 60-char tagline, 90-char address, empty GSTIN, long registered name); npm run build pass; estimate, invoice, payment receipt and report PDFs rendered as images and checked. The rendered header matches the sample layout. Note for Hulk: if you have a local header change, do not push it over this one without checking the sample.
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
+  - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit 87c363d7). Hosting released 28 files; rules released (already current); indexes unchanged. Live checks: /, /reports, /invoices and /estimates return 200. Live bundle assets/index-COmX4bfi.js, report chunk and estimate chunk assets/estimate-OdsK0YjG.js match the local build byte for byte; the live estimate chunk contains the new header code (Reg. name:, gstinPill, registeredName). Not checked live by Thor: a signed-in PDF export.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
