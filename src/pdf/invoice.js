@@ -100,13 +100,32 @@ export function buildInvoicePdfSummary(invoice) {
   }
 }
 
+function hasAmount(value) {
+  return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
+}
+
+// Totals at the payment date. Old payments without the snapshot fall back to
+// the current invoice totals.
+function paymentPaidAfter(payment, invoice) {
+  const p = payment || {}
+  if (hasAmount(p.paidAfter)) return round2(p.paidAfter)
+  return round2((invoice || {}).paidAmount)
+}
+
+function paymentBalanceAfter(payment, invoice) {
+  const p = payment || {}
+  if (hasAmount(p.balanceAfter)) return round2(p.balanceAfter)
+  return invoiceBalanceOf(invoice)
+}
+
 // Rows for a payment receipt PDF. Pure and unit-tested.
 export function buildReceiptPdfSummary(payment, invoice) {
   const inv = invoice || {}
-  const balance = invoiceBalanceOf(inv)
+  const paid = paymentPaidAfter(payment, inv)
+  const balance = paymentBalanceAfter(payment, inv)
   return [
     { label: 'Invoice Total', value: round2(inv.grandTotal) },
-    { label: 'Total Paid', value: round2(inv.paidAmount) },
+    { label: 'Total Paid', value: paid },
     { label: 'Balance Due', value: balance, strong: balance > 0 },
   ]
 }
@@ -814,7 +833,7 @@ export async function generateReceiptPdf(paymentRecord, invoice, settings, custo
   const documentSettings = (settings && settings.documents && settings.documents.paymentReceipt) || {}
   const qrConfig = documentSettings.qr || {}
 
-  const balance = invoiceBalanceOf(inv)
+  const balance = paymentBalanceAfter(p, inv)
   const { upiImage, reviewImage, mapsImage } = await loadQrImages(
     qrConfig,
     payment,

@@ -96,3 +96,13 @@ test('buildReceiptPdfSummary lists invoice total, total paid and balance', () =>
   assert.equal(rows[2].value, 0)
   assert.equal(rows[2].strong, false)
 })
+
+test('buildReceiptPdfSummary reprints the totals at the payment date', () => {
+  const invoice = { grandTotal: 1770, paidAmount: 1770, balance: 0 }
+  const payment = { amount: 400, paidAfter: 400, balanceAfter: 1370 }
+  const rows = buildReceiptPdfSummary(payment, invoice)
+  assert.equal(rows[0].value, 1770)
+  assert.equal(rows[1].value, 400)
+  assert.equal(rows[2].value, 1370)
+  assert.equal(rows[2].strong, true)
+})

@@ -346,6 +346,7 @@ export default function InvoiceDetailPage() {
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="text-xs text-slate-500">{t('customers.form.name')}</dt><dd className="mt-0.5 text-sm text-slate-900">{customer ? customer.name : invoice.customerName}</dd></div>
           <div><dt className="text-xs text-slate-500">{t('vehicles.form.regNo')}</dt><dd className="mt-0.5 text-sm font-medium tracking-wide text-slate-900">{vehicle ? vehicle.regNo : invoice.vehicleRegNo}</dd></div>
+          <div><dt className="text-xs text-slate-500">{t('invoices.form.billType')}</dt><dd className="mt-0.5 text-sm text-slate-900">{invoice.billType === 'non_gst' ? t('invoices.form.billTypeNonGst') : t('invoices.form.billTypeGst')}</dd></div>
           {invoice.odometer !== null && invoice.odometer !== undefined && (
             <div><dt className="text-xs text-slate-500">{t('invoices.form.kilometres')}</dt><dd className="mt-0.5 text-sm text-slate-900">{invoice.odometer}</dd></div>
           )}

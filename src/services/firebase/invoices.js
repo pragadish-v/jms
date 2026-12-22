@@ -173,6 +173,7 @@ export async function createInvoice(input, userEmail, settings) {
       machineriesSubtotal: totals.machineriesSubtotal,
       terms: data.terms,
       taxTreatment,
+      billType: data.billType === 'non_gst' ? 'non_gst' : 'gst',
       status: 'unpaid',
       paidAmount: 0,
       balance: totals.grandTotal,
@@ -191,7 +192,7 @@ export async function createInvoice(input, userEmail, settings) {
     }
   })
 
-  return { id: invoiceRef.id, invoiceNo, ...data, customerName, vehicleRegNo, taxTreatment }
+  return { id: invoiceRef.id, invoiceNo, ...data, customerName, vehicleRegNo, taxTreatment, billType: data.billType }
 }
 
 export async function getInvoice(invoiceId) {
@@ -313,6 +314,8 @@ export async function recordPayment(invoiceId, input, userEmail) {
       customerId: invoice.customerId || '',
       customerName: invoice.customerName || '',
       amount,
+      paidAfter: nextPaid,
+      balanceAfter: nextBalance,
       method: data.method,
       date: data.date,
       notes: data.notes,

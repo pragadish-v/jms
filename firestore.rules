@@ -508,7 +508,7 @@ service cloud.firestore {
           'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
-          'taxTreatment', 'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
+          'taxTreatment', 'billType', 'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && data.keys().hasAll([
@@ -520,6 +520,7 @@ service cloud.firestore {
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && (!data.keys().hasAny(['taxTreatment']) || data.taxTreatment in ['cgst_sgst', 'igst'])
+        && (!data.keys().hasAny(['billType']) || data.billType in ['gst', 'non_gst'])
         && isText(data.invoiceNo, 40)
         && data.customerId is string
         && data.customerId.size() > 0
@@ -586,7 +587,7 @@ service cloud.firestore {
       return data is map
         && data.keys().hasOnly([
           'receiptNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
-          'amount', 'method', 'date', 'notes', 'createdAt', 'createdBy'
+          'amount', 'paidAfter', 'balanceAfter', 'method', 'date', 'notes', 'createdAt', 'createdBy'
         ])
         && data.keys().hasAll([
           'receiptNo', 'invoiceId', 'invoiceNo', 'customerId', 'customerName',
@@ -604,6 +605,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/customers/$(data.customerId))
         && isText(data.customerName, 120)
         && data.amount is number && data.amount > 0
+        && (!data.keys().hasAny(['paidAfter']) || (data.paidAfter is number && data.paidAfter >= 0))
+        && (!data.keys().hasAny(['balanceAfter']) || (data.balanceAfter is number && data.balanceAfter >= 0))
         && data.method in ['cash', 'upi', 'card', 'bank', 'cheque', 'other']
         && isText(data.date, 20)
         && isOptionalText(data.notes, 400);

@@ -25,6 +25,7 @@ const EMPTY_INVOICE = {
   discount: '',
   terms: '',
   taxTreatment: '',
+  billType: 'gst',
   status: 'unpaid',
 }
 

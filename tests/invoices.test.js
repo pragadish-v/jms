@@ -42,6 +42,19 @@ test('INVOICE_FIELDS lists the saved invoice keys', () => {
   assert.ok(INVOICE_FIELDS.includes('balance'))
   assert.ok(INVOICE_FIELDS.includes('version'))
   assert.ok(INVOICE_FIELDS.includes('taxTreatment'))
+  assert.ok(INVOICE_FIELDS.includes('billType'))
+})
+
+test('bill type defaults to GST and non-GST stays blocked', () => {
+  const plain = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '0' }])
+  assert.equal(plain.billType, 'gst')
+  assert.deepEqual(validateInvoice(plain), {})
+  const zeroGst = normalizeInvoiceInput({ ...plain, billType: '' })
+  assert.equal(zeroGst.billType, 'gst')
+  assert.deepEqual(validateInvoice(zeroGst), {})
+  const nonGst = normalizeInvoiceInput({ ...plain, billType: 'non_gst' })
+  assert.equal(nonGst.billType, 'non_gst')
+  assert.equal(validateInvoice(nonGst).billType, 'invoices.invalid.billType')
 })
 
 test('invoice tax treatment is saved, checked and shown in the summary rows', () => {

@@ -16,7 +16,7 @@ export const INVOICE_FIELDS = [
   'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
   'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'taxTreatment',
+  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'taxTreatment', 'billType',
   'status', 'paidAmount', 'balance', 'version',
   'settingsVersionId',
   'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
@@ -62,6 +62,7 @@ export function normalizeInvoiceInput(input) {
     discount: discountText === '' ? 0 : Number(discountText),
     terms,
     taxTreatment: str(source.taxTreatment).trim(),
+    billType: source.billType === 'non_gst' ? 'non_gst' : 'gst',
     status: INVOICE_STATUSES.includes(status) ? status : 'unpaid',
     paidAmount,
     balance,
@@ -127,6 +128,9 @@ export function validateInvoice(invoice) {
   if (treatment && treatment !== 'cgst_sgst' && treatment !== 'igst') {
     errors.taxTreatment = 'invoices.invalid.taxTreatment'
   }
+  // Bill without GST stays blocked until the CA confirms when it applies.
+  const billType = str(i.billType || 'gst').trim() || 'gst'
+  if (billType !== 'gst') errors.billType = 'invoices.invalid.billType'
   return errors
 }
 
