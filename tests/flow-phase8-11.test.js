@@ -12,6 +12,8 @@ import {
 import { buildInvoicePdfSummary, generateInvoicePdf, generateReceiptPdf } from '../src/pdf/invoice.js'
 import { makeQrDataUrl } from '../src/qr/generate.js'
 import { buildInvoiceMessage, buildReceiptMessage, buildWhatsAppUrl } from '../src/utils/share.js'
+import { buildDashboard } from '../src/utils/dashboard.js'
+import { buildReport } from '../src/utils/reports.js'
 import {
   buildBackup,
   invoiceRestoreSteps,
@@ -320,4 +322,47 @@ test('backup and restore keep existing records, raise counters only and split pa
   assert.equal(prepared.createdAt, 'SERVER_TIME')
   assert.equal(prepared.createdBy, 'tester@example.com')
   assert.equal(parsed.backup.collections.invoices.find((entry) => entry.id === 'i2').data.status, 'paid')
+})
+
+test('dashboard and reports agree on the same dummy records', () => {
+  const partial = dummyInvoice({ status: 'partial' })
+  partial.id = 'i1'
+  partial.paidAmount = 700
+  partial.balance = 1070
+  const paid = { ...dummyInvoice({ date: '2026-12-05' }), id: 'i2', grandTotal: 500, totalGst: 0, paidAmount: 500, balance: 0, status: 'paid' }
+  const raw = {
+    invoices: [partial, paid],
+    payments: [
+      { id: 'p1', date: '2026-12-22', method: 'cash', amount: 700 },
+      { id: 'p2', date: '2026-12-10', method: 'upi', amount: 300 },
+    ],
+    creditNotes: [{ id: 'cn1', date: '2026-12-22', amount: 200 }],
+    outstanding: [
+      { id: 'i1', invoiceNo: partial.invoiceNo, date: partial.date, balance: 1070, status: 'partial' },
+    ],
+    parts: [],
+    recentInvoices: [partial, paid],
+  }
+  const dashboard = buildDashboard(raw, new Date(2026, 11, 22))
+  const report = buildReport(raw, { from: '2026-12-01', to: '2026-12-31' })
+  const reportOff = buildReport(raw, { from: '2026-12-01', to: '2026-12-31' }, { showCreditNotes: false })
+
+  assert.equal(dashboard.month.invoiced, report.revenue.invoiced)
+  assert.equal(dashboard.month.received, report.revenue.received)
+  assert.equal(dashboard.month.totalGst, report.revenue.totalGst)
+  assert.equal(dashboard.month.credited, report.revenue.credited)
+  assert.equal(dashboard.month.invoiceCount, report.revenue.invoiceCount)
+  assert.equal(dashboard.month.paymentCount, report.revenue.paymentsCount)
+  assert.equal(dashboard.outstanding.total, report.outstanding.total)
+  assert.equal(dashboard.outstanding.count, report.outstanding.count)
+
+  // Today (22 Dec) holds one invoice and one payment only.
+  assert.equal(dashboard.today.invoiceCount, 1)
+  assert.equal(dashboard.today.invoiced, 1770)
+  assert.equal(dashboard.today.paymentCount, 1)
+  assert.equal(dashboard.today.received, 700)
+
+  // The credit-note toggle hides the credit note in the report and its exports.
+  assert.equal(reportOff.revenue.credited, 0)
+  assert.equal(reportOff.revenue.creditNoteCount, 0)
 })
