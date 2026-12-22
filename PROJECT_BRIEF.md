@@ -25,7 +25,7 @@ Both agents must read this file before starting work and update it after finishi
 | 9 | PDF, Print and WhatsApp sharing | Done by Hulk. Invoice PDF, payment receipt PDF and WhatsApp share on the invoice page. |
 | 10 | Reports | Done by Hulk. Revenue, payments by method, outstanding invoices, stock in hand, with CSV export and PDF. |
 | 11 | Backup and Restore | Done by Hulk. Restore of paid or partial invoices fixed by Thor (see Handoff log). Tests 80 pass, build pass. |
-| 12 | PWA testing, rules review, CA review, deployment | Planned |
+| 12 | PWA testing, rules review, CA review, deployment | In progress by Thor. Rules review, PWA check and deploy are done. CA review list is in the log. Live browser and phone checks are pending. |
 
 ## Rules for agents
 1. Share one copy through git, not one folder. Pull before editing, push after tests and build pass.
@@ -94,6 +94,7 @@ Both agents must read this file before starting work and update it after finishi
   - PWA check: vite.config.js workbox has runtimeCaching: [] and precaches only js, css, html, svg, png, jpg, ico, woff2. dist/sw.js precaches 31 static files. No Firestore response is cached.
   - CA review list (for the client and CA, no code change yet): 1) GST invoice format: GSTIN, tax split, invoice number series and prefix. 2) GST on reports: credit notes are shown separately and not netted from invoiced or GST; ask the CA if a net figure is needed. 3) Round-off line. 4) Receipt and credit note numbering and the credit note reason text. 5) Terms text on the invoice. 6) Non-GST bill format.
   - DEPLOY ANNOUNCEMENT: Thor runs the deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. It deploys Phases 9, 10, 11 and the two Thor fixes, plus the stats rule change. Hulk must not run a deploy at the same time.
+  - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit 4d831725). firestore.rules compiled and released. Indexes deployed (1 old index still in the project, left on purpose). Hosting released 28 files. Live checks: /, /invoices and /reports return 200. Live bundle assets/index-FB10pRur.js matches the local build and contains the report code (jms-report-). Not checked live: screens after sign-in, the report queries against real data, invoice PDF, receipt PDF, WhatsApp share, Backup & Restore tab. Next: Hulk or the user tests those in a browser and on a phone, and gives the CA review list to the CA.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
