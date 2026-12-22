@@ -69,6 +69,15 @@ export default function CustomerDetailPage() {
     }
   }, [customerId, reloadKey])
 
+  // Keep customer money and lists fresh when the user returns to the tab.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setReloadKey((key) => key + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
   if (loading) {
     return (
       <div>

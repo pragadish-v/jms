@@ -15,42 +15,69 @@ import { t } from '../i18n/index.js'
 const PRIMARY =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700'
 
+const STATUS_STYLE = {
+  draft: 'bg-slate-100 text-slate-700 ring-slate-200',
+  received: 'bg-sky-50 text-sky-700 ring-sky-200',
+  estimate_sent: 'bg-violet-50 text-violet-700 ring-violet-200',
+  approved: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+  in_progress: 'bg-amber-50 text-amber-800 ring-amber-200',
+  ready: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  delivered: 'bg-green-50 text-green-700 ring-green-200',
+}
+
+function statusStyle(status) {
+  return STATUS_STYLE[status] || 'bg-slate-100 text-slate-700 ring-slate-200'
+}
+
 function JobCardItem({ job, changingId, onChangeStatus }) {
   const created = job.createdAt && job.createdAt.toDate ? job.createdAt.toDate() : null
   const createdLabel = created ? formatDate(created.toISOString().slice(0, 10)) : ''
+  const isBusy = changingId === job.id
+
   return (
-    <article className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
-      <div className="flex items-start justify-between gap-2">
+    <article className="group rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 transition hover:shadow-md">
+      <div className="flex items-start justify-between gap-3">
         <Link
           to={`/jobs/${job.id}`}
-          className="text-sm font-semibold text-brand-800 hover:underline"
+          className="min-w-0 text-base font-semibold tracking-tight text-brand-800 hover:underline"
         >
           {job.jobCardNo || t('records.noNumber')}
         </Link>
-        <span className="text-xs text-slate-500">
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${statusStyle(job.status)}`}
+        >
           {t('jobs.status.' + job.status)}
         </span>
       </div>
-      <p className="mt-1 truncate text-sm font-medium text-slate-900">
+
+      <p className="mt-2 truncate text-sm font-semibold text-slate-900">
         {job.customerName || '—'}
       </p>
-      <p className="truncate text-xs tracking-wide text-slate-600">
+      <p className="mt-0.5 truncate text-xs font-medium tracking-wide text-slate-600">
         {job.vehicleRegNo || '—'}
       </p>
+
       {job.complaint ? (
-        <p className="mt-1 line-clamp-2 text-xs text-slate-600">{job.complaint}</p>
+        <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">
+          {job.complaint}
+        </p>
       ) : null}
+
       {createdLabel ? (
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p className="mt-2 text-[11px] font-medium text-slate-500">
           {t('jobs.createdOn', { date: createdLabel })}
         </p>
       ) : null}
-      <div className="mt-2">
+
+      <div className="mt-3">
+        <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+          {t('jobs.changeStatus')}
+        </label>
         <select
           value={job.status}
-          disabled={changingId === job.id}
+          disabled={isBusy}
           onChange={(event) => void onChangeStatus(job, event.target.value)}
-          className="min-h-9 w-full rounded-lg bg-white px-2 text-xs ring-1 ring-slate-300"
+          className="min-h-10 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-800 ring-1 ring-slate-300 disabled:opacity-60"
           aria-label={t('jobs.changeStatus')}
         >
           {JOB_CARD_STATUSES.map((statusOption) => (
@@ -155,8 +182,11 @@ export default function JobCardsPage() {
       )}
 
       {total === 0 && !error ? (
-        <div className="mt-5 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-6">
-          <p className="text-sm text-slate-600">{t('jobs.empty')}</p>
+        <div className="mt-5 rounded-2xl bg-white p-6 shadow-card ring-1 ring-slate-200">
+          <div className="flex items-center gap-3 text-slate-500">
+            <ClipboardList className="h-5 w-5" aria-hidden="true" />
+            <p className="text-sm">{t('jobs.empty')}</p>
+          </div>
         </div>
       ) : (
         <>
@@ -165,15 +195,16 @@ export default function JobCardsPage() {
             <div className="flex gap-2 overflow-x-auto pb-2">
               {JOB_CARD_STATUSES.map((status) => {
                 const count = (columns[status] || []).length
+                const active = selectedStatus === status
                 return (
                   <button
                     key={status}
                     type="button"
                     onClick={() => setSelectedStatus(status)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ${
-                      selectedStatus === status
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+                      active
                         ? 'bg-brand-800 text-white ring-brand-800'
-                        : 'bg-white text-slate-700 ring-slate-300'
+                        : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
                     }`}
                   >
                     {t(`jobs.status.${status}`)} ({count})
@@ -205,17 +236,17 @@ export default function JobCardsPage() {
                 return (
                   <section
                     key={status}
-                    className="w-72 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
+                    className="w-80 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
                   >
                     <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                       <h2 className="text-sm font-semibold text-slate-900">
                         {t(`jobs.status.${status}`)}
                       </h2>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
                         {items.length}
                       </span>
                     </header>
-                    <div className="max-h-[60vh] space-y-3 overflow-y-auto p-3">
+                    <div className="max-h-[62vh] space-y-3 overflow-y-auto p-3">
                       {items.length === 0 ? (
                         <p className="px-1 py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
                       ) : (

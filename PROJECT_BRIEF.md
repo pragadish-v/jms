@@ -248,3 +248,9 @@ Both agents must read this file before starting work and update it after finishi
   - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
   - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-BZpgwqdM.js` matches the local build.
+
+- 2026-12-22 (Buffy): Mobile and search update pass.
+  - Dashboard search now returns customer names only. Removed vehicle, invoice and job card groups from Dashboard search. Updated search placeholder to "Search customer or mobile number".
+  - Added visibility-change reload to CustomerDetailPage so customer money and lists refresh on mobile.
+  - Improved Job Cards UI: status badges, card layout, mobile tabs and desktop Kanban styling.
+  - Checks: npm test 129 pass; npm run build pass.
