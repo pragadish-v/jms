@@ -254,3 +254,8 @@ Both agents must read this file before starting work and update it after finishi
   - Added visibility-change reload to CustomerDetailPage so customer money and lists refresh on mobile.
   - Improved Job Cards UI: status badges, card layout, mobile tabs and desktop Kanban styling.
   - Checks: npm test 129 pass; npm run build pass.
+
+- 2026-12-22 (Buffy): Deploy result for commit `16d8bbe6` (feat: focus Dashboard search on customers and improve job card UI).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules released; indexes deployed; hosting released 28 files.
+  - Live URL: https://jms-car-service.web.app
