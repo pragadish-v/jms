@@ -40,7 +40,7 @@ function normalizeServices(draft) {
 }
 
 export default function ServicesTab() {
-  const { settings, draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const { settings, draft, setDraft, errors, dirty, saving, saveError, conflict, cancel, reloadLatest, save } = useSettingsForm(
     ['services'],
     (d) => validateServices(d.services),
     normalizeServices,
@@ -221,7 +221,7 @@ export default function ServicesTab() {
         </button>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
 
       <ConfirmDialog
         open={removeIndex >= 0}

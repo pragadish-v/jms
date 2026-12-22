@@ -183,10 +183,11 @@ export function summarizeStock(parts = []) {
 export function buildReport(
   { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [] } = {},
   { from = '', to = '' } = {},
+  { showCreditNotes = true } = {},
 ) {
   const rangeInvoices = filterByDate(invoices, from, to)
   const rangePayments = filterByDate(payments, from, to)
-  const rangeCredits = filterByDate(creditNotes, from, to)
+  const rangeCredits = showCreditNotes ? filterByDate(creditNotes, from, to) : []
   return {
     from,
     to,

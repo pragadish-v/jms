@@ -85,8 +85,21 @@ export function buildPdfSummary(estimate, settings) {
   const e = estimate || {}
   const rates = Array.isArray(e.gstByRate) ? e.gstByRate.filter((r) => r && Number.isFinite(Number(r.amount))) : []
   const rows = [{ label: 'Subtotal (Before Tax)', value: round2(e.subtotal) }]
+  const treatment = e.taxTreatment === 'igst' || e.taxTreatment === 'cgst_sgst' ? e.taxTreatment : ''
   for (const rate of rates) {
-    rows.push({ label: `GST (${Number(rate.percent)}%)`, value: round2(rate.amount) })
+    const percent = Number(rate.percent)
+    const amount = round2(rate.amount)
+    if (treatment === 'cgst_sgst') {
+      const half = Math.round((percent / 2) * 100) / 100
+      const first = round2(amount / 2)
+      const second = round2(amount - first)
+      rows.push({ label: `CGST (${half}%)`, value: first })
+      rows.push({ label: `SGST (${half}%)`, value: second })
+    } else if (treatment === 'igst') {
+      rows.push({ label: `IGST (${percent}%)`, value: amount })
+    } else {
+      rows.push({ label: `GST (${percent}%)`, value: amount })
+    }
   }
   const discount = round2(e.discount)
   if (discount !== 0) rows.push({ label: 'Discount', value: discount })

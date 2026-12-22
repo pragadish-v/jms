@@ -6,7 +6,7 @@ import { FormField, InfoNote, SaveBar, TabIntro, TextInput, fieldError } from '.
 import { t } from '../../i18n/index.js'
 
 export default function ReviewMapsTab() {
-  const { draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const { draft, setDraft, errors, dirty, saving, saveError, conflict, cancel, reloadLatest, save } = useSettingsForm(
     ['links'],
     (d) => validateLinks(d.links),
     (d) => ({
@@ -82,7 +82,7 @@ export default function ReviewMapsTab() {
         )}
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
     </div>
   )
 }

@@ -1,18 +1,22 @@
+import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import useSettingsForm from '../../hooks/useSettingsForm.js'
 import {
-  buildDocumentNumber,
+  buildSettingsInvoicePreview,
+  numberingLocks,
   validateNumbering,
   validateTax,
 } from '../../utils/settings.js'
-import { financialYearShort } from '../../utils/format.js'
+import { financialYearLong, financialYearShort, formatCurrency } from '../../utils/format.js'
 import { NUMBERING_PREFIX_FIELDS } from '../../config/businessDefaults.js'
+import { watchCounters } from '../../services/firebase/settings.js'
 import {
   FormField,
   InfoNote,
   SaveBar,
   SectionTitle,
   TabIntro,
+  TextArea,
   TextInput,
   Toggle,
   fieldError,
@@ -29,65 +33,149 @@ const PREFIX_LABEL_KEYS = {
   creditNotePrefix: 'settings.tax.prefixCreditNote',
 }
 
-const PREFIX_FIELDS = NUMBERING_PREFIX_FIELDS.map((field) => ({
-  field,
-  labelKey: PREFIX_LABEL_KEYS[field],
-}))
+const OTHER_PREFIX_FIELDS = NUMBERING_PREFIX_FIELDS.filter(
+  (field) => field !== 'invoicePrefix' && field !== 'creditNotePrefix',
+).map((field) => ({ field, labelKey: PREFIX_LABEL_KEYS[field] }))
+
+const CA_SENSITIVE_FIELDS = ['rates', 'defaultRateId', 'defaultTreatment', 'cancellationInstructions']
 
 function newRateId() {
   return `rate_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
+function toNumberOrNaN(value) {
+  if (value === '' || value === null || value === undefined) return NaN
+  return Number(value)
+}
+
 function normalizeDraft(draft) {
-  const tax = draft.tax
-  const numbering = draft.numbering
+  const tax = draft.tax || {}
+  const numbering = draft.numbering || {}
   const cleanPrefix = (value) => String(value ?? '').trim().toUpperCase()
   return {
     tax: {
       ...tax,
-      rates: tax.rates.map((rate) => ({
+      rates: (tax.rates || []).map((rate) => ({
         id: rate.id,
         label: String(rate.label ?? '').trim(),
-        percent: rate.percent === '' ? NaN : Number(rate.percent),
+        percent: toNumberOrNaN(rate.percent),
       })),
       hsnGoods: String(tax.hsnGoods ?? '').trim(),
       sacServices: String(tax.sacServices ?? '').trim(),
+      caConfirmedOn: String(tax.caConfirmedOn ?? '').trim(),
+      caNotes: String(tax.caNotes ?? '').trim(),
+      cancellationInstructions: String(tax.cancellationInstructions ?? '').trim(),
     },
     numbering: {
       ...numbering,
       ...Object.fromEntries(
         NUMBERING_PREFIX_FIELDS.map((field) => [field, cleanPrefix(numbering[field])]),
       ),
-      digits: numbering.digits === '' ? NaN : Number(numbering.digits),
+      nonGstPrefix: cleanPrefix(numbering.nonGstPrefix),
+      digits: toNumberOrNaN(numbering.digits),
+      invoiceStart: toNumberOrNaN(numbering.invoiceStart),
+      creditNoteStart: toNumberOrNaN(numbering.creditNoteStart),
+      nonGstStart: toNumberOrNaN(numbering.nonGstStart),
     },
   }
 }
 
+function StatusBadge({ pending }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+        pending
+          ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-200'
+          : 'bg-brand-50 text-brand-900 ring-1 ring-brand-100'
+      }`}
+    >
+      {pending ? t('settings.tax.caPendingBadge') : t('settings.tax.caConfirmedBadge')}
+    </span>
+  )
+}
+
+function PreviewRow({ label, value, strong = false }) {
+  return (
+    <div className={`flex flex-wrap justify-between gap-x-4 gap-y-0.5 ${strong ? 'pt-1 text-base font-semibold text-slate-900' : 'text-sm text-slate-700'}`}>
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
 export default function InvoiceTaxTab() {
-  const { draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const {
+    settings,
+    draft,
+    setDraft,
+    errors,
+    dirty,
+    saving,
+    saveError,
+    conflict,
+    cancel,
+    reloadLatest,
+    save,
+  } = useSettingsForm(
     ['tax', 'numbering'],
-    (d) => ({ ...validateTax(d.tax), ...validateNumbering(d.numbering) }),
+    (d) => ({ ...validateTax(d.tax), ...validateNumbering(d.numbering, d.tax) }),
     normalizeDraft,
     'tax',
   )
   const tax = draft.tax
   const numbering = draft.numbering
+  const fy = financialYearShort()
+  const fyLong = financialYearLong()
+  const fyStart = Number(fyLong.slice(0, 4))
 
-  const setTax = (patch) => setDraft((d) => ({ ...d, tax: { ...d.tax, ...patch } }))
+  // Live read of this year's counters. Used only for the lock state and the
+  // read-only next-number preview. Preview never writes or consumes a number.
+  const [counters, setCounters] = useState({})
+  useEffect(() => {
+    const unsubscribe = watchCounters(
+      {
+        invoice: `invoice_${fy}`,
+        creditNote: `creditNote_${fy}`,
+        nonGst: `nonGstReceipt_${fy}`,
+      },
+      (key, data) => setCounters((current) => ({ ...current, [key]: data })),
+      () => setCounters({}),
+    )
+    return unsubscribe
+  }, [fy])
+
+  const locks = numberingLocks(counters)
+  const digitsLocked = locks.invoice || locks.creditNote || locks.nonGst
+  const preview = buildSettingsInvoicePreview({ tax, numbering, fyShort: fy, counters })
+  const caPending = tax.caStatus !== 'confirmed'
+
+  const setTax = (patch) => {
+    setDraft((d) => {
+      const next = { ...d.tax, ...patch }
+      const touchesCa = Object.keys(patch).some((key) => CA_SENSITIVE_FIELDS.includes(key))
+      // A confirmed value stops being confirmed when its tax or cancellation
+      // content changes, so it is marked pending CA review again.
+      if (touchesCa && !('caStatus' in patch) && d.tax.caStatus === 'confirmed') {
+        next.caStatus = 'pending'
+        next.caConfirmedOn = ''
+      }
+      return { ...d, tax: next }
+    })
+  }
   const setNumbering = (patch) => setDraft((d) => ({ ...d, numbering: { ...d.numbering, ...patch } }))
 
   const addRate = () => {
-    setTax({ rates: [...tax.rates, { id: newRateId(), label: '', percent: '' }] })
+    setTax({ rates: [...(tax.rates || []), { id: newRateId(), label: '', percent: '' }] })
   }
 
   const updateRate = (id, field, value) => {
     setTax({
-      rates: tax.rates.map((rate) => (rate.id === id ? { ...rate, [field]: value } : rate)),
+      rates: (tax.rates || []).map((rate) => (rate.id === id ? { ...rate, [field]: value } : rate)),
     })
   }
 
   const removeRate = (id) => {
-    if (tax.rates.length <= 1) return
+    if ((tax.rates || []).length <= 1) return
     const rates = tax.rates.filter((rate) => rate.id !== id)
     setTax({
       rates,
@@ -95,24 +183,39 @@ export default function InvoiceTaxTab() {
     })
   }
 
-  const digitsForPreview = Number.isInteger(Number(numbering.digits)) ? Number(numbering.digits) : 4
-  const previewInvoice = buildDocumentNumber(
-    String(numbering.invoicePrefix || '').trim().toUpperCase() || 'INV',
-    financialYearShort(new Date()),
-    1,
-    digitsForPreview,
-  )
+  const setCaStatus = (value) => {
+    const today = new Date().toISOString().slice(0, 10)
+    setTax({
+      caStatus: value,
+      caConfirmedOn: value === 'confirmed' ? tax.caConfirmedOn || today : tax.caConfirmedOn,
+    })
+  }
+
+  const roundValue = preview.roundOn
+    ? `${preview.roundOff > 0 ? '+' : preview.roundOff < 0 ? '-' : ''}${formatCurrency(Math.abs(preview.roundOff))}`
+    : t('settings.tax.roundNotApplied')
+  const roundDirection = !preview.roundOn || preview.roundOff === 0
+    ? t('settings.tax.roundNoChange')
+    : preview.roundOff > 0
+      ? t('settings.tax.roundIncreases', { amount: formatCurrency(Math.abs(preview.roundOff)) })
+      : t('settings.tax.roundDecreases', { amount: formatCurrency(Math.abs(preview.roundOff)) })
+
+  const defaultRateLabel =
+    (tax.rates || []).find((rate) => rate.id === tax.defaultRateId)?.label || ''
 
   return (
     <div>
       <TabIntro title={t('settings.tabs.tax')} text={t('settings.tax.intro')} />
 
       <section>
-        <SectionTitle>{t('settings.tax.ratesTitle')}</SectionTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('settings.tax.ratesTitle')}</SectionTitle>
+          <StatusBadge pending={caPending} />
+        </div>
         <p className="mt-1 text-sm text-slate-600">{t('settings.tax.ratesHint')}</p>
 
         <div className="mt-3 space-y-2">
-          {tax.rates.map((rate) => (
+          {(tax.rates || []).map((rate) => (
             <div
               key={rate.id}
               className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
@@ -151,20 +254,16 @@ export default function InvoiceTaxTab() {
                   className={`${inputClass(false)} mt-1`}
                 />
               </div>
-              <label className="flex min-h-12 cursor-pointer items-center gap-2 px-1 text-sm text-slate-700">
-                <input
-                  type="radio"
-                  name="default-gst-rate"
-                  checked={tax.defaultRateId === rate.id}
-                  onChange={() => setTax({ defaultRateId: rate.id })}
-                  className="h-4 w-4 accent-brand-800"
-                />
-                {t('settings.tax.rateDefault')}
-              </label>
+              <span
+                className="flex h-12 items-center px-1 text-xs font-medium text-slate-500"
+                aria-hidden="true"
+              >
+                {tax.defaultRateId === rate.id ? t('settings.tax.rateDefault') : ''}
+              </span>
               <button
                 type="button"
                 onClick={() => removeRate(rate.id)}
-                disabled={tax.rates.length <= 1}
+                disabled={(tax.rates || []).length <= 1}
                 className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-500 hover:bg-white hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label={t('settings.tax.removeRate')}
                 title={t('settings.tax.removeRate')}
@@ -195,6 +294,105 @@ export default function InvoiceTaxTab() {
             {fieldError(errors, 'tax.defaultRate')}
           </p>
         )}
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <FormField
+            label={t('settings.tax.defaultRate')}
+            htmlFor="tax-default-rate"
+            hint={t('settings.tax.defaultRateHint')}
+            error={fieldError(errors, 'tax.defaultRate')}
+          >
+            <select
+              id="tax-default-rate"
+              value={tax.defaultRateId || ''}
+              onChange={(event) => setTax({ defaultRateId: event.target.value })}
+              className={inputClass(Boolean(errors['tax.defaultRate']))}
+            >
+              {(tax.rates || []).map((rate) => (
+                <option key={rate.id} value={rate.id}>
+                  {rate.label || `${rate.percent}%`}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField
+            label={t('settings.tax.defaultTreatment')}
+            htmlFor="tax-default-treatment"
+            hint={t('settings.tax.defaultTreatmentHint')}
+            error={fieldError(errors, 'tax.defaultTreatment')}
+          >
+            <select
+              id="tax-default-treatment"
+              value={tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'}
+              onChange={(event) => setTax({ defaultTreatment: event.target.value })}
+              className={inputClass(Boolean(errors['tax.defaultTreatment']))}
+            >
+              <option value="cgst_sgst">{t('settings.tax.treatment.cgst_sgst')}</option>
+              <option value="igst">{t('settings.tax.treatment.igst')}</option>
+            </select>
+          </FormField>
+        </div>
+      </section>
+
+      <section className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('settings.tax.caTitle')}</SectionTitle>
+          <StatusBadge pending={caPending} />
+        </div>
+        <p className="mt-1 text-sm text-slate-600">{t('settings.tax.caHint')}</p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <FormField
+            label={t('settings.tax.caStatus')}
+            htmlFor="tax-caStatus"
+            error={fieldError(errors, 'tax.caStatus')}
+          >
+            <select
+              id="tax-caStatus"
+              value={tax.caStatus === 'confirmed' ? 'confirmed' : 'pending'}
+              onChange={(event) => setCaStatus(event.target.value)}
+              className={inputClass(Boolean(errors['tax.caStatus']))}
+            >
+              <option value="pending">{t('settings.tax.caStatus.pending')}</option>
+              <option value="confirmed">{t('settings.tax.caStatus.confirmed')}</option>
+            </select>
+          </FormField>
+          <FormField
+            label={t('settings.tax.caDate')}
+            htmlFor="tax-caDate"
+            error={fieldError(errors, 'tax.caConfirmedOn')}
+          >
+            <TextInput
+              id="tax-caDate"
+              type="date"
+              value={tax.caConfirmedOn || ''}
+              disabled={tax.caStatus !== 'confirmed'}
+              onChange={(event) => setTax({ caConfirmedOn: event.target.value })}
+              error={errors['tax.caConfirmedOn']}
+              className="disabled:bg-slate-100 disabled:text-slate-500"
+            />
+          </FormField>
+        </div>
+        <div className="mt-3">
+          <FormField
+            label={t('settings.tax.caNotes')}
+            htmlFor="tax-caNotes"
+            hint={t('settings.tax.caNotesHint')}
+            error={fieldError(errors, 'tax.caNotes')}
+          >
+            <TextArea
+              id="tax-caNotes"
+              value={tax.caNotes || ''}
+              onChange={(event) => setTax({ caNotes: event.target.value })}
+              rows={2}
+              maxLength={1000}
+            />
+          </FormField>
+        </div>
+        <div className="mt-3">
+          <InfoNote tone={caPending ? 'amber' : 'blue'}>
+            {caPending ? t('settings.tax.caPendingNote') : t('settings.tax.caConfirmedNote')}
+          </InfoNote>
+        </div>
       </section>
 
       <section className="mt-6">
@@ -256,59 +454,314 @@ export default function InvoiceTaxTab() {
           label={t('settings.tax.nonGstReceipt')}
           hint={t('settings.tax.nonGstWarning')}
         />
+        {tax.nonGstReceiptEnabled && (
+          <div className="space-y-3 border-t border-slate-200 pt-3">
+            <p className="text-sm text-slate-600">{t('settings.tax.nonGstHelp')}</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                label={t('settings.tax.nonGstPrefix')}
+                htmlFor="numbering-nonGstPrefix"
+                error={fieldError(errors, 'numbering.nonGstPrefix')}
+              >
+                <TextInput
+                  id="numbering-nonGstPrefix"
+                  value={numbering.nonGstPrefix ?? ''}
+                  onChange={(event) => setNumbering({ nonGstPrefix: event.target.value })}
+                  error={errors['numbering.nonGstPrefix']}
+                  maxLength={6}
+                  disabled={locks.nonGst}
+                  className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </FormField>
+              <FormField
+                label={t('settings.tax.nonGstStart')}
+                htmlFor="numbering-nonGstStart"
+                error={fieldError(errors, 'numbering.nonGstStart')}
+              >
+                <TextInput
+                  id="numbering-nonGstStart"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={numbering.nonGstStart ?? ''}
+                  onChange={(event) => setNumbering({ nonGstStart: event.target.value })}
+                  error={errors['numbering.nonGstStart']}
+                  disabled={locks.nonGst}
+                  className="disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </FormField>
+            </div>
+            <InfoNote tone="blue">
+              {t('settings.tax.nonGstPreview')}:{' '}
+              <span className="font-semibold">{preview.numbers.nonGst}</span>
+            </InfoNote>
+          </div>
+        )}
       </section>
 
       <section className="mt-6">
         <SectionTitle>{t('settings.tax.numberingTitle')}</SectionTitle>
         <p className="mt-1 text-sm text-slate-600">{t('settings.tax.numberingHint')}</p>
 
-        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {PREFIX_FIELDS.map(({ field, labelKey }) => (
-            <FormField
-              key={field}
-              label={t(labelKey)}
-              htmlFor={`numbering-${field}`}
-              error={fieldError(errors, `numbering.${field}`)}
-            >
-              <TextInput
-                id={`numbering-${field}`}
-                value={numbering[field]}
-                onChange={(event) => setNumbering({ [field]: event.target.value })}
-                error={errors[`numbering.${field}`]}
-                maxLength={6}
-                className="uppercase"
-              />
-            </FormField>
-          ))}
-          <FormField
-            label={t('settings.tax.digits')}
-            htmlFor="numbering-digits"
-            hint={t('settings.tax.digitsHint')}
-            error={fieldError(errors, 'numbering.digits')}
-          >
-            <TextInput
-              id="numbering-digits"
-              type="number"
-              min="3"
-              max="6"
-              step="1"
-              value={numbering.digits}
-              onChange={(event) => setNumbering({ digits: event.target.value })}
-              error={errors['numbering.digits']}
+        <div className="mt-3 max-w-md">
+          <FormField label={t('settings.tax.financialYear')} htmlFor="numbering-financialYear">
+            <input
+              id="numbering-financialYear"
+              readOnly
+              value={t('settings.tax.financialYearValue', {
+                fy: fyLong,
+                start: fyStart,
+                end: fyStart + 1,
+              })}
+              className={`${inputClass(false)} bg-slate-50 text-slate-700`}
             />
           </FormField>
         </div>
 
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.tax.invoiceSeriesTitle')}</SectionTitle>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField
+              label={t('settings.tax.prefixInvoice')}
+              htmlFor="numbering-invoicePrefix"
+              error={fieldError(errors, 'numbering.invoicePrefix')}
+            >
+              <TextInput
+                id="numbering-invoicePrefix"
+                value={numbering.invoicePrefix}
+                onChange={(event) => setNumbering({ invoicePrefix: event.target.value })}
+                error={errors['numbering.invoicePrefix']}
+                maxLength={6}
+                disabled={locks.invoice}
+                className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.digits')}
+              htmlFor="numbering-digits"
+              hint={t('settings.tax.digitsHint')}
+              error={fieldError(errors, 'numbering.digits')}
+            >
+              <TextInput
+                id="numbering-digits"
+                type="number"
+                inputMode="numeric"
+                min="3"
+                max="6"
+                step="1"
+                value={numbering.digits}
+                onChange={(event) => setNumbering({ digits: event.target.value })}
+                error={errors['numbering.digits']}
+                disabled={digitsLocked}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.startingInvoice')}
+              htmlFor="numbering-invoiceStart"
+              hint={t('settings.tax.startingInvoiceHint')}
+              error={fieldError(errors, 'numbering.invoiceStart')}
+            >
+              <TextInput
+                id="numbering-invoiceStart"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={numbering.invoiceStart ?? ''}
+                onChange={(event) => setNumbering({ invoiceStart: event.target.value })}
+                error={errors['numbering.invoiceStart']}
+                disabled={locks.invoice}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <FormField label={t('settings.tax.nextInvoice')} htmlFor="numbering-nextInvoice">
+                <input
+                  id="numbering-nextInvoice"
+                  readOnly
+                  value={preview.numbers.invoice}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+            </div>
+          </div>
+          {tax.gstInvoiceEnabled === false && (
+            <p className="mt-2 text-xs text-slate-500">{t('settings.tax.gstInvoiceOffNote')}</p>
+          )}
+        </div>
+
+        {locks.invoice && (
+          <div className="mt-3">
+            <InfoNote tone="amber">
+              {t('settings.tax.lockedSeries', { count: Number(counters.invoice?.value) || 0 })}
+            </InfoNote>
+          </div>
+        )}
+        {locks.creditNote && !locks.invoice && (
+          <div className="mt-3">
+            <InfoNote tone="amber">
+              {t('settings.tax.lockedSeries', { count: Number(counters.creditNote?.value) || 0 })}
+            </InfoNote>
+          </div>
+        )}
+
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.tax.creditNoteSeriesTitle')}</SectionTitle>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <FormField
+              label={t('settings.tax.prefixCreditNote')}
+              htmlFor="numbering-creditNotePrefix"
+              error={fieldError(errors, 'numbering.creditNotePrefix')}
+            >
+              <TextInput
+                id="numbering-creditNotePrefix"
+                value={numbering.creditNotePrefix}
+                onChange={(event) => setNumbering({ creditNotePrefix: event.target.value })}
+                error={errors['numbering.creditNotePrefix']}
+                maxLength={6}
+                disabled={locks.creditNote}
+                className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.startingCreditNote')}
+              htmlFor="numbering-creditNoteStart"
+              hint={t('settings.tax.startingCreditNoteHint')}
+              error={fieldError(errors, 'numbering.creditNoteStart')}
+            >
+              <TextInput
+                id="numbering-creditNoteStart"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={numbering.creditNoteStart ?? ''}
+                onChange={(event) => setNumbering({ creditNoteStart: event.target.value })}
+                error={errors['numbering.creditNoteStart']}
+                disabled={locks.creditNote}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label={t('settings.tax.creditNotePreview')} htmlFor="numbering-creditNotePreview">
+                <input
+                  id="numbering-creditNotePreview"
+                  readOnly
+                  value={preview.numbers.creditNote}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <SectionTitle>{t('settings.tax.otherSeriesTitle')}</SectionTitle>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {OTHER_PREFIX_FIELDS.map(({ field, labelKey }) => (
+              <FormField
+                key={field}
+                label={t(labelKey)}
+                htmlFor={`numbering-${field}`}
+                error={fieldError(errors, `numbering.${field}`)}
+              >
+                <TextInput
+                  id={`numbering-${field}`}
+                  value={numbering[field]}
+                  onChange={(event) => setNumbering({ [field]: event.target.value })}
+                  error={errors[`numbering.${field}`]}
+                  maxLength={6}
+                  className="uppercase"
+                />
+              </FormField>
+            ))}
+          </div>
+        </div>
+
         <div className="mt-4">
           <InfoNote tone="blue">
-            {t('settings.tax.example')}: <span className="font-semibold">{previewInvoice}</span>
+            {t('settings.tax.example')}: <span className="font-semibold">{preview.numbers.invoice}</span>
             {' · '}
             {t('settings.tax.fyNote')}
           </InfoNote>
         </div>
       </section>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <section className="mt-6 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('settings.tax.previewTitle')}</SectionTitle>
+          <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+            {t('settings.previewBadge')}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-slate-600">{t('settings.tax.previewHint')}</p>
+        <dl className="mt-3 space-y-1.5 rounded-xl bg-white p-4 ring-1 ring-slate-200">
+          <PreviewRow label={t('settings.tax.previewNumber')} value={preview.numbers.invoice} />
+          <PreviewRow label={t('settings.tax.previewCreditNote')} value={preview.numbers.creditNote} />
+          {tax.nonGstReceiptEnabled && (
+            <PreviewRow label={t('settings.tax.previewNonGst')} value={preview.numbers.nonGst} />
+          )}
+          <div className="my-2 border-t border-slate-200" />
+          <PreviewRow
+            label={`${t('settings.tax.previewTaxable')} (${defaultRateLabel || `${preview.ratePercent}%`})`}
+            value={formatCurrency(preview.taxable)}
+          />
+          {preview.gstRows.map((row) => (
+            <PreviewRow key={row.kind} label={row.label} value={formatCurrency(row.amount)} />
+          ))}
+          <PreviewRow label={t('settings.tax.previewBeforeRound')} value={formatCurrency(preview.beforeRound)} />
+          <PreviewRow label={t('settings.tax.previewRoundOff')} value={roundValue} />
+          <p className="text-xs text-slate-500">{roundDirection}</p>
+          <PreviewRow label={t('settings.tax.previewGrandTotal')} value={formatCurrency(preview.grandTotal)} strong />
+        </dl>
+        <p className="mt-2 text-xs text-slate-500">{t('settings.tax.previewSavedNote')}</p>
+      </section>
+
+      <section className="mt-6 border-t border-slate-200 pt-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('settings.tax.creditNotesTitle')}</SectionTitle>
+          <StatusBadge pending={caPending} />
+        </div>
+        <div className="mt-3 space-y-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <Toggle
+            id="tax-showCreditNotes"
+            checked={Boolean(tax.showCreditNotesSeparately)}
+            onChange={(value) => setTax({ showCreditNotesSeparately: value })}
+            label={t('settings.tax.showCreditNotes')}
+            hint={t('settings.tax.showCreditNotesHint')}
+          />
+          <FormField
+            label={t('settings.tax.cancellationInstructions')}
+            htmlFor="tax-cancellationInstructions"
+            hint={t('settings.tax.cancellationInstructionsHint')}
+            error={fieldError(errors, 'tax.cancellationInstructions')}
+          >
+            <TextArea
+              id="tax-cancellationInstructions"
+              value={tax.cancellationInstructions || ''}
+              onChange={(event) => setTax({ cancellationInstructions: event.target.value })}
+              error={errors['tax.cancellationInstructions']}
+              rows={4}
+              maxLength={4000}
+            />
+          </FormField>
+          <InfoNote tone={caPending ? 'amber' : 'blue'}>
+            {caPending ? t('settings.tax.caPendingNote') : t('settings.tax.caConfirmedNote')}
+          </InfoNote>
+        </div>
+      </section>
+
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        onSave={save}
+        onCancel={cancel}
+        error={saveError}
+        conflict={conflict}
+        onReload={reloadLatest}
+      />
     </div>
   )
 }

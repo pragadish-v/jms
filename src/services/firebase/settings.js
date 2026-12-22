@@ -26,15 +26,57 @@ export function watchBusinessSettings(onData, onError) {
   )
 }
 
+// Live read of counter documents, for the numbering locks and next-number
+// preview on the Invoice & Tax screen. ids is a map like { invoice: 'invoice_26-27' }.
+// onData(key, dataOrNull) is called for each counter change. Read only.
+export function watchCounters(ids, onData, onError) {
+  if (!db) {
+    if (onError) onError(new Error('Firebase is not configured'))
+    return () => {}
+  }
+  const entries = Object.entries(ids || {})
+  const unsubs = entries.map(([key, docId]) =>
+    onSnapshot(
+      doc(db, 'counters', docId),
+      (snap) => onData(key, snap.exists() ? snap.data() : null),
+      (error) => {
+        if (onError) onError(error)
+      },
+    ),
+  )
+  return () => unsubs.forEach((unsubscribe) => unsubscribe())
+}
+
+function revisionOf(data) {
+  const stamp = data && data.updatedAt
+  if (!stamp) return 0
+  if (typeof stamp.toMillis === 'function') return stamp.toMillis()
+  if (typeof stamp === 'number') return stamp
+  if (typeof stamp.seconds === 'number') return stamp.seconds * 1000
+  return 0
+}
+
 // Save one or more sections (profile, payment, links, tax, numbering, policies,
 // services, whatsapp, documents) in one online transaction.
+// expectedRevision is the updatedAt (ms) of the settings the form was based on.
+// If another device saved first, the transaction stops with code
+// 'settings-conflict' so a stale edit never overwrites newer settings.
 // On the first save, the default logo is also stored as the first settings version.
-export async function saveSettingsSections(patch, userEmail) {
+export async function saveSettingsSections(patch, userEmail, expectedRevision) {
   if (!db) throw new Error('Firebase is not configured')
   if (!userEmail) throw new Error('Not signed in')
   let saved = null
   await runTransaction(db, async (transaction) => {
     const snap = await transaction.get(businessRef())
+    if (
+      expectedRevision !== undefined &&
+      expectedRevision !== null &&
+      revisionOf(snap.exists() ? snap.data() : null) !== expectedRevision
+    ) {
+      const conflict = new Error('settings-conflict')
+      conflict.code = 'settings-conflict'
+      throw conflict
+    }
     const base = snap.exists() ? normalizeSettings(snap.data()) : createDefaultSettings()
     const next = normalizeSettings({ ...base, ...patch })
     let logoVersionId = next.logoVersionId || ''
@@ -55,7 +97,9 @@ export async function saveSettingsSections(patch, userEmail) {
     })
     saved = { ...next, logoVersionId }
   })
-  return saved
+  // Read the saved document so the caller gets the new server updatedAt revision.
+  const after = await getDoc(businessRef())
+  return after.exists() ? after.data() : saved
 }
 
 // Change or remove the logo. Each change creates an immutable settingsVersions

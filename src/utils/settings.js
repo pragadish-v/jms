@@ -2,12 +2,14 @@
 // build document numbers and WhatsApp messages. Pure functions, unit-tested.
 
 import {
+  CA_STATUSES,
   DOCUMENT_TYPES,
   PLACEHOLDER_KEYS,
   NUMBERING_PREFIX_FIELDS,
   QR_KEYS,
   SECTION_KEYS,
   SERVICE_CATEGORIES,
+  TAX_TREATMENTS,
   WHATSAPP_KEYS,
   createDefaultSettings,
   defaultDocuments,
@@ -92,6 +94,7 @@ export function normalizeSettings(stored) {
   if (!stored || typeof stored !== 'object') return base
   const src = stored
   const storedRates = src.tax && Array.isArray(src.tax.rates) ? src.tax.rates : null
+  const storedTax = src.tax && typeof src.tax === 'object' ? src.tax : {}
   return {
     ...base,
     profile: { ...base.profile, ...(src.profile && typeof src.profile === 'object' ? src.profile : {}) },
@@ -101,11 +104,20 @@ export function normalizeSettings(stored) {
     links: { ...base.links, ...(src.links && typeof src.links === 'object' ? src.links : {}) },
     tax: {
       ...base.tax,
-      ...(src.tax && typeof src.tax === 'object' ? src.tax : {}),
+      ...storedTax,
       rates:
         storedRates && storedRates.length > 0
           ? storedRates.map(normalizeRate)
           : base.tax.rates.map((rate) => ({ ...rate })),
+      defaultTreatment: TAX_TREATMENTS.includes(storedTax.defaultTreatment)
+        ? storedTax.defaultTreatment
+        : base.tax.defaultTreatment,
+      caStatus: CA_STATUSES.includes(storedTax.caStatus) ? storedTax.caStatus : 'pending',
+      nonGstReceiptEnabled: storedTax.nonGstReceiptEnabled === true,
+      showCreditNotesSeparately:
+        typeof storedTax.showCreditNotesSeparately === 'boolean'
+          ? storedTax.showCreditNotesSeparately
+          : base.tax.showCreditNotesSeparately,
     },
     numbering: {
       ...base.numbering,
@@ -173,6 +185,13 @@ export function validateLinks(links) {
   return errors
 }
 
+function isIsoDate(value) {
+  const text = str(value).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
+  const date = new Date(`${text}T00:00:00`)
+  return !Number.isNaN(date.getTime())
+}
+
 export function validateTax(tax) {
   const errors = {}
   const t = tax || {}
@@ -189,6 +208,20 @@ export function validateTax(tax) {
       errors['tax.defaultRate'] = 'settings.invalid.defaultRate'
     }
   }
+  if (!TAX_TREATMENTS.includes(t.defaultTreatment)) {
+    errors['tax.defaultTreatment'] = 'settings.invalid.treatment'
+  }
+  const caStatus = t.caStatus || 'pending'
+  if (!CA_STATUSES.includes(caStatus)) {
+    errors['tax.caStatus'] = 'settings.invalid.caStatus'
+  }
+  if (caStatus === 'confirmed' && !isIsoDate(t.caConfirmedOn)) {
+    errors['tax.caConfirmedOn'] = 'settings.invalid.caDate'
+  }
+  if (str(t.caNotes).trim().length > 1000) errors['tax.caNotes'] = 'records.invalid.tooLong'
+  if (str(t.cancellationInstructions).trim().length > 4000) {
+    errors['tax.cancellationInstructions'] = 'records.invalid.tooLong'
+  }
   const hsn = str(t.hsnGoods).trim()
   if (hsn && !HSN_RE.test(hsn)) errors['tax.hsnGoods'] = 'settings.invalid.hsn'
   const sac = str(t.sacServices).trim()
@@ -196,10 +229,12 @@ export function validateTax(tax) {
   return errors
 }
 
-export function validateNumbering(numbering) {
+export function validateNumbering(numbering, tax) {
   const errors = {}
   const n = numbering || {}
-  for (const field of NUMBERING_PREFIX_FIELDS) {
+  const nonGstEnabled = Boolean(tax && tax.nonGstReceiptEnabled)
+  const prefixFields = nonGstEnabled ? [...NUMBERING_PREFIX_FIELDS, 'nonGstPrefix'] : NUMBERING_PREFIX_FIELDS
+  for (const field of prefixFields) {
     if (!PREFIX_RE.test(str(n[field]).trim().toUpperCase())) {
       errors[`numbering.${field}`] = 'settings.invalid.prefix'
     }
@@ -207,6 +242,15 @@ export function validateNumbering(numbering) {
   const digits = Number(n.digits)
   if (!Number.isInteger(digits) || digits < 3 || digits > 6) {
     errors['numbering.digits'] = 'settings.invalid.digits'
+  }
+  const startFields = nonGstEnabled
+    ? ['invoiceStart', 'creditNoteStart', 'nonGstStart']
+    : ['invoiceStart', 'creditNoteStart']
+  for (const field of startFields) {
+    const value = Number(n[field])
+    if (!Number.isInteger(value) || value < 1 || value > 999999999) {
+      errors[`numbering.${field}`] = 'settings.invalid.startNumber'
+    }
   }
   return errors
 }
@@ -278,4 +322,147 @@ export function buildDocumentNumber(prefix, fyShort, serial, digits = 4) {
 export function validateLogoDataUrl(dataUrl) {
   if (typeof dataUrl !== 'string') return false
   return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)
+}
+
+// ---------- Numbering, conflict and preview helpers ----------
+
+// Revision of a settings document: the saved updatedAt timestamp in milliseconds.
+// Returns 0 when the document has no timestamp yet. Pure and unit-tested.
+export function settingsRevision(stored) {
+  const value = stored && stored.updatedAt
+  if (!value) return 0
+  if (typeof value.toMillis === 'function') return value.toMillis()
+  if (typeof value === 'number') return value
+  if (typeof value.seconds === 'number') {
+    return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000)
+  }
+  return 0
+}
+
+// Next serial for a document series. A started counter (value 1 or more) goes up
+// by one. A new, unused series starts at the configured starting number.
+export function nextSerialFromCounter(counterValue, startNumber) {
+  const current = Number(counterValue)
+  if (Number.isFinite(current) && current >= 1) return Math.floor(current) + 1
+  const start = Number(startNumber)
+  return Number.isInteger(start) && start >= 1 ? start : 1
+}
+
+// Numbering fields to lock once a series has issued a document.
+// counters: { invoice: docData|null, creditNote: docData|null, nonGst: docData|null }
+export function numberingLocks(counters) {
+  const c = counters || {}
+  const started = (entry) => Boolean(entry) && Number(entry.value) >= 1
+  return {
+    invoice: started(c.invoice),
+    creditNote: started(c.creditNote),
+    nonGst: started(c.nonGst),
+  }
+}
+
+// Next document number for a preview. Does not write or consume a number.
+export function nextDocumentPreview({ prefix, fyShort, digits, start, counter }) {
+  const cleanPrefix = str(prefix).trim().toUpperCase() || 'INV'
+  const pad = Number.isInteger(Number(digits)) && Number(digits) >= 3 && Number(digits) <= 6 ? Number(digits) : 4
+  const serial = nextSerialFromCounter(counter && counter.value, start)
+  return { serial, number: buildDocumentNumber(cleanPrefix, fyShort, serial, pad) }
+}
+
+export const SETTINGS_SAMPLE_TAXABLE = 1000.35
+
+const r2 = (value) => Math.round((Number(value) || 0) * 100) / 100
+
+// Example invoice preview for the Invoice & Tax screen. Built from the unsaved
+// draft only: it never saves settings and never consumes a document number.
+export function buildSettingsInvoicePreview({ tax, numbering, fyShort, counters } = {}) {
+  const t = tax || {}
+  const n = numbering || {}
+  const rates = Array.isArray(t.rates) ? t.rates : []
+  const defaultRate = rates.find((rate) => rate && rate.id === t.defaultRateId) || rates[0] || null
+  const ratePercent = defaultRate && Number.isFinite(Number(defaultRate.percent)) ? Number(defaultRate.percent) : 0
+  const taxable = SETTINGS_SAMPLE_TAXABLE
+  const gst = r2((taxable * ratePercent) / 100)
+  const treatment = t.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
+  let gstRows
+  if (treatment === 'igst') {
+    gstRows = [{ kind: 'igst', label: `IGST (${ratePercent}%)`, percent: ratePercent, amount: gst }]
+  } else {
+    const half = r2(ratePercent / 2)
+    const first = r2(gst / 2)
+    const second = r2(gst - first)
+    gstRows = [
+      { kind: 'cgst', label: `CGST (${half}%)`, percent: half, amount: first },
+      { kind: 'sgst', label: `SGST (${half}%)`, percent: half, amount: second },
+    ]
+  }
+  const beforeRound = r2(taxable + gst)
+  const roundOn = Boolean(t.roundOff)
+  const grandTotal = roundOn ? Math.round(beforeRound) : beforeRound
+  const roundOff = r2(grandTotal - beforeRound)
+  const roundDirection = roundOff > 0 ? 'increase' : roundOff < 0 ? 'decrease' : 'none'
+  const c = counters || {}
+  const numbers = {
+    invoice: nextDocumentPreview({
+      prefix: n.invoicePrefix,
+      fyShort,
+      digits: n.digits,
+      start: n.invoiceStart,
+      counter: c.invoice,
+    }).number,
+    creditNote: nextDocumentPreview({
+      prefix: n.creditNotePrefix,
+      fyShort,
+      digits: n.digits,
+      start: n.creditNoteStart,
+      counter: c.creditNote,
+    }).number,
+    nonGst: t.nonGstReceiptEnabled
+      ? nextDocumentPreview({
+          prefix: n.nonGstPrefix,
+          fyShort,
+          digits: n.digits,
+          start: n.nonGstStart,
+          counter: c.nonGst,
+        }).number
+      : '',
+  }
+  return {
+    taxable,
+    ratePercent,
+    rateLabel: defaultRate ? str(defaultRate.label) : '',
+    treatment,
+    gst,
+    gstRows,
+    beforeRound,
+    roundOn,
+    roundOff,
+    roundDirection,
+    grandTotal: r2(grandTotal),
+    numbers,
+  }
+}
+
+// Live invoice footer preview for the Footer & Policies screen. Uses the saved
+// layout checkboxes of the invoice and the unsaved policy text. Pure.
+export function buildPolicyPreview(policies, documentConfig) {
+  const p = policies || {}
+  const s = (documentConfig && documentConfig.sections) || {}
+  const blocks = []
+  if (s.terms) {
+    const terms = str(p.salesInvoiceTerms).trim()
+    if (terms) blocks.push({ key: 'terms', text: terms })
+    const payment = str(p.paymentTerms).trim()
+    if (payment) blocks.push({ key: 'paymentTerms', text: payment })
+  }
+  const warranty = str(p.warranty).trim()
+  if (s.warranty && warranty) blocks.push({ key: 'warranty', text: warranty })
+  const returnPolicy = str(p.returnPolicy).trim()
+  if (s.returnPolicy && returnPolicy) blocks.push({ key: 'returnPolicy', text: returnPolicy })
+  if (s.footer) {
+    const message = str(p.invoiceFooterMessage).trim()
+    if (message) blocks.push({ key: 'invoiceFooterMessage', text: message })
+    const slogan = str(p.footerSlogan).trim()
+    if (slogan) blocks.push({ key: 'footerSlogan', text: slogan })
+  }
+  return blocks
 }

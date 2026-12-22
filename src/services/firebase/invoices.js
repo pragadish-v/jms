@@ -20,7 +20,7 @@ import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
 import { financialYearShort, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
-import { buildDocumentNumber } from '../../utils/settings.js'
+import { buildDocumentNumber, nextSerialFromCounter } from '../../utils/settings.js'
 import {
   computeInvoiceTotals,
   normalizeInvoiceInput,
@@ -110,6 +110,7 @@ export async function createInvoice(input, userEmail, settings) {
   let invoiceNo = ''
   let customerName = data.customerName
   let vehicleRegNo = data.vehicleRegNo
+  let taxTreatment = data.taxTreatment
   const normalizedSettings = settings || null
 
   await runTransaction(db, async (transaction) => {
@@ -130,7 +131,15 @@ export async function createInvoice(input, userEmail, settings) {
     vehicleRegNo = vehicle.regNo || data.vehicleRegNo
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
-    const nextSerial = counterSnap.exists() ? Number(counterSnap.data().value || 0) + 1 : 1
+    // A new, unused series starts at the saved starting number. A started
+    // counter always goes up by one, so two devices never share a number.
+    const nextSerial = nextSerialFromCounter(
+      counterSnap.exists() ? counterSnap.data().value : 0,
+      resolvedSettings.numbering.invoiceStart,
+    )
+    if (taxTreatment !== 'igst' && taxTreatment !== 'cgst_sgst') {
+      taxTreatment = resolvedSettings.tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
+    }
     invoiceNo = buildDocumentNumber(
       resolvedSettings.numbering.invoicePrefix,
       fy,
@@ -163,6 +172,7 @@ export async function createInvoice(input, userEmail, settings) {
       labourSubtotal: totals.labourSubtotal,
       machineriesSubtotal: totals.machineriesSubtotal,
       terms: data.terms,
+      taxTreatment,
       status: 'unpaid',
       paidAmount: 0,
       balance: totals.grandTotal,
@@ -181,7 +191,7 @@ export async function createInvoice(input, userEmail, settings) {
     }
   })
 
-  return { id: invoiceRef.id, invoiceNo, ...data, customerName, vehicleRegNo }
+  return { id: invoiceRef.id, invoiceNo, ...data, customerName, vehicleRegNo, taxTreatment }
 }
 
 export async function getInvoice(invoiceId) {
@@ -376,7 +386,10 @@ export async function createCreditNote(invoiceId, input, userEmail) {
     const status = nextBalance <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid'
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
-    const nextSerial = counterSnap.exists() ? Number(counterSnap.data().value || 0) + 1 : 1
+    const nextSerial = nextSerialFromCounter(
+      counterSnap.exists() ? counterSnap.data().value : 0,
+      resolvedSettings.numbering.creditNoteStart,
+    )
     creditNoteNo = buildDocumentNumber(
       resolvedSettings.numbering.creditNotePrefix,
       fy,

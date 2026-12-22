@@ -6,7 +6,7 @@ import { FormField, InfoNote, SaveBar, TabIntro, TextInput, fieldError } from '.
 import { t } from '../../i18n/index.js'
 
 export default function PaymentUpiTab() {
-  const { draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const { draft, setDraft, errors, dirty, saving, saveError, conflict, cancel, reloadLatest, save } = useSettingsForm(
     ['payment'],
     (d) => validatePayment(d.payment),
     (d) => ({
@@ -82,7 +82,7 @@ export default function PaymentUpiTab() {
         <InfoNote tone="amber">{t('settings.payment.note')}</InfoNote>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
     </div>
   )
 }

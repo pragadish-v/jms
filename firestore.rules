@@ -506,7 +506,7 @@ service cloud.firestore {
           'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
-          'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
+          'taxTreatment', 'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && data.keys().hasAll([
@@ -517,6 +517,7 @@ service cloud.firestore {
           'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
+        && (!data.keys().hasAny(['taxTreatment']) || data.taxTreatment in ['cgst_sgst', 'igst'])
         && isText(data.invoiceNo, 40)
         && data.customerId is string
         && data.customerId.size() > 0

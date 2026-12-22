@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './AuthContext.jsx'
 import { useSync } from './SyncContext.jsx'
-import { normalizeSettings } from '../utils/settings.js'
+import { normalizeSettings, settingsRevision } from '../utils/settings.js'
 import {
   saveLogoVersion,
   saveSettingsSections,
@@ -48,11 +48,12 @@ export function SettingsProvider({ children }) {
   const reload = useCallback(() => setWatchKey((count) => count + 1), [])
 
   const settings = useMemo(() => normalizeSettings(stored), [stored])
+  const revision = useMemo(() => settingsRevision(stored), [stored])
 
   const saveSections = useCallback(
-    async (patch) => {
+    async (patch, expectedRevision) => {
       const email = (user && user.email) || ''
-      const saved = await runSave(() => saveSettingsSections(patch, email))
+      const saved = await runSave(() => saveSettingsSections(patch, email, expectedRevision))
       setStored(saved)
       return saved
     },
@@ -70,8 +71,8 @@ export function SettingsProvider({ children }) {
   )
 
   const value = useMemo(
-    () => ({ settings, exists: stored !== null, loading, error, reload, saveSections, setLogo }),
-    [settings, stored, loading, error, reload, saveSections, setLogo],
+    () => ({ settings, revision, exists: stored !== null, loading, error, reload, saveSections, setLogo }),
+    [settings, revision, stored, loading, error, reload, saveSections, setLogo],
   )
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>

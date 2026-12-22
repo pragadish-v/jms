@@ -22,7 +22,7 @@ const TEMPLATE_FIELDS = [
 ]
 
 export default function WhatsAppTab() {
-  const { settings, draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const { settings, draft, setDraft, errors, dirty, saving, saveError, conflict, cancel, reloadLatest, save } = useSettingsForm(
     ['whatsapp'],
     (d) => validateWhatsApp(d.whatsapp),
     undefined,
@@ -96,7 +96,7 @@ export default function WhatsAppTab() {
         <InfoNote tone="amber">{t('settings.whatsapp.noAutoSend')}</InfoNote>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
     </div>
   )
 }

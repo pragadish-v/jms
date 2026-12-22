@@ -17,7 +17,7 @@ import { getCustomer } from '../services/firebase/customers.js'
 import { getVehicle } from '../services/firebase/vehicles.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { invoiceBalance } from '../utils/customerVehicle.js'
-import { invoiceStatusLabel, INVOICE_STATUSES } from '../utils/invoices.js'
+import { invoiceStatusLabel, invoiceTaxRows, INVOICE_STATUSES } from '../utils/invoices.js'
 import { formatDate, formatCurrency } from '../utils/format.js'
 import { buildWhatsAppUrl, buildInvoiceMessage, buildReceiptMessage } from '../utils/share.js'
 import { FormField, InfoNote, inputClass } from '../components/settings/Fields.jsx'
@@ -286,7 +286,7 @@ export default function InvoiceDetailPage() {
 
   const groups = Array.isArray(invoice.items) ? invoice.items : []
   const status = INVOICE_STATUSES.includes(invoice.status) ? invoice.status : 'unpaid'
-  const gstByRate = Array.isArray(invoice.gstByRate) ? invoice.gstByRate : []
+  const taxRows = invoiceTaxRows(invoice.gstByRate, invoice.taxTreatment)
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -383,8 +383,8 @@ export default function InvoiceDetailPage() {
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('invoices.totals')}</h2>
           <dl className="ml-auto mt-2 max-w-sm space-y-1 text-sm">
             <div className="flex justify-between gap-4"><dt>{t('invoices.form.subtotal')}</dt><dd className="tabular-nums">{formatCurrency(invoice.subtotal)}</dd></div>
-            {gstByRate.map((g) => (
-              <div key={g.percent} className="flex justify-between gap-4"><dt>{t('invoices.form.gst')} {g.percent}%</dt><dd className="tabular-nums">{formatCurrency(g.amount)}</dd></div>
+            {taxRows.map((row) => (
+              <div key={`${row.kind}-${row.percent}`} className="flex justify-between gap-4"><dt>{t(`invoices.form.taxKind.${row.kind}`)} {row.percent}%</dt><dd className="tabular-nums">{formatCurrency(row.amount)}</dd></div>
             ))}
             <div className="flex justify-between gap-4"><dt>{t('invoices.form.totalGst')}</dt><dd className="tabular-nums">{formatCurrency(invoice.totalGst)}</dd></div>
             <div className="flex justify-between gap-4"><dt>{t('invoices.form.discount')}</dt><dd className="tabular-nums">{formatCurrency(invoice.discount || 0)}</dd></div>

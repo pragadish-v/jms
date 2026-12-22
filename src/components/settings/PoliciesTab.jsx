@@ -4,19 +4,31 @@ import {
   QR_KEYS,
   SECTION_KEYS,
 } from '../../config/businessDefaults.js'
+import { buildPolicyPreview } from '../../utils/settings.js'
 import { FormField, InfoNote, SaveBar, SectionTitle, TabIntro, TextArea, TextInput, Toggle } from './Fields.jsx'
 import { t } from '../../i18n/index.js'
 
 const POLICY_FIELDS = [
   { field: 'footerSlogan', labelKey: 'settings.policies.footerSlogan', rows: 2 },
-  { field: 'receiptFooter', labelKey: 'settings.policies.receiptFooter', rows: 2 },
+  { field: 'invoiceFooterMessage', labelKey: 'settings.policies.invoiceFooterMessage', rows: 2 },
   { field: 'warranty', labelKey: 'settings.policies.warranty', rows: 3 },
   { field: 'returnPolicy', labelKey: 'settings.policies.returnPolicy', rows: 3 },
+  { field: 'paymentTerms', labelKey: 'settings.policies.paymentTerms', rows: 3 },
   { field: 'salesInvoiceTerms', labelKey: 'settings.policies.salesInvoiceTerms', rows: 3 },
   { field: 'estimateFooter', labelKey: 'settings.policies.estimateFooter', rows: 2 },
   { field: 'quotationFooter', labelKey: 'settings.policies.quotationFooter', rows: 2 },
+  { field: 'receiptFooter', labelKey: 'settings.policies.receiptFooter', rows: 2 },
   { field: 'paymentReceiptFooter', labelKey: 'settings.policies.paymentReceiptFooter', rows: 2 },
 ]
+
+const PREVIEW_HEADING_KEYS = {
+  terms: 'settings.policies.salesInvoiceTerms',
+  paymentTerms: 'settings.policies.paymentTerms',
+  warranty: 'settings.policies.warranty',
+  returnPolicy: 'settings.policies.returnPolicy',
+  invoiceFooterMessage: 'settings.policies.invoiceFooterMessage',
+  footerSlogan: 'settings.policies.footerSlogan',
+}
 
 function CheckItem({ checked, onChange, label }) {
   return (
@@ -33,13 +45,24 @@ function CheckItem({ checked, onChange, label }) {
 }
 
 export default function PoliciesTab() {
-  const { draft, setDraft, dirty, saving, saveError, save } = useSettingsForm(
+  const {
+    draft,
+    setDraft,
+    dirty,
+    saving,
+    saveError,
+    conflict,
+    cancel,
+    reloadLatest,
+    save,
+  } = useSettingsForm(
     ['policies', 'documents'],
     () => ({}),
     undefined,
     'policies',
   )
-  const policies = draft.policies
+  const policies = draft.policies || {}
+  const previewBlocks = buildPolicyPreview(policies, draft.documents && draft.documents.invoice)
 
   const setPolicy = (field, value) => {
     setDraft((d) => ({ ...d, policies: { ...d.policies, [field]: value } }))
@@ -72,13 +95,45 @@ export default function PoliciesTab() {
           >
             <TextArea
               id={`policy-${field}`}
-              value={policies[field]}
+              value={policies[field] ?? ''}
               onChange={(event) => setPolicy(field, event.target.value)}
               rows={rows}
               maxLength={1000}
             />
           </FormField>
         ))}
+      </section>
+
+      <section className="mt-7 border-t border-slate-200 pt-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <SectionTitle>{t('settings.policies.previewTitle')}</SectionTitle>
+          <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+            {t('settings.previewBadge')}
+          </span>
+        </div>
+        <p className="mt-1 text-sm text-slate-600">{t('settings.policies.previewHint')}</p>
+        <div className="mt-3 rounded-xl bg-white p-4 ring-1 ring-slate-200">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            {t('settings.policies.previewDocLabel')}
+          </p>
+          {previewBlocks.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">{t('settings.policies.previewEmpty')}</p>
+          ) : (
+            <div className="mt-2 space-y-3">
+              {previewBlocks.map((block) => (
+                <div key={block.key}>
+                  <p className="text-xs font-semibold text-brand-800">
+                    {t(PREVIEW_HEADING_KEYS[block.key])}
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-700">
+                    {block.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{t('settings.policies.previewNote')}</p>
       </section>
 
       <section className="mt-7 border-t border-slate-200 pt-6">
@@ -148,7 +203,15 @@ export default function PoliciesTab() {
         </div>
       </section>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        onSave={save}
+        onCancel={cancel}
+        error={saveError}
+        conflict={conflict}
+        onReload={reloadLatest}
+      />
     </div>
   )
 }

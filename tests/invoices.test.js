@@ -5,6 +5,7 @@ import {
   INVOICE_STATUSES,
   computeInvoiceTotals,
   invoicePaymentStatus,
+  invoiceTaxRows,
   normalizeInvoiceInput,
   validateInvoice,
 } from '../src/utils/invoices.js'
@@ -40,6 +41,26 @@ test('INVOICE_FIELDS lists the saved invoice keys', () => {
   assert.ok(INVOICE_FIELDS.includes('paidAmount'))
   assert.ok(INVOICE_FIELDS.includes('balance'))
   assert.ok(INVOICE_FIELDS.includes('version'))
+  assert.ok(INVOICE_FIELDS.includes('taxTreatment'))
+})
+
+test('invoice tax treatment is saved, checked and shown in the summary rows', () => {
+  const plain = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '18' }])
+  assert.equal(plain.taxTreatment, '')
+  assert.deepEqual(validateInvoice(plain), {})
+  assert.equal(validateInvoice({ ...plain, taxTreatment: 'vat' }).taxTreatment, 'invoices.invalid.taxTreatment')
+  assert.deepEqual(validateInvoice({ ...plain, taxTreatment: 'igst' }), {})
+
+  const rows = invoiceTaxRows([{ percent: 18, amount: 180 }], 'cgst_sgst')
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0], { kind: 'cgst', percent: 9, amount: 90 })
+  assert.deepEqual(rows[1], { kind: 'sgst', percent: 9, amount: 90 })
+  assert.deepEqual(invoiceTaxRows([{ percent: 18, amount: 180 }], 'igst'), [
+    { kind: 'igst', percent: 18, amount: 180 },
+  ])
+  assert.deepEqual(invoiceTaxRows([{ percent: 18, amount: 180 }], ''), [
+    { kind: 'gst', percent: 18, amount: 180 },
+  ])
 })
 
 test('a valid invoice has no errors', () => {

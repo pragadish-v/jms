@@ -732,8 +732,10 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   const details = detailsFor(inv, customer, vehicle)
   const rows = buildPdfRows(inv)
   const summary = buildInvoicePdfSummary(inv)
-  const termsText = String(inv.terms || policies.salesInvoiceTerms || '').trim()
-  const slogan = String(policies.footerSlogan || 'Drive Safe... Always!').trim()
+  // Terms come from the invoice copy only. A saved invoice never picks up later
+  // policy changes; new invoices copy the saved terms when they are created.
+  const termsText = String(inv.terms || '').trim()
+  const slogan = String(policies.invoiceFooterMessage || policies.footerSlogan || 'Drive Safe... Always!').trim()
 
   const state = {
     y: 0,

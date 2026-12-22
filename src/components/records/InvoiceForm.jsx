@@ -12,6 +12,7 @@ import { recordErrorMessage } from '../../utils/customerVehicle.js'
 import {
   INVOICE_CATEGORIES,
   computeInvoiceTotals,
+  invoiceTaxRows,
   normalizeInvoiceInput,
   validateInvoice,
 } from '../../utils/invoices.js'
@@ -44,6 +45,7 @@ const EMPTY_INVOICE = {
   items: [{ ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }],
   discount: '',
   terms: '',
+  taxTreatment: '',
   status: 'unpaid',
 }
 
@@ -166,6 +168,12 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
 
   const normalized = normalizeInvoiceInput(values)
   const totals = computeInvoiceTotals(normalized, settings)
+  const defaultTreatment =
+    settings && settings.tax && settings.tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
+  const taxTreatment =
+    values.taxTreatment === 'igst' || values.taxTreatment === 'cgst_sgst'
+      ? values.taxTreatment
+      : defaultTreatment
   const gstRates = (settings && settings.tax && Array.isArray(settings.tax.rates)) ? settings.tax.rates : []
   const savedServices = (settings && Array.isArray(settings.services)) ? settings.services.filter((s) => s && s.active !== false) : []
 
@@ -191,7 +199,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
     setSaveError('')
     try {
       const email = (user && user.email) || ''
-      const payload = { ...values, ...totals }
+      const payload = { ...values, taxTreatment, ...totals }
       const saved = await runSave(() => createInvoice(payload, email, settings))
       clear()
       showToast(t('invoices.created'))
@@ -598,8 +606,8 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
         <div className="mt-6 border-t border-slate-200 pt-4">
           <div className="ml-auto max-w-sm space-y-1 text-sm">
             <div className="flex justify-between gap-4"><span>{t('invoices.form.subtotal')}</span><span className="tabular-nums">{totals.subtotal.toFixed(2)}</span></div>
-            {totals.gstByRate.map((g) => (
-              <div key={g.percent} className="flex justify-between gap-4"><span>{t('invoices.form.gst')} {g.percent}%</span><span className="tabular-nums">{g.amount.toFixed(2)}</span></div>
+            {invoiceTaxRows(totals.gstByRate, taxTreatment).map((row) => (
+              <div key={`${row.kind}-${row.percent}`} className="flex justify-between gap-4"><span>{t(`invoices.form.taxKind.${row.kind}`)} {row.percent}%</span><span className="tabular-nums">{row.amount.toFixed(2)}</span></div>
             ))}
             <div className="flex justify-between gap-4"><span>{t('invoices.form.totalGst')}</span><span className="tabular-nums">{totals.totalGst.toFixed(2)}</span></div>
             <div className="flex justify-between items-center gap-4">
@@ -619,6 +627,22 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
         </div>
 
         <div className="mt-4 grid gap-4">
+          <FormField
+            label={t('invoices.form.taxTreatment')}
+            htmlFor="inv-tax-treatment"
+            hint={t('invoices.form.taxTreatmentHint')}
+            error={fieldError(errors, 'taxTreatment')}
+          >
+            <select
+              id="inv-tax-treatment"
+              value={taxTreatment}
+              onChange={(event) => setValues((c) => ({ ...c, taxTreatment: event.target.value }))}
+              className={inputClass(Boolean(errors.taxTreatment))}
+            >
+              <option value="cgst_sgst">{t('settings.tax.treatment.cgst_sgst')}</option>
+              <option value="igst">{t('settings.tax.treatment.igst')}</option>
+            </select>
+          </FormField>
           <FormField label={t('invoices.form.terms')} htmlFor="inv-terms">
             <TextArea id="inv-terms" value={values.terms} onChange={set('terms')} rows={3} maxLength={4000} />
           </FormField>

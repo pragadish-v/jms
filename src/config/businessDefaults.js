@@ -19,6 +19,9 @@ export const NUMBERING_PREFIX_FIELDS = [
   'creditNotePrefix',
 ]
 
+export const TAX_TREATMENTS = ['cgst_sgst', 'igst']
+export const CA_STATUSES = ['pending', 'confirmed']
+
 export const FINANCIAL_YEAR_START_MONTH = 4 // April, fixed by the specification
 
 export const DEFAULT_PROFILE = {
@@ -52,6 +55,8 @@ export const DEFAULT_POLICIES = {
   warranty: '',
   returnPolicy: '',
   salesInvoiceTerms: '',
+  paymentTerms: '',
+  invoiceFooterMessage: '',
   estimateFooter: '',
   quotationFooter: '',
   paymentReceiptFooter: '',
@@ -108,6 +113,12 @@ export function createDefaultSettings() {
       roundOff: true,
       gstInvoiceEnabled: true,
       nonGstReceiptEnabled: false,
+      defaultTreatment: 'cgst_sgst',
+      showCreditNotesSeparately: true,
+      caStatus: 'pending',
+      caConfirmedOn: '',
+      caNotes: '',
+      cancellationInstructions: '',
     },
     numbering: {
       invoicePrefix: 'JMS',
@@ -116,7 +127,11 @@ export function createDefaultSettings() {
       receiptPrefix: 'RCP',
       jobCardPrefix: 'JC',
       creditNotePrefix: 'CN',
+      nonGstPrefix: 'NGST',
       digits: 4,
+      invoiceStart: 1,
+      creditNoteStart: 1,
+      nonGstStart: 1,
     },
     policies: { ...DEFAULT_POLICIES },
     services: [],

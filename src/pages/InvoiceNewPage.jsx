@@ -5,6 +5,7 @@ import { getCustomer } from '../services/firebase/customers.js'
 import { getVehicle } from '../services/firebase/vehicles.js'
 import { getJobCard } from '../services/firebase/jobCards.js'
 import { getEstimate } from '../services/firebase/estimates.js'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import InvoiceForm from '../components/records/InvoiceForm.jsx'
 import LoadError from '../components/records/LoadError.jsx'
@@ -23,10 +24,13 @@ const EMPTY_INVOICE = {
   items: [{ heading: '', lines: [{ description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }] }],
   discount: '',
   terms: '',
+  taxTreatment: '',
   status: 'unpaid',
 }
 
 export default function InvoiceNewPage() {
+  const { settings, loading: settingsLoading } = useSettings()
+  const defaultTerms = (settings && settings.policies && settings.policies.salesInvoiceTerms) || ''
   const [searchParams] = useSearchParams()
   const customerIdParam = (searchParams.get('customer') || '').trim()
   const vehicleIdParam = (searchParams.get('vehicle') || '').trim()
@@ -54,7 +58,7 @@ export default function InvoiceNewPage() {
         let vehicle = null
         let odometer = ''
         let items = null
-        let terms = ''
+        let terms = defaultTerms
         let discount = ''
         if (estimateIdParam) {
           const estimate = await getEstimate(estimateIdParam)
@@ -63,7 +67,7 @@ export default function InvoiceNewPage() {
           if (estimate.customerId) customer = await getCustomer(estimate.customerId)
           if (estimate.odometer !== null && estimate.odometer !== undefined) odometer = String(estimate.odometer)
           if (Array.isArray(estimate.items) && estimate.items.length > 0) items = estimate.items
-          terms = estimate.terms || ''
+          terms = estimate.terms || defaultTerms
           discount = estimate.discount != null ? String(estimate.discount) : ''
         } else if (jobCardIdParam) {
           const jobCard = await getJobCard(jobCardIdParam)
@@ -95,10 +99,13 @@ export default function InvoiceNewPage() {
     }
     void load()
     return () => { active = false }
-  }, [hasParam, customerIdParam, vehicleIdParam, jobCardIdParam, estimateIdParam, reloadKey])
+  }, [hasParam, customerIdParam, vehicleIdParam, jobCardIdParam, estimateIdParam, reloadKey, defaultTerms])
 
+  if (settingsLoading) {
+    return <div className="mx-auto max-w-2xl"><LoadingCard label={t('records.loading')} /></div>
+  }
   if (!hasParam) {
-    return <InvoiceForm initial={EMPTY_INVOICE} />
+    return <InvoiceForm initial={{ ...EMPTY_INVOICE, terms: defaultTerms }} />
   }
   if (loading) {
     return <div className="mx-auto max-w-2xl"><LoadingCard label={t('records.loading')} /></div>

@@ -16,7 +16,7 @@ export const INVOICE_FIELDS = [
   'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
   'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'taxTreatment',
   'status', 'paidAmount', 'balance', 'version',
   'settingsVersionId',
   'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
@@ -61,6 +61,7 @@ export function normalizeInvoiceInput(input) {
     items,
     discount: discountText === '' ? 0 : Number(discountText),
     terms,
+    taxTreatment: str(source.taxTreatment).trim(),
     status: INVOICE_STATUSES.includes(status) ? status : 'unpaid',
     paidAmount,
     balance,
@@ -122,7 +123,36 @@ export function validateInvoice(invoice) {
     if (!Number.isFinite(o) || !Number.isInteger(o) || o < 0 || o > 999999) errors.odometer = 'jobs.invalid.odometer'
   }
   if (str(i.terms).trim().length > 4000) errors.terms = 'records.invalid.tooLong'
+  const treatment = str(i.taxTreatment).trim()
+  if (treatment && treatment !== 'cgst_sgst' && treatment !== 'igst') {
+    errors.taxTreatment = 'invoices.invalid.taxTreatment'
+  }
   return errors
+}
+
+// Invoice tax rows for the form summary. CGST and SGST split one rate equally;
+// IGST shows as one row. Without a treatment the old GST row is kept.
+export function invoiceTaxRows(gstByRate, taxTreatment) {
+  const rates = Array.isArray(gstByRate) ? gstByRate : []
+  const treatment = taxTreatment === 'igst' || taxTreatment === 'cgst_sgst' ? taxTreatment : ''
+  const rows = []
+  for (const rate of rates) {
+    if (!rate) continue
+    const percent = Number(rate.percent) || 0
+    const amount = Math.round((Number(rate.amount) || 0) * 100) / 100
+    if (treatment === 'igst') {
+      rows.push({ kind: 'igst', percent, amount })
+    } else if (treatment === 'cgst_sgst') {
+      const half = Math.round((percent / 2) * 100) / 100
+      const first = Math.round((amount / 2) * 100) / 100
+      const second = Math.round((amount - first) * 100) / 100
+      rows.push({ kind: 'cgst', percent: half, amount: first })
+      rows.push({ kind: 'sgst', percent: half, amount: second })
+    } else {
+      rows.push({ kind: 'gst', percent, amount })
+    }
+  }
+  return rows
 }
 
 export function computeInvoiceTotals(invoice, settings) {

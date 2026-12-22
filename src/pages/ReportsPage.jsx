@@ -98,9 +98,12 @@ export default function ReportsPage() {
     }
   }, [range.from, range.to, valid, reloadKey])
 
-  const report = raw && valid ? buildReport(raw, range) : null
   const businessName = (settings && settings.profile && settings.profile.businessName) || ''
   const email = (user && user.email) || ''
+  const showCreditNotes = !(
+    settings && settings.tax && settings.tax.showCreditNotesSeparately === false
+  )
+  const report = raw && valid ? buildReport(raw, range, { showCreditNotes }) : null
 
   const choosePreset = (value) => {
     setPreset(value)
@@ -255,11 +258,13 @@ export default function ReportsPage() {
               value={formatCurrency(revenue.received)}
               hint={countText('reports.paymentCount', revenue.paymentsCount)}
             />
-            <SummaryCard
-              label={t('reports.credited')}
-              value={formatCurrency(revenue.credited)}
-              hint={countText('reports.creditNoteCount', revenue.creditNoteCount)}
-            />
+            {showCreditNotes && (
+              <SummaryCard
+                label={t('reports.credited')}
+                value={formatCurrency(revenue.credited)}
+                hint={countText('reports.creditNoteCount', revenue.creditNoteCount)}
+              />
+            )}
             <SummaryCard
               label={t('reports.outstanding')}
               value={formatCurrency(outstanding.total)}

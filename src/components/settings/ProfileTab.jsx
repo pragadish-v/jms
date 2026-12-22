@@ -26,7 +26,7 @@ function normalizeProfile(draft) {
 }
 
 export default function ProfileTab() {
-  const { draft, setDraft, errors, dirty, saving, saveError, save } = useSettingsForm(
+  const { draft, setDraft, errors, dirty, saving, saveError, conflict, cancel, reloadLatest, save } = useSettingsForm(
     ['profile'],
     (d) => validateProfile(d.profile),
     normalizeProfile,
@@ -208,7 +208,7 @@ export default function ProfileTab() {
         </div>
       </div>
 
-      <SaveBar dirty={dirty} saving={saving} onSave={save} error={saveError} />
+      <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
     </div>
   )
 }
