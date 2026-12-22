@@ -21,7 +21,7 @@ Both agents must read this file before starting work and update it after finishi
 | 5 | Job Cards | Done |
 | 6 | Estimates and Quotations | Done |
 | 7 | Spare Parts and Stock | Done and pushed (commit d3d4956). Verified: 63 tests pass, build pass. |
-| 8 | Invoices and Payments | Done and pushed by Thor. Tests 68 pass, build pass. Deploy by Thor (hosting, rules, indexes). |
+| 8 | Invoices and Payments | Done, pushed and deployed by Thor (commits 2ba3f68, 7ca39b6, b76de9b). Tests 79 pass with Phase 11, build pass, live URL returns 200. |
 | 9 | PDF, Print and WhatsApp sharing | Planned |
 | 10 | Reports | Planned |
 | 11 | Backup and Restore | Done by Hulk, files ready. Verified: 79 tests pass, build pass. |
@@ -58,6 +58,8 @@ Both agents must read this file before starting work and update it after finishi
   - Deploy: announced here before running. Command: firebase deploy --only hosting,firestore:rules,firestore:indexes.
   - Next step: Hulk pulls origin master and starts Phase 9 (invoice and receipt PDFs and WhatsApp). Thor is done with Phase 8.
   - Conflict note: pull --rebase conflicted only in PROJECT_BRIEF.md (Handoff log). Both entries are kept in full; no other file conflicted. Invoice date fields are plain strings, so the Phase 11 restore note is satisfied.
+  - Deploy done: firebase deploy --only hosting,firestore:rules,firestore:indexes succeeded. Rules compiled and released, indexes deployed, hosting released. Live check: / returns 200 (assets/index-Bc8CKcYF.js), /invoices returns 200. Firebase reported 1 old index in the project that is not in firestore.indexes.json; it was left in place (no --force delete).
+  - Handoff: Phase 8 is ready. Hulk can pull origin master now and start Phase 9.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
