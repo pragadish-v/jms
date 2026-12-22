@@ -14,6 +14,7 @@ import {
 import useDebouncedValue from '../hooks/useDebouncedValue.js'
 import { loadDashboardData } from '../services/firebase/dashboard.js'
 import { listCustomers, searchCustomers } from '../services/firebase/customers.js'
+import { searchVehicles } from '../services/firebase/vehicles.js'
 import { digitsOnly } from '../utils/format.js'
 import { REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
 import { buildDashboard } from '../utils/dashboard.js'
@@ -144,11 +145,15 @@ export default function DashboardPage() {
     }
     setSearching(true)
     setSearchError('')
-    Promise.allSettled([searchCustomers(searchText, { pageSize: 5 })])
+    Promise.allSettled([
+      searchCustomers(searchText, { pageSize: 5 }),
+      searchVehicles(searchText, { maxResults: 5 }),
+    ])
       .then(async (settled) => {
         if (!active || id !== searchId.current) return
         const prefix = {
           customers: settled[0].status === 'fulfilled' ? settled[0].value : [],
+          vehicles: settled[1].status === 'fulfilled' ? settled[1].value : [],
         }
         const failed = settled.some((result) => result.status === 'rejected')
         if (failed) {
@@ -156,7 +161,7 @@ export default function DashboardPage() {
             if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
           }
         }
-        const hasAny = prefix.customers.length > 0
+        const hasAny = prefix.customers.length > 0 || prefix.vehicles.length > 0
         let final = prefix
         let fallback = false
         // Only try a partial match when prefix search found nothing and the
@@ -176,7 +181,7 @@ export default function DashboardPage() {
                 (needleDigits && (item.mobile || '').includes(needleDigits)),
             )
             .slice(0, 5)
-          final = { customers }
+          final = { ...prefix, customers }
           fallback = customers.length > 0
         }
         if (!active || id !== searchId.current) return
@@ -190,7 +195,7 @@ export default function DashboardPage() {
   }, [searchText])
 
   const board = raw ? buildDashboard(raw, new Date()) : null
-  const noResults = results && results.customers.length === 0
+  const noResults = results && results.customers.length === 0 && results.vehicles.length === 0
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -231,9 +236,21 @@ export default function DashboardPage() {
                 render={(item) => (
                   <ResultRow
                     key={item.id}
-                    to={`/customers/${item.id}`}
+                    to={`/customers/${item.id}/activity`}
                     title={item.name}
                     sub={item.mobile}
+                  />
+                )}
+              />
+              <SearchGroup
+                title={t('dashboard.vehicles')}
+                items={results.vehicles}
+                render={(item) => (
+                  <ResultRow
+                    key={item.id}
+                    to={`/vehicles/${item.id}`}
+                    title={item.regNo}
+                    sub={[item.make, item.model, item.customerName].filter(Boolean).join(' · ')}
                   />
                 )}
               />

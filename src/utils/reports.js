@@ -3,6 +3,7 @@
 
 import { formatIndianNumber } from './format.js'
 import { isLowStock } from './parts.js'
+import { invoiceStatusLabel, invoiceTaxRows } from './invoices.js'
 import { buildXlsx, XLSX_STYLES } from './xlsx.js'
 import { t } from '../i18n/index.js'
 
@@ -178,18 +179,147 @@ export function summarizeStock(parts = []) {
   }
 }
 
+// GST summary from saved invoices: one row per GST rate, split into CGST,
+// SGST and IGST. Old invoices without a tax treatment show in the GST column.
+export function summarizeTax(invoices = []) {
+  const map = new Map()
+  for (const invoice of Array.isArray(invoices) ? invoices : []) {
+    if (!invoice) continue
+    const treatment =
+      invoice.taxTreatment === 'igst'
+        ? 'igst'
+        : invoice.taxTreatment === 'cgst_sgst'
+          ? 'cgst_sgst'
+          : 'gst'
+    const rates = Array.isArray(invoice.gstByRate) ? invoice.gstByRate : []
+    for (const rate of rates) {
+      if (!rate) continue
+      const percent = Number(rate.percent) || 0
+      const amount = r2(rate.amount)
+      if (!amount) continue
+      const entry = map.get(percent) || { percent, cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 }
+      if (treatment === 'igst') {
+        entry.igst = r2(entry.igst + amount)
+      } else if (treatment === 'cgst_sgst') {
+        const half = r2(amount / 2)
+        entry.cgst = r2(entry.cgst + half)
+        entry.sgst = r2(entry.sgst + (amount - half))
+      } else {
+        entry.gst = r2(entry.gst + amount)
+      }
+      entry.total = r2(entry.total + amount)
+      map.set(percent, entry)
+    }
+  }
+  const rows = [...map.values()].sort((a, b) => a.percent - b.percent)
+  const totals = { cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 }
+  for (const row of rows) {
+    totals.cgst = r2(totals.cgst + row.cgst)
+    totals.sgst = r2(totals.sgst + row.sgst)
+    totals.igst = r2(totals.igst + row.igst)
+    totals.gst = r2(totals.gst + row.gst)
+    totals.total = r2(totals.total + row.total)
+  }
+  return { rows, totals }
+}
+
+// One detail row per invoice for the auditor Excel file. Taxable value is the
+// total minus GST and round-off, so it matches the saved invoice.
+export function summarizeInvoiceDetails(invoices = [], gstinById = {}) {
+  const rows = (Array.isArray(invoices) ? invoices : []).filter(Boolean).map((invoice) => {
+    const taxRows = invoiceTaxRows(invoice.gstByRate, invoice.taxTreatment)
+    const tax = { cgst: 0, sgst: 0, igst: 0, gst: 0 }
+    for (const row of taxRows) {
+      if (row && Object.prototype.hasOwnProperty.call(tax, row.kind)) {
+        tax[row.kind] = r2(tax[row.kind] + (Number(row.amount) || 0))
+      }
+    }
+    const rates = (Array.isArray(invoice.gstByRate) ? invoice.gstByRate : [])
+      .map((rate) => Number(rate && rate.percent))
+      .filter((percent) => Number.isFinite(percent) && percent > 0)
+    const rateText = [...new Set(rates)]
+      .sort((a, b) => a - b)
+      .map((percent) => `${percent}%`)
+      .join(', ')
+    const grandTotal = r2(invoice.grandTotal)
+    const totalGst = r2(invoice.totalGst)
+    const roundOff = r2(invoice.roundOff)
+    const customerId = String(invoice.customerId || '')
+    const gstin = String(
+      invoice.customerGstin || (gstinById && gstinById[customerId]) || '',
+    )
+      .trim()
+      .toUpperCase()
+    return {
+      id: invoice.id || '',
+      invoiceNo: invoice.invoiceNo || '',
+      date: invoice.date || '',
+      customerName: invoice.customerName || '',
+      gstin,
+      vehicleRegNo: invoice.vehicleRegNo || '',
+      billType: invoice.billType === 'non_gst' ? 'non_gst' : 'gst',
+      taxable: r2(grandTotal - totalGst - roundOff),
+      rateText,
+      cgst: tax.cgst,
+      sgst: tax.sgst,
+      igst: tax.igst,
+      gst: tax.gst,
+      roundOff,
+      grandTotal,
+      paidAmount: r2(invoice.paidAmount),
+      balance: r2(invoice.balance),
+      status: invoice.status || 'unpaid',
+    }
+  })
+  return rows.sort(
+    (a, b) =>
+      String(a.date).localeCompare(String(b.date)) ||
+      String(a.invoiceNo).localeCompare(String(b.invoiceNo)),
+  )
+}
+
+// Credit notes in the period, for the Excel file.
+export function summarizeCreditNoteList(creditNotes = []) {
+  return (Array.isArray(creditNotes) ? creditNotes : [])
+    .filter(Boolean)
+    .map((note) => ({
+      id: note.id || '',
+      creditNoteNo: note.creditNoteNo || '',
+      date: note.date || '',
+      invoiceNo: note.invoiceNo || '',
+      customerName: note.customerName || '',
+      amount: r2(note.amount),
+      reason: note.reason || '',
+    }))
+    .sort(
+      (a, b) =>
+        String(a.date).localeCompare(String(b.date)) ||
+        String(a.creditNoteNo).localeCompare(String(b.creditNoteNo)),
+    )
+}
+
+function billTypeLabel(type) {
+  const key = `reports.billType.${type === 'non_gst' ? 'non_gst' : 'gst'}`
+  const text = t(key)
+  return text === key ? type : text
+}
+
 // Build the full report from raw records. Paid, received and credited values
 // are filtered to the date range. Outstanding uses all open invoices.
 // When showCreditNotes is false, credit notes are left out of the report and
 // its exported files, so the screen, PDF and Excel all show the same figures.
 export function buildReport(
-  { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [] } = {},
+  { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [], customers = [] } = {},
   { from = '', to = '' } = {},
   { showCreditNotes = true } = {},
 ) {
   const rangeInvoices = filterByDate(invoices, from, to)
   const rangePayments = filterByDate(payments, from, to)
   const rangeCredits = showCreditNotes !== false ? filterByDate(creditNotes, from, to) : []
+  const gstinById = {}
+  for (const customer of Array.isArray(customers) ? customers : []) {
+    if (customer && customer.id) gstinById[customer.id] = customer.gstin || ''
+  }
   return {
     from,
     to,
@@ -199,6 +329,9 @@ export function buildReport(
       payments: rangePayments,
       creditNotes: rangeCredits,
     }),
+    invoiceDetails: summarizeInvoiceDetails(rangeInvoices, gstinById),
+    tax: summarizeTax(rangeInvoices),
+    creditNoteList: showCreditNotes !== false ? summarizeCreditNoteList(rangeCredits) : [],
     methods: summarizeByMethod(rangePayments),
     outstanding: summarizeOutstanding(outstanding),
     stock: summarizeStock(parts),
@@ -247,6 +380,111 @@ export function buildReportXlsx(report) {
   rows.push([cell(t('reports.outstandingInPeriod')), money(revenue.balance)])
   rows.push([cell(t('reports.outstanding')), money(outstanding.total), count(outstanding.count)])
   rows.push([])
+
+  const invoiceDetails = Array.isArray(data.invoiceDetails) ? data.invoiceDetails : []
+  rows.push(banner(t('reports.invoiceDetails')))
+  rows.push(headRow([
+    t('reports.invoiceNo'),
+    t('reports.date'),
+    t('reports.customer'),
+    t('reports.gstin'),
+    t('reports.vehicle'),
+    t('reports.billType'),
+    t('reports.taxable'),
+    t('reports.rate'),
+    t('reports.cgst'),
+    t('reports.sgst'),
+    t('reports.igst'),
+    t('reports.gstShort'),
+    t('reports.roundOff'),
+    t('reports.total'),
+    t('reports.paid'),
+    t('reports.balance'),
+    t('reports.paymentStatus'),
+  ]))
+  if (invoiceDetails.length === 0) rows.push([cell(t('reports.noInvoiceDetails'))])
+  for (const row of invoiceDetails) {
+    rows.push([
+      cell(row.invoiceNo),
+      cell(row.date),
+      cell(row.customerName, S.wrap),
+      cell(row.gstin),
+      cell(row.vehicleRegNo),
+      cell(billTypeLabel(row.billType)),
+      money(row.taxable),
+      cell(row.rateText),
+      money(row.cgst),
+      money(row.sgst),
+      money(row.igst),
+      money(row.gst),
+      money(row.roundOff),
+      money(row.grandTotal),
+      money(row.paidAmount),
+      money(row.balance),
+      cell(invoiceStatusLabel(row.status)),
+    ])
+  }
+  rows.push([])
+
+  const tax = data.tax || { rows: [], totals: { cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 } }
+  const taxRows = Array.isArray(tax.rows) ? tax.rows : []
+  const taxTotals = tax.totals || { cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 }
+  rows.push(banner(t('reports.taxSummary')))
+  rows.push(headRow([
+    t('reports.rate'),
+    t('reports.cgst'),
+    t('reports.sgst'),
+    t('reports.igst'),
+    t('reports.gstShort'),
+    t('reports.total'),
+  ]))
+  if (taxRows.length === 0) rows.push([cell(t('reports.taxSummaryEmpty'))])
+  for (const row of taxRows) {
+    rows.push([
+      cell(`${row.percent}%`),
+      money(row.cgst),
+      money(row.sgst),
+      money(row.igst),
+      money(row.gst),
+      money(row.total),
+    ])
+  }
+  if (taxRows.length > 0) {
+    rows.push([
+      cell(t('reports.total'), S.bold),
+      money(taxTotals.cgst),
+      money(taxTotals.sgst),
+      money(taxTotals.igst),
+      money(taxTotals.gst),
+      money(taxTotals.total),
+    ])
+  }
+  rows.push([])
+
+  if (data.showCreditNotes !== false) {
+    const creditNoteList = Array.isArray(data.creditNoteList) ? data.creditNoteList : []
+    rows.push(banner(t('reports.credited')))
+    rows.push(headRow([
+      t('reports.creditNoteNo'),
+      t('reports.date'),
+      t('reports.invoiceNo'),
+      t('reports.customer'),
+      t('reports.amount'),
+      t('reports.reason'),
+    ]))
+    if (creditNoteList.length === 0) rows.push([cell(t('reports.noCreditNotes'))])
+    for (const note of creditNoteList) {
+      rows.push([
+        cell(note.creditNoteNo),
+        cell(note.date),
+        cell(note.invoiceNo),
+        cell(note.customerName, S.wrap),
+        money(note.amount),
+        cell(note.reason, S.wrap),
+      ])
+    }
+    rows.push([])
+  }
 
   rows.push(banner(t('reports.byMethod')))
   rows.push(headRow([t('reports.method'), t('reports.count'), t('reports.amount')]))
@@ -308,7 +546,7 @@ export function buildReportXlsx(report) {
 
   return buildXlsx({
     sheetName: t('reports.pdfTitle'),
-    cols: [42, 16, 26, 16, 15, 15, 15],
+    cols: [18, 12, 26, 20, 16, 13, 14, 12, 11, 11, 11, 11, 11, 14, 14, 14, 13],
     rows,
   })
 }

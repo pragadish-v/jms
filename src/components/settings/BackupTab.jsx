@@ -5,8 +5,11 @@ import { useSync } from '../../contexts/SyncContext.jsx'
 import { useToast } from '../../contexts/ToastContext.jsx'
 import { exportBackup, restoreBackup } from '../../services/firebase/backup.js'
 import {
+  EXPORT_COLLECTIONS,
+  SKIPPED_RESTORE,
   backupCounts,
   backupFilename,
+  backupReminder,
   parseBackupText,
 } from '../../utils/backup.js'
 import { formatDateTime } from '../../utils/format.js'
@@ -15,6 +18,23 @@ import { InfoNote, SectionTitle, TabIntro } from './Fields.jsx'
 import { t } from '../../i18n/index.js'
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024
+const LAST_BACKUP_KEY = 'jms.lastBackupAt'
+
+function readLastBackup() {
+  try {
+    return window.localStorage.getItem(LAST_BACKUP_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function saveLastBackup(value) {
+  try {
+    window.localStorage.setItem(LAST_BACKUP_KEY, value)
+  } catch {
+    // Storage can be off. The reminder then shows again next time.
+  }
+}
 
 function collectionLabel(name) {
   const key = `settings.backup.collection.${name}`
@@ -59,6 +79,7 @@ export default function BackupTab() {
   const [exporting, setExporting] = useState(false)
   const [exportStep, setExportStep] = useState('')
   const [exportRows, setExportRows] = useState(null)
+  const [lastBackupAt, setLastBackupAt] = useState(() => readLastBackup())
   const [error, setError] = useState('')
 
   const [reading, setReading] = useState(false)
@@ -96,6 +117,9 @@ export default function BackupTab() {
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setExportRows(backupCounts(backup))
+      const now = new Date().toISOString()
+      saveLastBackup(now)
+      setLastBackupAt(now)
       showToast(t('settings.backup.downloaded'))
     } catch (e) {
       setError(backupErrorMessage(e))
@@ -178,6 +202,7 @@ export default function BackupTab() {
   }
 
   const resultRows = result ? result.rows.filter((row) => row.total > 0) : []
+  const reminder = backupReminder(lastBackupAt)
 
   return (
     <div>
@@ -188,6 +213,15 @@ export default function BackupTab() {
           <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700 ring-1 ring-red-100">
             {error}
           </p>
+        )}
+
+        {reminder === 'never' && (
+          <InfoNote tone="amber">{t('settings.backup.reminderNever')}</InfoNote>
+        )}
+        {reminder === 'due' && (
+          <InfoNote tone="amber">
+            {t('settings.backup.reminderDue', { date: formatDateTime(lastBackupAt) })}
+          </InfoNote>
         )}
 
         {/* Download */}
@@ -388,6 +422,35 @@ export default function BackupTab() {
             </div>
           </section>
         )}
+
+        {/* What is in a backup file and what restore writes back */}
+        <section className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.backup.includedTitle')}</SectionTitle>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {EXPORT_COLLECTIONS.map((name) => (
+              <li
+                key={name}
+                className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+              >
+                {collectionLabel(name)}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4">
+            <SectionTitle>{t('settings.backup.notRestoredTitle')}</SectionTitle>
+          </div>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {SKIPPED_RESTORE.map((name) => (
+              <li
+                key={name}
+                className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+              >
+                {collectionLabel(name)}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-600">{t('settings.backup.notRestoredNote')}</p>
+        </section>
 
         {/* Safety notes */}
         <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">

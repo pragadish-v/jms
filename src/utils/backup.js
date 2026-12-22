@@ -39,11 +39,12 @@ export const RESTORE_ORDER = [
   'payments',
   'creditNotes',
   'counters',
-  'stats',
 ]
 
-// Immutable stock history is kept in the file but not written back.
-export const SKIPPED_RESTORE = ['stockMovements']
+// Immutable stock history is kept in the file but not written back. Summary
+// figures (stats) are read-only in the rules and no screen writes them, so
+// restore does not write them back either.
+export const SKIPPED_RESTORE = ['stockMovements', 'stats']
 
 // The only settings document that belongs in a backup. settings/access is
 // private and is never exported or restored.
@@ -299,6 +300,21 @@ export function invoiceRestoreSteps(data) {
 }
 
 // Example: jms-backup-2026-12-22-1435.json (local time)
+// Backup reminder: how many days between two backups on one device.
+export const BACKUP_REMINDER_DAYS = 30
+
+// 'never' when no backup date is known, 'due' when the last backup is 30 days
+// old or more, else 'ok'.
+export function backupReminder(lastBackupAt, now = new Date()) {
+  if (!lastBackupAt) return 'never'
+  const last = new Date(lastBackupAt)
+  if (Number.isNaN(last.getTime())) return 'never'
+  const current = now instanceof Date ? now : new Date(now)
+  if (Number.isNaN(current.getTime())) return 'never'
+  const days = (current.getTime() - last.getTime()) / 86400000
+  return days >= BACKUP_REMINDER_DAYS ? 'due' : 'ok'
+}
+
 export function backupFilename(dateValue = new Date()) {
   const date = dateValue instanceof Date ? dateValue : new Date(dateValue)
   const pad = (n) => String(n).padStart(2, '0')

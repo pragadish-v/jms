@@ -8,6 +8,7 @@ import {
   SKIPPED_RESTORE,
   backupCounts,
   backupFilename,
+  backupReminder,
   buildBackup,
   invoiceRestoreSteps,
   isValidDocId,
@@ -29,8 +30,10 @@ test('backup collections cover every data area and restore order puts parents fi
   assert.ok(RESTORE_ORDER.indexOf('customers') < RESTORE_ORDER.indexOf('vehicles'))
   assert.ok(RESTORE_ORDER.indexOf('vehicles') < RESTORE_ORDER.indexOf('jobCards'))
   assert.ok(RESTORE_ORDER.indexOf('invoices') < RESTORE_ORDER.indexOf('payments'))
-  assert.deepEqual(SKIPPED_RESTORE, ['stockMovements'])
+  assert.deepEqual(SKIPPED_RESTORE, ['stockMovements', 'stats'])
   assert.ok(!RESTORE_ORDER.includes('stockMovements'))
+  assert.ok(!RESTORE_ORDER.includes('stats'))
+  assert.ok(EXPORT_COLLECTIONS.includes('stats'))
 })
 
 test('toBackupValue turns dates and timestamps into ISO strings, deep in maps and lists', () => {
@@ -228,6 +231,32 @@ test('invoices with payments are restored in two steps, unpaid first then the sa
   assert.equal(creditedSteps.initial.version, 1)
   assert.equal(creditedSteps.initial.balance, 1180)
   assert.deepEqual(creditedSteps.summary, { paidAmount: 0, balance: 900, status: 'unpaid', version: 2 })
+})
+
+test('stats stay in the backup file but restore skips them', () => {
+  const backup = makeBackup({
+    stats: [{ id: 'overview', data: { total: 10 } }],
+    customers: [{ id: 'c1', data: { name: 'Ravi' } }],
+  })
+  const plan = planRestore(backup, {})
+  const stats = plan.find((row) => row.collection === 'stats')
+  assert.ok(stats)
+  assert.deepEqual(stats.items.map((item) => item.action), ['skipImmutable'])
+  const customers = plan.find((row) => row.collection === 'customers')
+  assert.deepEqual(customers.items.map((item) => item.action), ['create'])
+  const summary = summarizeRestore(plan)
+  assert.equal(summary.add, 1)
+  assert.equal(summary.skipped, 1)
+})
+
+test('backupReminder shows due after 30 days and never without a date', () => {
+  const now = new Date('2026-12-22T10:00:00.000Z')
+  assert.equal(backupReminder('', now), 'never')
+  assert.equal(backupReminder(null, now), 'never')
+  assert.equal(backupReminder('not a date', now), 'never')
+  assert.equal(backupReminder('2026-12-10T10:00:00.000Z', now), 'ok')
+  assert.equal(backupReminder('2026-11-22T10:00:00.000Z', now), 'due')
+  assert.equal(backupReminder('2026-11-23T10:00:00.000Z', now), 'ok')
 })
 
 test('backupFilename uses local date and time', () => {

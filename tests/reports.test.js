@@ -10,6 +10,9 @@ import {
   summarizeByMethod,
   summarizeOutstanding,
   summarizeStock,
+  summarizeTax,
+  summarizeInvoiceDetails,
+  summarizeCreditNoteList,
   buildReport,
   buildReportXlsx,
   countText,
@@ -152,6 +155,98 @@ test('buildReportXlsx follows the showCreditNotes flag', () => {
   )
   assert.match(withNotes, /Credit notes/)
   assert.doesNotMatch(withoutNotes, /Credit notes/)
+})
+
+test('summarizeTax groups GST by rate and tax type', () => {
+  const tax = summarizeTax([
+    { taxTreatment: 'cgst_sgst', gstByRate: [{ percent: 18, amount: 180 }] },
+    { taxTreatment: 'igst', gstByRate: [{ percent: 18, amount: 180 }] },
+    { gstByRate: [{ percent: 5, amount: 50 }] },
+  ])
+  const row18 = tax.rows.find((row) => row.percent === 18)
+  assert.equal(row18.cgst, 90)
+  assert.equal(row18.sgst, 90)
+  assert.equal(row18.igst, 180)
+  assert.equal(row18.total, 360)
+  const row5 = tax.rows.find((row) => row.percent === 5)
+  assert.equal(row5.gst, 50)
+  assert.equal(tax.totals.cgst, 90)
+  assert.equal(tax.totals.sgst, 90)
+  assert.equal(tax.totals.igst, 180)
+  assert.equal(tax.totals.gst, 50)
+  assert.equal(tax.totals.total, 410)
+  assert.deepEqual(tax.rows.map((row) => row.percent), [5, 18])
+})
+
+test('summarizeInvoiceDetails lists taxable value, GSTIN, tax split and status', () => {
+  const rows = summarizeInvoiceDetails(
+    [
+      {
+        id: 'i1', invoiceNo: 'JMS/26-27/0001', date: '2026-12-05', customerId: 'c1', customerName: 'Ravi',
+        vehicleRegNo: 'TN01AB1234', taxTreatment: 'cgst_sgst', gstByRate: [{ percent: 18, amount: 180 }],
+        grandTotal: 1182, totalGst: 180, roundOff: 2, paidAmount: 400, balance: 782, status: 'partial',
+      },
+      {
+        id: 'i2', invoiceNo: 'JMS/26-27/0002', date: '2026-12-04', customerId: 'c2', customerName: 'Asha',
+        customerGstin: '33akqpk7046l2zn', billType: 'non_gst', grandTotal: 500, totalGst: 0, roundOff: 0,
+        paidAmount: 500, balance: 0, status: 'paid',
+      },
+    ],
+    { c1: '33AAAAA0000A1Z5', c2: '' },
+  )
+  assert.equal(rows[0].id, 'i2')
+  const cgstInvoice = rows.find((row) => row.id === 'i1')
+  assert.equal(cgstInvoice.gstin, '33AAAAA0000A1Z5')
+  assert.equal(cgstInvoice.taxable, 1000)
+  assert.equal(cgstInvoice.cgst, 90)
+  assert.equal(cgstInvoice.sgst, 90)
+  assert.equal(cgstInvoice.rateText, '18%')
+  assert.equal(cgstInvoice.billType, 'gst')
+  assert.equal(cgstInvoice.status, 'partial')
+  const nonGstInvoice = rows.find((row) => row.id === 'i2')
+  assert.equal(nonGstInvoice.billType, 'non_gst')
+  assert.equal(nonGstInvoice.gstin, '33AKQPK7046L2ZN')
+  assert.equal(nonGstInvoice.taxable, 500)
+})
+
+test('summarizeCreditNoteList sorts credit notes and keeps reason text', () => {
+  const rows = summarizeCreditNoteList([
+    { id: 'n2', creditNoteNo: 'CN/2', date: '2026-12-09', amount: '25.5', reason: 'Late fee' },
+    { id: 'n1', creditNoteNo: 'CN/1', date: '2026-12-07', amount: 50, reason: 'Rate difference' },
+  ])
+  assert.deepEqual(rows.map((row) => row.id), ['n1', 'n2'])
+  assert.equal(rows[1].amount, 25.5)
+})
+
+test('buildReportXlsx adds invoice details, tax summary and credit notes sections', () => {
+  const report = buildReport(
+    {
+      invoices: [
+        {
+          id: 'i1', invoiceNo: 'JMS/26-27/0007', date: '2026-12-05', customerId: 'c1', customerName: 'Ravi',
+          vehicleRegNo: 'TN01AB1234', taxTreatment: 'cgst_sgst', gstByRate: [{ percent: 18, amount: 180 }],
+          grandTotal: 1180, totalGst: 180, paidAmount: 400, balance: 780, status: 'partial',
+        },
+      ],
+      creditNotes: [
+        { id: 'n1', creditNoteNo: 'CN/26-27/0001', date: '2026-12-07', invoiceNo: 'JMS/26-27/0007', customerName: 'Ravi', amount: 50, reason: 'Rate difference' },
+      ],
+      customers: [{ id: 'c1', name: 'Ravi', gstin: '33akqpk7046l2zn' }],
+    },
+    { from: '2026-12-01', to: '2026-12-31' },
+  )
+  assert.equal(report.invoiceDetails.length, 1)
+  assert.equal(report.invoiceDetails[0].gstin, '33AKQPK7046L2ZN')
+  assert.equal(report.creditNoteList.length, 1)
+  assert.equal(report.tax.totals.cgst, 90)
+  const sheet = new TextDecoder().decode(unzipSync(buildReportXlsx(report))['xl/worksheets/sheet1.xml'])
+  assert.match(sheet, /33AKQPK7046L2ZN/)
+  assert.match(sheet, /JMS\/26-27\/0007/)
+  assert.match(sheet, /CN\/26-27\/0001/)
+  assert.match(sheet, /Rate difference/)
+  assert.match(sheet, /<v>90<\/v>/)
+  assert.match(sheet, /reports\.invoiceDetails|Invoice details/)
+  assert.match(sheet, /reports\.taxSummary|Tax summary/)
 })
 
 test('countText uses the singular form for one item', () => {

@@ -290,6 +290,73 @@ export default function ReportsPage() {
             </dl>
           </div>
 
+          {/* Tax summary by rate */}
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.taxSummary')}</h2>
+            {report.tax.rows.length === 0 ? (
+              <div className="mt-3"><InfoNote>{t('reports.taxSummaryEmpty')}</InfoNote></div>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                      <th className="py-2 pr-2 font-medium">{t('reports.rate')}</th>
+                      <th className="py-2 px-2 text-right font-medium">{t('reports.cgst')}</th>
+                      <th className="py-2 px-2 text-right font-medium">{t('reports.sgst')}</th>
+                      <th className="py-2 px-2 text-right font-medium">{t('reports.igst')}</th>
+                      <th className="py-2 pl-2 text-right font-medium">{t('reports.total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.tax.rows.map((row) => (
+                      <tr key={row.percent} className="border-b border-slate-100 text-slate-800">
+                        <td className="py-2 pr-2">{row.percent}%</td>
+                        <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(row.cgst)}</td>
+                        <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(row.sgst)}</td>
+                        <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(row.igst)}</td>
+                        <td className="py-2 pl-2 text-right font-medium tabular-nums text-slate-900">{formatCurrency(row.total)}</td>
+                      </tr>
+                    ))}
+                    <tr className="text-slate-900">
+                      <td className="py-2 pr-2 font-semibold">{t('reports.total')}</td>
+                      <td className="py-2 px-2 text-right font-semibold tabular-nums">{formatCurrency(report.tax.totals.cgst)}</td>
+                      <td className="py-2 px-2 text-right font-semibold tabular-nums">{formatCurrency(report.tax.totals.sgst)}</td>
+                      <td className="py-2 px-2 text-right font-semibold tabular-nums">{formatCurrency(report.tax.totals.igst)}</td>
+                      <td className="py-2 pl-2 text-right font-semibold tabular-nums">{formatCurrency(report.tax.totals.total)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Credit notes in the period */}
+          {creditNotesShown && (
+            <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.credited')}</h2>
+              {report.creditNoteList.length === 0 ? (
+                <div className="mt-3"><InfoNote>{t('reports.noCreditNotes')}</InfoNote></div>
+              ) : (
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {report.creditNoteList.map((note) => (
+                    <li key={note.id || note.creditNoteNo} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-slate-900">{note.creditNoteNo || t('records.noNumber')}</p>
+                        <p className="truncate text-xs text-slate-500">
+                          {formatDate(note.date)}
+                          {note.invoiceNo ? ` · ${note.invoiceNo}` : ''}
+                          {note.customerName ? ` · ${note.customerName}` : ''}
+                          {note.reason ? ` · ${note.reason}` : ''}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-medium tabular-nums text-slate-900">{formatCurrency(note.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {/* Payments by method */}
           <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.byMethod')}</h2>
