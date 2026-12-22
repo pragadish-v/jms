@@ -228,19 +228,7 @@ export async function drawHeader(doc, settings, documentType) {
   const addBox = (box) => boxes.push(box)
   const PT = 0.3527777778
 
-  // Decoration FIRST, in extreme top-right corner (y 0..9, x 140..210).
-  addBox({ id: 'decoration', x: 140, y: 0, w: 70, h: 9, truncated: false })
-  doc.setFillColor(...PALE)
-  doc.triangle(170, 0, PAGE_W, 0, PAGE_W, 9, 'F')
-  doc.setFillColor(219, 234, 254)
-  doc.triangle(190, 0, PAGE_W, 0, PAGE_W, 5, 'F')
-  doc.setDrawColor(...NAVY)
-  doc.setLineWidth(0.8)
-  doc.line(175, 9, PAGE_W, 0)
-  doc.setLineWidth(0.3)
-  doc.line(180, 9, PAGE_W, 3)
-
-  // Logo slot.
+  // Logo slot (left).
   const logoBox = { id: 'logo', x: 12, y: 10, w: 36, h: 22, truncated: false }
   addBox(logoBox)
   const logoAspect = logo ? await imageAspect(logo) : 1
@@ -258,151 +246,155 @@ export async function drawHeader(doc, settings, documentType) {
     }
   }
 
-  const textX = 54
-  const centreW = 84
+  // Vertical navy bar between the logo and the name.
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.8)
+  doc.line(54.4, 9.5, 54.4, 35.5)
+  addBox({ id: 'divider', x: 54, y: 9.5, w: 0.8, h: 26, truncated: false })
+
+  const textX = 60.5
+  const textMaxW = 80.5
 
   // Business name.
   doc.setTextColor(...NAVY)
   doc.setFont(font, 'normal')
   doc.setFontSize(24)
   const rawName = String(profile.businessName || 'JMS CAR SERVICE').trim()
-  const nameText = fitOneLine(doc, rawName, centreW)
+  const nameText = fitOneLine(doc, rawName, textMaxW)
   const nameTruncated = nameText.endsWith('...') || (rawName.length > 0 && nameText.replace(/\.\.\.$/, '').trim().length < rawName.length)
-  const nameW = doc.getTextWidth(nameText)
+  const nameW = Math.min(doc.getTextWidth(nameText), textMaxW)
   addBox({ id: 'businessName', x: textX, y: 20 - 24 * PT * 0.8, w: nameW, h: 24 * PT * 1.1, truncated: nameTruncated })
   strong(doc, nameText, textX, 20)
 
-  // Tagline.
-  let taglineY = 26
-  const taglineText = String(profile.tagline || '').trim()
-  let taglineTruncated = false
-  if (taglineText) {
-    doc.setTextColor(...BLUE)
-    let size = 12
-    let lines = []
-    while (size > 10) {
-      doc.setFontSize(size)
-      const cand = doc.splitTextToSize(taglineText, centreW)
-      if (cand.length <= 2) {
-        lines = cand
-        break
-      }
-      size -= 0.5
-    }
-    if (lines.length === 0) {
-      doc.setFontSize(size)
-      lines = doc.splitTextToSize(taglineText, centreW)
-    }
-    if (lines.length > 2) {
-      lines = wrapLines(doc, taglineText, centreW, 2)
-      taglineTruncated = true
-    }
-    if (lines.some((l) => String(l).endsWith('...'))) taglineTruncated = true
-    const pitch = size * 0.45
-    const h = lines.length * pitch
-    doc.setFontSize(size)
-    try {
-      doc.saveGraphicsState()
-      doc.setCurrentTransformationMatrix(new doc.Matrix(1, 0, 0.18, 1, 0, 0))
-      lines.forEach((line, i) => strong(doc, line, textX, taglineY + i * pitch))
-      doc.restoreGraphicsState()
-    } catch {
-      lines.forEach((line, i) => strong(doc, line, textX, taglineY + i * pitch))
-    }
-    addBox({ id: 'tagline', x: textX, y: taglineY - size * PT * 0.8, w: centreW, h, truncated: taglineTruncated })
-    taglineY += h + 1
-  }
-
-  // Extra header line.
-  if (profile.showExtraHeaderLine && profile.extraHeaderLine) {
-    doc.setFont(font, 'normal')
-    doc.setFontSize(8.5)
-    doc.setTextColor(...MUTED)
-    const extra = fitOneLine(doc, profile.extraHeaderLine, centreW)
-    const extraTrunc = extra.endsWith('...')
-    doc.text(extra, textX, taglineY)
-    addBox({ id: 'extraHeaderLine', x: textX, y: taglineY - 8.5 * PT * 0.8, w: doc.getTextWidth(extra), h: 8.5 * PT * 1.1, truncated: extraTrunc })
-    taglineY += 4
-  }
-
-  // Thin navy rule.
-  const ruleY = (taglineText || (profile.showExtraHeaderLine && profile.extraHeaderLine)) ? taglineY + 1 : 26
-  doc.setDrawColor(...NAVY)
-  doc.setLineWidth(0.4)
-  doc.line(54, ruleY, 138, ruleY)
-  addBox({ id: 'rule', x: 54, y: ruleY - 0.2, w: 84, h: 0.4, truncated: false })
-
-  // Contact block.
+  // Contact rows under the name: address, phone, email.
   doc.setFont(font, 'normal')
-  doc.setFontSize(9.5)
+  doc.setFontSize(9.2)
   doc.setTextColor(...SLATE)
-  const iconSize = 4
-  const textMaxW = 77.5
-  const contactX = 54
-  const textXc = 60.5
-  let rowY = ruleY + 5
+  const iconSize = 3.8
+  const iconX = textX + 1.5
+  const rowTextX = textX + 5.5
+  const rowMaxW = textMaxW - 5.5
+  const rowLineH = 3.9
+  let rowY = 25.4
+  let lastBaseline = 20
 
-  // Row 1: address.
   if (profile.address) {
-    const addrRaw = String(profile.address).trim()
-    const addrLines = wrapLines(doc, addrRaw, textMaxW, 2)
+    const addrLines = wrapLines(doc, String(profile.address).trim(), rowMaxW, 2)
     const addrTrunc = addrLines.some((l) => String(l).endsWith('...'))
-    drawPin(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
-    addrLines.forEach((l, i) => doc.text(l, textXc, rowY + i * 4))
-    const rowH = 7 + (addrLines.length - 1) * 4
-    addBox({ id: 'contactRow1Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
-    addBox({ id: 'contactRow1Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: textMaxW, h: addrLines.length * 4, truncated: addrTrunc })
-    rowY += rowH
+    drawPin(doc, iconX, rowY - 0.4, iconSize)
+    addrLines.forEach((l, i) => doc.text(l, rowTextX, rowY + i * rowLineH))
+    addBox({
+      id: 'contactRow1Text',
+      x: rowTextX,
+      y: rowY - 9.2 * PT * 0.8,
+      w: rowMaxW,
+      h: (addrLines.length - 1) * rowLineH + 9.2 * PT * 1.1,
+      truncated: addrTrunc,
+    })
+    lastBaseline = rowY + (addrLines.length - 1) * rowLineH
+    rowY += (addrLines.length - 1) * rowLineH + 6.0
   }
 
-  // Row 2: phone.
   if (profile.phone) {
-    drawPhoneIcon(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
-    doc.text(String(profile.phone), textXc, rowY)
-    addBox({ id: 'contactRow2Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
-    addBox({ id: 'contactRow2Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: doc.getTextWidth(String(profile.phone)), h: 9.5 * PT * 1.1, truncated: false })
-    rowY += 7
+    drawPhoneIcon(doc, iconX, rowY - 0.4, iconSize)
+    const phoneText = String(profile.phone)
+    doc.text(phoneText, rowTextX, rowY)
+    addBox({ id: 'contactRow2Text', x: rowTextX, y: rowY - 9.2 * PT * 0.8, w: doc.getTextWidth(phoneText), h: 9.2 * PT * 1.1, truncated: false })
+    lastBaseline = rowY
+    rowY += 6.0
   }
 
-  // Row 3: email.
   if (profile.email) {
-    const emailRaw = String(profile.email).trim()
-    const emailLines = wrapLines(doc, emailRaw, textMaxW, 2)
+    const emailLines = wrapLines(doc, String(profile.email).trim(), rowMaxW, 2)
     const emailTrunc = emailLines.some((l) => String(l).endsWith('...'))
-    drawMailIcon(doc, contactX + iconSize / 2, rowY - 0.4, iconSize)
-    emailLines.forEach((l, i) => doc.text(l, textXc, rowY + i * 4))
-    addBox({ id: 'contactRow3Icon', x: contactX, y: rowY - 2.4, w: iconSize, h: iconSize, truncated: false })
-    addBox({ id: 'contactRow3Text', x: textXc, y: rowY - 9.5 * PT * 0.8, w: textMaxW, h: emailLines.length * 4, truncated: emailTrunc })
-    rowY += 7 + (emailLines.length - 1) * 4
+    drawMailIcon(doc, iconX, rowY - 0.4, iconSize)
+    emailLines.forEach((l, i) => doc.text(l, rowTextX, rowY + i * rowLineH))
+    addBox({
+      id: 'contactRow3Text',
+      x: rowTextX,
+      y: rowY - 9.2 * PT * 0.8,
+      w: rowMaxW,
+      h: (emailLines.length - 1) * rowLineH + 9.2 * PT * 1.1,
+      truncated: emailTrunc,
+    })
+    lastBaseline = rowY + (emailLines.length - 1) * rowLineH
+    rowY += (emailLines.length - 1) * rowLineH + 6.0
   }
 
-  // GSTIN plain text (no box).
+  // GSTIN card on the right: navy GSTIN pill, number, rule, registered name.
+  const cardX = 144
+  const cardW = 54
+  const cardY = 8.5
+  let cardBottom = 0
   if (showGstin) {
-    doc.setFont(font, 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...NAVY)
-    const gstLine = `GSTIN: ${gstinText}`
-    const gstW = doc.getTextWidth(gstLine)
-    doc.text(gstLine, 198, 14, { align: 'right' })
-    addBox({ id: 'gstin', x: 198 - gstW, y: 14 - 10.5 * PT * 0.8, w: gstW, h: 10.5 * PT * 1.1, truncated: false })
+    const cardCentre = cardX + cardW / 2
+    const regLines = regName ? wrapLines(doc, regName, cardW - 8, 2) : []
+    const regTrunc = regLines.some((l) => String(l).endsWith('...'))
+    const cardH = regLines.length > 0 ? 27.6 + (regLines.length - 1) * 4.0 : 19.5
+    doc.setFillColor(233, 241, 254)
+    doc.setDrawColor(...LIGHT_BLUE)
+    doc.setLineWidth(0.25)
+    doc.roundedRect(cardX, cardY, cardW, cardH, 2.5, 2.5, 'FD')
 
-    if (isInvoiceLike && regName) {
+    const pillW = 26
+    const pillH = 5
+    const pillX = cardCentre - pillW / 2
+    const pillY = cardY + 3.6
+    doc.setFillColor(...NAVY)
+    doc.roundedRect(pillX, pillY, pillW, pillH, 2.5, 2.5, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.4)
+    const pillTextW = doc.getTextWidth('GSTIN')
+    strong(doc, 'GSTIN', cardCentre - pillTextW / 2, pillY + 3.5)
+    addBox({ id: 'gstinPill', x: pillX, y: pillY, w: pillW, h: pillH, truncated: false })
+
+    doc.setTextColor(...NAVY)
+    doc.setFontSize(12.5)
+    const gstText = fitOneLine(doc, gstinText, cardW - 8)
+    const gstW = doc.getTextWidth(gstText)
+    const gstBaseline = cardY + 13.4
+    strong(doc, gstText, cardCentre - gstW / 2, gstBaseline)
+    addBox({ id: 'gstin', x: cardCentre - gstW / 2, y: gstBaseline - 12.5 * PT * 0.8, w: gstW, h: 12.5 * PT * 1.1, truncated: false })
+
+    doc.setDrawColor(...NAVY)
+    doc.setLineWidth(0.35)
+    doc.line(cardX + 5, cardY + 16.6, cardX + cardW - 5, cardY + 16.6)
+
+    if (regLines.length > 0) {
       doc.setFont(font, 'normal')
-      doc.setFontSize(8)
+      doc.setFontSize(7.2)
       doc.setTextColor(...MUTED)
-      const regLines = wrapLines(doc, regName, 56, 2)
-      const regTrunc = regLines.some((l) => String(l).endsWith('...'))
-      const regMaxW = regLines.reduce((m, l) => Math.max(m, doc.getTextWidth(l)), 0)
-      regLines.forEach((l, i) => doc.text(l, 198, 19 + i * (8 * 0.42), { align: 'right' }))
-      addBox({ id: 'registeredName', x: 198 - regMaxW, y: 19 - 8 * PT * 0.8, w: regMaxW, h: regLines.length * 8 * 0.42, truncated: regTrunc })
+      const regLabel = 'Reg. name:'
+      const regLabelW = doc.getTextWidth(regLabel)
+      doc.text(regLabel, cardCentre - regLabelW / 2, cardY + 20.9)
+
+      doc.setTextColor(...NAVY)
+      doc.setFontSize(8.2)
+      const regFirst = cardY + 25.6
+      const regMaxW = cardW - 8
+      regLines.forEach((l, i) => strong(doc, l, cardCentre - doc.getTextWidth(l) / 2, regFirst + i * 4.0))
+      addBox({
+        id: 'registeredName',
+        x: cardCentre - Math.min(regMaxW, Math.max(...regLines.map((l) => doc.getTextWidth(l)))) / 2,
+        y: regFirst - 8.2 * PT * 0.8,
+        w: Math.min(regMaxW, Math.max(...regLines.map((l) => doc.getTextWidth(l)))),
+        h: (regLines.length - 1) * 4.0 + 8.2 * PT * 1.1,
+        truncated: regTrunc,
+      })
     }
+    cardBottom = cardY + cardH
   }
 
-  const lowestBottom = boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0)
-  const bottomY = lowestBottom + 5
+  // Full-width navy rule under the header.
+  const ruleY = Math.max(lastBaseline + 3.9, cardBottom + 3.0)
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.5)
+  doc.line(12, ruleY, 198, ruleY)
+  addBox({ id: 'rule', x: 12, y: ruleY - 0.25, w: 186, h: 0.5, truncated: false })
 
   doc.setTextColor(0, 0, 0)
-  return { boxes, bottomY }
+  return { boxes, bottomY: ruleY + 5 }
 }
 
 
