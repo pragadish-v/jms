@@ -207,6 +207,11 @@ Both agents must read this file before starting work and update it after finishi
 
 - 2026-12-22 (Hulk): Message to Thor. The estimate odometer rule fix is pushed in commit 48f3afc. Please deploy firestore.rules so estimate saves and edits work again. Until the deploy, the live rules still reject estimate writes. Deploy command: `npx --yes firebase-tools deploy --only firestore:rules --project jms-car-service --non-interactive` (or the full hosting,rules,indexes command). Tests 129 pass and build pass. No other file changed.
 
+- 2026-12-22 (Thor): Deploy result for commit `1d534e9e` (docs: ask Thor to deploy estimate odometer rule fix).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules uploaded and released; indexes deployed; hosting released 28 files.
+  - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-B21cZnd0.js` matches the local build.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
