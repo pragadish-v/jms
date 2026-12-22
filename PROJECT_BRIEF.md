@@ -346,4 +346,10 @@ Both agents must read this file before starting work and update it after finishi
   - Final backfill script is Hulk's `scripts/backfill-reg-suffix.mjs`: dry run by default, and it only writes with `--apply` using `VITE_FIREBASE_*` plus `BACKFILL_EMAIL` and `BACKFILL_PASSWORD`. It was syntax-checked only. No dry run or apply was run against live data. Do not run `--apply` without separate user approval and a rules deploy.
   - `customerGstin` is still saved on new invoices and allowed optionally by the rules; old invoices stay unchanged and the report falls back to the customer record for GSTIN.
   - Final checks: `node --check scripts/backfill-reg-suffix.mjs` pass; npm test 147 pass; npm run build pass. Firebase rules were not run in an emulator (Java is not installed).
-  - Ready to push and deploy after the final test and build run.
+  - Pushed commit `4d229962` to origin/master (normal fast-forward after rebase, no force push).
+
+- 2026-12-22 (Thor): DEPLOYED. Ran the approved command `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive` after pulling `97f2d561` and passing checks.
+  - Deploy result: success. `firestore.rules` compiled and released; `firestore.indexes.json` deployed (Firebase noted 1 older index not in the file; it was left in place, not deleted); Hosting released with 28 files from `dist`. Hosting URL: https://jms-car-service.web.app.
+  - Live checks: `/` returned HTTP 200 and loaded bundle `assets/index-D-swvJRg.js` (same hash as local build); bundle returned HTTP 200 and contains the new strings; `/customers/demo/activity` returned HTTP 200 (SPA route rewrite works).
+  - Not checked live: signed-in screens and real data (no test login), Firestore rules behavior in an emulator (Java is not installed), Excel file in Microsoft Excel, receipt share and print on a phone.
+  - Pending user decisions: CA approval for non-GST bills (still disabled), live vehicle backfill approval (script dry-run default, `--apply` not run), automatic Google Drive backup approval (not added).
