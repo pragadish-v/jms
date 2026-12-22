@@ -23,7 +23,7 @@ Both agents must read this file before starting work and update it after finishi
 | 7 | Spare Parts and Stock | Done and pushed (commit d3d4956). Verified: 63 tests pass, build pass. |
 | 8 | Invoices and Payments | Done, pushed and deployed by Thor (commits 2ba3f68, 7ca39b6, b76de9b). Tests 79 pass with Phase 11, build pass, live URL returns 200. |
 | 9 | PDF, Print and WhatsApp sharing | Done by Hulk. Invoice PDF, payment receipt PDF and WhatsApp share on the invoice page. |
-| 10 | Reports | Planned |
+| 10 | Reports | Done by Hulk. Revenue, payments by method, outstanding invoices, stock in hand, with CSV export and PDF. |
 | 11 | Backup and Restore | Done by Hulk. Restore of paid or partial invoices fixed by Thor (see Handoff log). Tests 80 pass, build pass. |
 | 12 | PWA testing, rules review, CA review, deployment | Planned |
 
@@ -80,6 +80,14 @@ Both agents must read this file before starting work and update it after finishi
   - Files changed: src/pdf/invoice.js, tests/share.test.js (2 new tests), PROJECT_BRIEF.md.
   - No changes to firestore.rules, firestore.indexes.json, App.jsx or invoice services.
   - Handoff: Phase 9 is ready for the Phase 12 deploy. Hulk can start Phase 10 (Reports).
+- 2026-12-22 (Hulk): Built Phase 10 (Reports) on top of Phase 9 (commit f4a4f58).
+  - New files: src/utils/reports.js (date presets and range check, summarizeRevenue, summarizeByMethod, summarizeOutstanding, summarizeStock, buildReport, CSV builder, reportFilename), src/services/firebase/reports.js (read-only queries: invoices, payments, creditNotes by date range; open invoices by balance; parts list), src/pdf/report.js (generateReportPdf), tests/reports.test.js (10 tests), scripts/smoke-pdf-report.mjs.
+  - Files changed: src/pages/ReportsPage.jsx (real screen with date presets: this month, last month, this financial year, custom dates), src/i18n/en.js (reports.* keys), PROJECT_BRIEF.md, README.md.
+  - Report content: summary cards (invoiced, payments received, credit notes, outstanding now), GST, discount and balance pending in period, payments by method, outstanding invoices list (links to invoice pages), stock in hand (parts count, low stock count, value at cost, value at selling price, low stock list).
+  - Export: CSV download with sections (summary, methods, outstanding, stock) and a byte order mark for Excel; PDF download with the same header as other documents. Both files are named jms-report-<from>-to-<to>.
+  - Read limits: each date query stops at 1000 records, outstanding at the top 100 invoices by balance, parts at 1000. The screen shows a note when a limit is reached.
+  - No changes to firestore.rules, firestore.indexes.json, App.jsx or other phase files. Queries use single-field indexes only (date, balance) that Firestore keeps automatically.
+  - Next step: Phase 12 (PWA testing, rules review, CA review, deploy) with Thor. Announce the deploy in this file before running it.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03

@@ -1,6 +1,412 @@
-import PhaseNotice from '../components/PhaseNotice.jsx'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Download, FileText } from 'lucide-react'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import { useToast } from '../contexts/ToastContext.jsx'
+import { useSettings } from '../contexts/SettingsContext.jsx'
+import { loadReportData, REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
+import { recordErrorMessage } from '../utils/customerVehicle.js'
+import {
+  REPORT_PRESETS,
+  rangeForPreset,
+  rangeIsValid,
+  buildReport,
+  buildReportCsv,
+  reportFilename,
+  paymentMethodLabel,
+} from '../utils/reports.js'
+import { formatCurrency, formatDate, formatDateTime } from '../utils/format.js'
+import { invoiceStatusLabel } from '../utils/invoices.js'
+import { FormField, InfoNote, inputClass } from '../components/settings/Fields.jsx'
+import LoadError from '../components/records/LoadError.jsx'
 import { t } from '../i18n/index.js'
 
+const PRIMARY =
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50'
+const SECONDARY =
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50'
+
+const PRESET_LABELS = {
+  thisMonth: 'reports.preset.thisMonth',
+  lastMonth: 'reports.preset.lastMonth',
+  thisFY: 'reports.preset.thisFY',
+  custom: 'reports.preset.custom',
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+function SummaryCard({ label, value, hint }) {
+  return (
+    <div className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 break-words text-xl font-semibold tabular-nums text-slate-900">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+    </div>
+  )
+}
+
+// Reports: revenue, payments, outstanding and stock for a date range.
+// Read-only. Data loads when the range changes; PDF and CSV are made in the browser.
 export default function ReportsPage() {
-  return <PhaseNotice title={t('nav.reports')} description={t('page.reports.desc')} phase={t('page.reports.phase')} />
+  const { user } = useAuth()
+  const { showToast } = useToast()
+  const { settings } = useSettings()
+  const [preset, setPreset] = useState('thisMonth')
+  const [range, setRange] = useState(() => rangeForPreset('thisMonth'))
+  const [raw, setRaw] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [exporting, setExporting] = useState('')
+  const runId = useRef(0)
+  const valid = rangeIsValid(range.from, range.to)
+
+  useEffect(() => {
+    if (!valid) {
+      setRaw(null)
+      setError('')
+      setLoading(false)
+      return undefined
+    }
+    const id = ++runId.current
+    let active = true
+    setLoading(true)
+    setError('')
+    loadReportData(range.from, range.to)
+      .then((result) => {
+        if (!active || id !== runId.current) return
+        setRaw(result)
+        setLoading(false)
+      })
+      .catch((err) => {
+        if (!active || id !== runId.current) return
+        setError(recordErrorMessage(err))
+        setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [range.from, range.to, valid, reloadKey])
+
+  const report = raw && valid ? buildReport(raw, range) : null
+  const businessName = (settings && settings.profile && settings.profile.businessName) || ''
+  const email = (user && user.email) || ''
+
+  const choosePreset = (value) => {
+    setPreset(value)
+    if (value !== 'custom') setRange(rangeForPreset(value))
+  }
+
+  const exportCsv = () => {
+    if (!report || exporting) return
+    setExporting('csv')
+    try {
+      const csv = buildReportCsv({
+        ...report,
+        generatedAt: formatDateTime(new Date()),
+        generatedBy: email,
+        businessName,
+      })
+      // The byte order mark helps Excel read the file in UTF-8.
+      const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+      saveBlob(blob, reportFilename(range.from, range.to, 'csv'))
+      showToast(t('reports.csvDone'))
+    } catch (err) {
+      console.error('CSV export failed:', err)
+      showToast(t('reports.exportFailed'))
+    } finally {
+      setExporting('')
+    }
+  }
+
+  const exportPdf = async () => {
+    if (!report || exporting) return
+    setExporting('pdf')
+    try {
+      const { generateReportPdf } = await import('../pdf/report.js')
+      const blob = await generateReportPdf(
+        { ...report, generatedAt: formatDateTime(new Date()), generatedBy: email },
+        settings,
+      )
+      saveBlob(blob, reportFilename(range.from, range.to, 'pdf'))
+    } catch (err) {
+      console.error('Report PDF failed:', err)
+      showToast(t('reports.exportFailed'))
+    } finally {
+      setExporting('')
+    }
+  }
+
+  const revenue = report ? report.revenue : null
+  const methods = report ? report.methods : []
+  const outstanding = report ? report.outstanding : null
+  const stock = report ? report.stock : null
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t('nav.reports')}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t('page.reports.desc')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={PRIMARY}>
+            <Download className="h-4 w-4" aria-hidden="true" /> {exporting === 'pdf' ? t('records.loading') : t('reports.downloadPdf')}
+          </button>
+          <button type="button" onClick={exportCsv} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
+            <FileText className="h-4 w-4" aria-hidden="true" /> {exporting === 'csv' ? t('records.loading') : t('reports.exportCsv')}
+          </button>
+        </div>
+      </div>
+
+      {/* Period controls */}
+      <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+        <p className="text-sm font-semibold text-slate-900">{t('reports.period')}</p>
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('reports.period')}>
+          {REPORT_PRESETS.map((value) => {
+            const active = preset === value
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => choosePreset(value)}
+                aria-pressed={active}
+                className={`inline-flex min-h-10 items-center rounded-full px-4 text-sm font-medium ${
+                  active ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {t(PRESET_LABELS[value])}
+              </button>
+            )
+          })}
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <FormField label={t('reports.from')} htmlFor="report-from">
+            <input
+              id="report-from"
+              type="date"
+              value={range.from}
+              onChange={(event) => {
+                setPreset('custom')
+                setRange((current) => ({ ...current, from: event.target.value }))
+              }}
+              className={inputClass(false)}
+            />
+          </FormField>
+          <FormField label={t('reports.to')} htmlFor="report-to">
+            <input
+              id="report-to"
+              type="date"
+              value={range.to}
+              onChange={(event) => {
+                setPreset('custom')
+                setRange((current) => ({ ...current, to: event.target.value }))
+              }}
+              className={inputClass(false)}
+            />
+          </FormField>
+        </div>
+        {!valid && (
+          <p className="mt-3 text-sm font-medium text-red-700" role="alert">{t('reports.invalidRange')}</p>
+        )}
+      </div>
+
+      {!valid ? null : loading ? (
+        <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200" aria-busy="true">
+          <div className="space-y-2">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="h-16 animate-pulse rounded-xl bg-slate-100" />
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-slate-500">{t('records.loading')}</p>
+        </div>
+      ) : error ? (
+        <div className="mt-4">
+          <LoadError message={error} onRetry={() => setReloadKey((key) => key + 1)} />
+        </div>
+      ) : report ? (
+        <>
+          {(raw.invoicesTruncated || raw.paymentsTruncated || raw.creditNotesTruncated) && (
+            <div className="mt-4">
+              <InfoNote>{t('reports.rangeLimit', { count: REPORT_ROW_LIMIT })}</InfoNote>
+            </div>
+          )}
+
+          {/* Summary cards */}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <SummaryCard
+              label={t('reports.invoiced')}
+              value={formatCurrency(revenue.invoiced)}
+              hint={t('reports.invoiceCount', { count: revenue.invoiceCount })}
+            />
+            <SummaryCard
+              label={t('reports.received')}
+              value={formatCurrency(revenue.received)}
+              hint={t('reports.paymentCount', { count: revenue.paymentsCount })}
+            />
+            <SummaryCard
+              label={t('reports.credited')}
+              value={formatCurrency(revenue.credited)}
+              hint={t('reports.creditNoteCount', { count: revenue.creditNoteCount })}
+            />
+            <SummaryCard
+              label={t('reports.outstanding')}
+              value={formatCurrency(outstanding.total)}
+              hint={t('reports.invoiceCount', { count: outstanding.count })}
+            />
+          </div>
+
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+            <dl className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.gst')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(revenue.totalGst)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.discount')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(revenue.discount)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.outstandingInPeriod')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(revenue.balance)}</dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Payments by method */}
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.byMethod')}</h2>
+            {methods.length === 0 ? (
+              <div className="mt-3"><InfoNote>{t('reports.noPayments')}</InfoNote></div>
+            ) : (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                      <th className="py-2 pr-2 font-medium">{t('reports.method')}</th>
+                      <th className="py-2 px-2 text-right font-medium">{t('reports.count')}</th>
+                      <th className="py-2 pl-2 text-right font-medium">{t('reports.amount')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {methods.map((row) => (
+                      <tr key={row.method} className="border-b border-slate-100 text-slate-800">
+                        <td className="py-2 pr-2">{paymentMethodLabel(row.method)}</td>
+                        <td className="py-2 px-2 text-right tabular-nums">{row.count}</td>
+                        <td className="py-2 pl-2 text-right font-medium tabular-nums text-slate-900">{formatCurrency(row.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Outstanding invoices */}
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.outstandingTitle')}</h2>
+            {outstanding.rows.length === 0 ? (
+              <div className="mt-3"><InfoNote>{t('reports.outstandingEmpty')}</InfoNote></div>
+            ) : (
+              <>
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {outstanding.rows.map((row) => (
+                    <li key={row.id || row.invoiceNo}>
+                      <Link
+                        to={row.id ? `/invoices/${row.id}` : '/invoices'}
+                        className="flex min-h-16 items-center gap-3 py-2.5 hover:bg-slate-50"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-brand-800">{row.invoiceNo || t('records.noNumber')}</span>
+                          <span className="block truncate text-sm text-slate-700">{row.customerName} · {row.vehicleRegNo}</span>
+                          <span className="block truncate text-xs text-slate-500">
+                            {formatDate(row.date)} · {invoiceStatusLabel(row.status)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(row.balance)}</span>
+                          <span className="block text-xs text-slate-500 tabular-nums">
+                            {t('reports.paid')}: {formatCurrency(row.paidAmount)}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-sm font-medium text-slate-700 tabular-nums">
+                  {t('reports.outstandingTotal', { count: outstanding.count, total: formatCurrency(outstanding.total) })}
+                </p>
+                {raw.outstandingTruncated && (
+                  <div className="mt-3"><InfoNote>{t('reports.outstandingTop', { count: outstanding.count })}</InfoNote></div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Stock in hand */}
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.stockTitle')}</h2>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.parts')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{stock.partCount}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.lowStock')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{stock.lowCount}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.stockCost')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(stock.purchaseValue)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{t('reports.stockSelling')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(stock.sellingValue)}</dd>
+              </div>
+            </dl>
+
+            <h3 className="mt-5 text-sm font-semibold text-slate-800">{t('reports.lowStock')}</h3>
+            {stock.low.length === 0 ? (
+              <div className="mt-3"><InfoNote>{t('reports.lowStockEmpty')}</InfoNote></div>
+            ) : (
+              <ul className="mt-2 divide-y divide-slate-100">
+                {stock.low.map((part) => (
+                  <li key={part.id || part.name}>
+                    <Link
+                      to={part.id ? `/parts/${part.id}` : '/parts'}
+                      className="flex min-h-14 items-center gap-3 py-2 hover:bg-slate-50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-slate-900">{part.name}</span>
+                        <span className="block text-xs text-slate-500 tabular-nums">
+                          {t('reports.qty')}: {part.qty} · {t('reports.minQty')}: {part.minQty}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-sm tabular-nums text-slate-700">{formatCurrency(part.sellingPrice)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {raw.partsTruncated && (
+              <div className="mt-3"><InfoNote>{t('reports.partsLimit', { count: raw.parts.length })}</InfoNote></div>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <InfoNote>{t('reports.note')}</InfoNote>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
 }
