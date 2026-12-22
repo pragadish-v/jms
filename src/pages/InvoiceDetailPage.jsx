@@ -119,16 +119,16 @@ export default function InvoiceDetailPage() {
     return () => { active = false }
   }, [invoiceId, reloadKey])
 
+  const balance = invoice ? invoiceBalance(invoice) : 0
+  const paid = invoice ? Number(invoice.paidAmount) || 0 : 0
+  const settled = balance <= 0
+
   // Pre-fill the payment amount with the full balance so staff can save in one tap.
   useEffect(() => {
     if (balance > 0) {
       setPayment((c) => (c.amount === '' ? { ...c, amount: String(balance) } : c))
     }
   }, [balance])
-
-  const balance = invoice ? invoiceBalance(invoice) : 0
-  const paid = invoice ? Number(invoice.paidAmount) || 0 : 0
-  const settled = balance <= 0
 
   const mobileOf = () => (customer && customer.mobile) || ''
 
