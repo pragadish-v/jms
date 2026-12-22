@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ReceiptIndianRupee, FileMinus } from 'lucide-react'
+import { ArrowLeft, ReceiptIndianRupee, FileMinus, Download, Share2, FileText, MessageCircle } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
+import { useSettings } from '../contexts/SettingsContext.jsx'
 import {
   getInvoice,
   listPayments,
@@ -18,6 +19,7 @@ import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { invoiceBalance } from '../utils/customerVehicle.js'
 import { invoiceStatusLabel, INVOICE_STATUSES } from '../utils/invoices.js'
 import { formatDate, formatCurrency } from '../utils/format.js'
+import { buildWhatsAppUrl, buildInvoiceMessage, buildReceiptMessage } from '../utils/share.js'
 import { FormField, InfoNote, inputClass } from '../components/settings/Fields.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
@@ -27,7 +29,22 @@ const TODAY = new Date().toISOString().slice(0, 10)
 const PRIMARY =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50'
 const SECONDARY =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50'
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50'
+
+function saveFile(file) {
+  const url = URL.createObjectURL(file)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.name
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+function openWhatsApp(mobile, message) {
+  window.open(buildWhatsAppUrl(mobile, message), '_blank', 'noopener,noreferrer')
+}
 
 const STATUS_STYLE = {
   unpaid: 'bg-red-50 text-red-700 ring-red-200',
@@ -47,6 +64,7 @@ export default function InvoiceDetailPage() {
   const { user } = useAuth()
   const { runSave } = useSync()
   const { showToast } = useToast()
+  const { settings } = useSettings()
   const [invoice, setInvoice] = useState(null)
   const [customer, setCustomer] = useState(null)
   const [vehicle, setVehicle] = useState(null)
@@ -60,6 +78,9 @@ export default function InvoiceDetailPage() {
   const [paymentErrors, setPaymentErrors] = useState({})
   const [paymentError, setPaymentError] = useState('')
   const [paying, setPaying] = useState(false)
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false)
+  const [sharingInvoice, setSharingInvoice] = useState(false)
+  const [receiptBusy, setReceiptBusy] = useState('')
 
   const [credit, setCredit] = useState({ amount: '', date: TODAY, reason: '' })
   const [creditErrors, setCreditErrors] = useState({})
@@ -99,6 +120,93 @@ export default function InvoiceDetailPage() {
   const balance = invoice ? invoiceBalance(invoice) : 0
   const paid = invoice ? Number(invoice.paidAmount) || 0 : 0
   const settled = balance <= 0
+
+  const mobileOf = () => (customer && customer.mobile) || ''
+
+  const buildInvoiceFile = async () => {
+    const { generateInvoicePdf } = await import('../pdf/invoice.js')
+    const blob = await generateInvoicePdf(invoice, settings, customer, vehicle)
+    return new File([blob], `${invoice.invoiceNo || 'invoice'}.pdf`, { type: 'application/pdf' })
+  }
+
+  const downloadInvoicePdf = async () => {
+    if (!invoice || downloadingInvoice) return
+    setDownloadingInvoice(true)
+    try {
+      saveFile(await buildInvoiceFile())
+    } catch (err) {
+      console.error('Invoice PDF failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.sharePdfFailed'))
+    } finally {
+      setDownloadingInvoice(false)
+    }
+  }
+
+  const shareInvoicePdf = async () => {
+    if (!invoice || sharingInvoice || downloadingInvoice) return
+    setSharingInvoice(true)
+    try {
+      const file = await buildInvoiceFile()
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: invoice.invoiceNo || 'Invoice' })
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+        }
+      }
+      // Fallback: download the PDF, then open WhatsApp with the saved template.
+      saveFile(file)
+      openWhatsApp(mobileOf(), buildInvoiceMessage(settings, invoice, customer, vehicle))
+    } catch (err) {
+      console.error('Invoice PDF share failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.sharePdfFailed'))
+    } finally {
+      setSharingInvoice(false)
+    }
+  }
+
+  const buildReceiptFile = async (paymentRecord) => {
+    const { generateReceiptPdf } = await import('../pdf/invoice.js')
+    const blob = await generateReceiptPdf(paymentRecord, invoice, settings, customer, vehicle)
+    return new File([blob], `${paymentRecord.receiptNo || 'receipt'}.pdf`, { type: 'application/pdf' })
+  }
+
+  const downloadReceipt = async (paymentRecord) => {
+    if (receiptBusy) return
+    setReceiptBusy(`${paymentRecord.id}:download`)
+    try {
+      saveFile(await buildReceiptFile(paymentRecord))
+    } catch (err) {
+      console.error('Receipt PDF failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.receipt.failed'))
+    } finally {
+      setReceiptBusy('')
+    }
+  }
+
+  const shareReceipt = async (paymentRecord) => {
+    if (receiptBusy) return
+    setReceiptBusy(`${paymentRecord.id}:share`)
+    try {
+      const file = await buildReceiptFile(paymentRecord)
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: paymentRecord.receiptNo || 'Receipt' })
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+        }
+      }
+      saveFile(file)
+      openWhatsApp(mobileOf(), buildReceiptMessage(settings, paymentRecord, invoice, customer, vehicle))
+    } catch (err) {
+      console.error('Receipt share failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.receipt.failed'))
+    } finally {
+      setReceiptBusy('')
+    }
+  }
 
   const submitPayment = async () => {
     if (!invoice || paying || settled) return
@@ -197,6 +305,14 @@ export default function InvoiceDetailPage() {
             </span>
             <span>{formatDate(invoice.date)}</span>
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void shareInvoicePdf()} disabled={sharingInvoice || downloadingInvoice} className={PRIMARY}>
+            <Share2 className="h-4 w-4" /> {sharingInvoice ? t('records.loading') : t('invoices.sharePdf')}
+          </button>
+          <button type="button" onClick={() => void downloadInvoicePdf()} disabled={downloadingInvoice || sharingInvoice} className={SECONDARY}>
+            <Download className="h-4 w-4" /> {downloadingInvoice ? t('records.loading') : t('invoices.downloadPdf')}
+          </button>
         </div>
       </div>
 
@@ -299,7 +415,29 @@ export default function InvoiceDetailPage() {
                     {p.notes ? ` · ${p.notes}` : ''}
                   </p>
                 </div>
-                <span className="shrink-0 font-medium tabular-nums text-slate-900">{formatCurrency(p.amount)}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="font-medium tabular-nums text-slate-900">{formatCurrency(p.amount)}</span>
+                  <button
+                    type="button"
+                    onClick={() => void downloadReceipt(p)}
+                    disabled={Boolean(receiptBusy)}
+                    aria-label={t('invoices.receipt.download')}
+                    title={t('invoices.receipt.download')}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <FileText className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void shareReceipt(p)}
+                    disabled={Boolean(receiptBusy)}
+                    aria-label={t('invoices.receipt.share')}
+                    title={t('invoices.receipt.share')}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

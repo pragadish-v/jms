@@ -22,7 +22,7 @@ Both agents must read this file before starting work and update it after finishi
 | 6 | Estimates and Quotations | Done |
 | 7 | Spare Parts and Stock | Done and pushed (commit d3d4956). Verified: 63 tests pass, build pass. |
 | 8 | Invoices and Payments | Done, pushed and deployed by Thor (commits 2ba3f68, 7ca39b6, b76de9b). Tests 79 pass with Phase 11, build pass, live URL returns 200. |
-| 9 | PDF, Print and WhatsApp sharing | Planned |
+| 9 | PDF, Print and WhatsApp sharing | Done by Hulk. Invoice PDF, payment receipt PDF and WhatsApp share on the invoice page. |
 | 10 | Reports | Planned |
 | 11 | Backup and Restore | Done by Hulk. Restore of paid or partial invoices fixed by Thor (see Handoff log). Tests 80 pass, build pass. |
 | 12 | PWA testing, rules review, CA review, deployment | Planned |
@@ -66,6 +66,14 @@ Both agents must read this file before starting work and update it after finishi
   - Files changed: src/utils/backup.js, src/services/firebase/backup.js, tests/backup.test.js (1 new test), README.md, PROJECT_BRIEF.md. Invoice date fields were already plain strings; the Phase 11 note is satisfied.
   - Tests: npm test 80 pass; npm run build pass. No rules or index change, so no deploy.
   - Note for Hulk: pull before you edit any Phase 11 file. Backup export is unchanged. Check the Backup & Restore tab in Settings again after you pull, because restore now makes two writes for paid or partial invoices.
+- 2026-12-22 (Hulk): Built Phase 9 (PDF, Print and WhatsApp sharing) on top of Phase 8 (commit 571e8a9).
+  - New files: src/pdf/invoice.js (generateInvoicePdf, generateReceiptPdf, buildInvoicePdfSummary, buildReceiptPdfSummary), src/utils/share.js (buildWhatsAppUrl, buildInvoiceMessage, buildReceiptMessage), tests/share.test.js.
+  - Files changed: src/pdf/estimate.js (only added an export list at the end; no layout change), src/pages/InvoiceDetailPage.jsx (Share PDF and Download PDF buttons, receipt download and WhatsApp buttons on each payment row), src/i18n/en.js (invoices.downloadPdf, invoices.sharePdf, invoices.sharePdfFailed, invoices.receipt.* keys), PROJECT_BRIEF.md, README.md.
+  - Invoice PDF: same header and table as the estimate PDF, shows items, tax breakdown, Grand Total, Paid and Balance Due, terms, UPI QR (only when a balance is left), Review and Maps QR according to Settings > Documents > Invoice.
+  - Receipt PDF: receipt number, date, invoice number, customer and vehicle details, amount received with method and note, invoice total, total paid, balance due, receipt note, QR codes according to Settings > Documents > Payment Receipt.
+  - WhatsApp: uses the saved templates. Paid invoice uses paymentReceipt with the grand total; invoice with a balance uses paymentReminder with the balance; a payment receipt uses paymentReceipt with the payment amount. On phones that support file share, the PDF is shared directly; otherwise the PDF downloads and WhatsApp opens with the ready text.
+  - No changes to firestore.rules, firestore.indexes.json, App.jsx or invoice services.
+  - Next step: Phase 10 (Reports) for Hulk. Phase 12 (PWA testing, rules review, deploy) after that.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03

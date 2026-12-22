@@ -915,3 +915,9 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   return doc.output('blob')
 }
+
+// Shared PDF helpers for invoice and receipt PDFs (Phase 9).
+export {
+  loadFont, imageAspect, strong, fitOneLine, wrapLines,
+  drawDocIcon, drawPersonIcon, drawCarIcon, drawPhoneIcon, drawMailIcon, drawPin, drawCheckBadge,
+}

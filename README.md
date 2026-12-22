@@ -70,7 +70,7 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 | 6 | Estimates and Quotations | Done |
 | 7 | Spare Parts and Stock | Done |
 | 8 | Invoices and Payments | Planned |
-| 9 | PDF, Print and WhatsApp sharing | Planned |
+| 9 | PDF, Print and WhatsApp sharing | Done |
 | 10 | Reports | Planned |
 | 11 | Backup and Restore | Done |
 | 12 | PWA testing, rules review, CA review, deployment | Planned |
