@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardList, Plus } from 'lucide-react'
+import { ClipboardList, MessageCircle, Phone, Plus, Search, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
@@ -29,55 +29,33 @@ function statusStyle(status) {
   return STATUS_STYLE[status] || 'bg-slate-100 text-slate-700 ring-slate-200'
 }
 
+function hasNotes(value) {
+  const text = (value || '').trim()
+  return text !== '' && text.toLowerCase() !== 'none'
+}
+
 function JobCardItem({ job, changingId, onChangeStatus }) {
   const created = job.createdAt && job.createdAt.toDate ? job.createdAt.toDate() : null
   const createdLabel = created ? formatDate(created.toISOString().slice(0, 10)) : ''
   const isBusy = changingId === job.id
+  const phone = (job.customerPhone || '').trim()
+  const digits = phone.replace(/\D/g, '')
+  const makeModel = [job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ').trim()
 
   return (
-    <article className="group rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 transition hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
+    <article className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200">
+      <div className="flex items-start justify-between gap-2">
         <Link
           to={`/jobs/${job.id}`}
-          className="min-w-0 text-base font-semibold tracking-tight text-brand-800 hover:underline"
+          className="min-w-0 text-base font-bold tracking-tight text-brand-800 hover:underline"
         >
           {job.jobCardNo || t('records.noNumber')}
         </Link>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${statusStyle(job.status)}`}
-        >
-          {t('jobs.status.' + job.status)}
-        </span>
-      </div>
-
-      <p className="mt-2 truncate text-sm font-semibold text-slate-900">
-        {job.customerName || '—'}
-      </p>
-      <p className="mt-0.5 truncate text-xs font-medium tracking-wide text-slate-600">
-        {job.vehicleRegNo || '—'}
-      </p>
-
-      {job.complaint ? (
-        <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">
-          {job.complaint}
-        </p>
-      ) : null}
-
-      {createdLabel ? (
-        <p className="mt-2 text-[11px] font-medium text-slate-500">
-          {t('jobs.createdOn', { date: createdLabel })}
-        </p>
-      ) : null}
-
-      <div className="mt-3">
-        <label className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
-          {t('jobs.changeStatus')}
-        </label>
         <select
           value={job.status}
           disabled={isBusy}
           onChange={(event) => void onChangeStatus(job, event.target.value)}
-          className="min-h-10 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-800 ring-1 ring-slate-300 disabled:opacity-60"
+          className={`shrink-0 rounded-full border-0 px-2.5 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60`}
           aria-label={t('jobs.changeStatus')}
         >
           {JOB_CARD_STATUSES.map((statusOption) => (
@@ -86,6 +64,68 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
             </option>
           ))}
         </select>
+      </div>
+
+      <p className="mt-1.5 truncate text-sm font-bold text-slate-900">
+        {job.customerName || '—'}
+      </p>
+
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+        {makeModel ? <span className="truncate font-medium">{makeModel}</span> : null}
+        {makeModel && job.vehicleRegNo ? <span className="text-slate-400">•</span> : null}
+        {job.vehicleRegNo ? (
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-slate-700 ring-1 ring-slate-200">
+            {job.vehicleRegNo}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="mt-2">
+        {hasNotes(job.serviceNotes) ? (
+          <p className="line-clamp-2 text-xs leading-5 text-slate-600">{job.serviceNotes}</p>
+        ) : (
+          <p className="text-xs italic text-slate-400">No service notes added</p>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-slate-500">
+          {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Link
+            to={`/jobs/${job.id}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
+          >
+            {t('jobs.edit')}
+          </Link>
+          <Link
+            to="/estimates/new"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+          >
+            Create Estimate
+          </Link>
+          {digits ? (
+            <>
+              <a
+                href={`https://wa.me/${digits}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                aria-label="WhatsApp"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <a
+                href={`tel:${phone}`}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                aria-label="Call"
+              >
+                <Phone className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </>
+          ) : null}
+        </div>
       </div>
     </article>
   )
@@ -101,6 +141,7 @@ export default function JobCardsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [changingId, setChangingId] = useState('')
   const [selectedStatus, setSelectedStatus] = useState(JOB_CARD_STATUSES[0])
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     let active = true
@@ -153,6 +194,28 @@ export default function JobCardsPage() {
     }
   }
 
+  const matchesSearch = (job) => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return true
+    const fields = [
+      job.jobCardNo,
+      job.customerName,
+      job.vehicleModel,
+      job.vehicleMake,
+      job.vehicleRegNo,
+      job.customerPhone,
+    ]
+    return fields.some((value) => value && String(value).toLowerCase().includes(q))
+  }
+
+  const filteredColumns = useMemo(() => {
+    const next = {}
+    for (const status of JOB_CARD_STATUSES) {
+      next[status] = (columns[status] || []).filter(matchesSearch)
+    }
+    return next
+  }, [columns, searchQuery])
+
   if (loading) {
     return <LoadingCard label={t('records.loading')} />
   }
@@ -161,6 +224,7 @@ export default function JobCardsPage() {
   }
 
   const total = Object.values(columns).reduce((sum, items) => sum + (items ? items.length : 0), 0)
+  const filteredTotal = Object.values(filteredColumns).reduce((sum, items) => sum + (items ? items.length : 0), 0)
 
   return (
     <div>
@@ -173,6 +237,27 @@ export default function JobCardsPage() {
           <Plus className="h-4 w-4" aria-hidden="true" />
           {t('jobs.new')}
         </Link>
+      </div>
+
+      <div className="mt-4 relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder={t('jobs.search')}
+          className="min-h-12 w-full rounded-xl bg-white pl-10 pr-10 text-sm text-slate-800 ring-1 ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-800"
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            aria-label="Clear search"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       {error && (
@@ -188,20 +273,24 @@ export default function JobCardsPage() {
             <p className="text-sm">{t('jobs.empty')}</p>
           </div>
         </div>
+      ) : filteredTotal === 0 ? (
+        <div className="mt-5 rounded-2xl bg-white p-6 shadow-card ring-1 ring-slate-200">
+          <p className="text-sm text-slate-500">{t('jobs.noResults')}</p>
+        </div>
       ) : (
         <>
           {/* Mobile: status tabs + single column list */}
           <div className="mt-5 md:hidden">
-            <div className="flex gap-2 overflow-x-auto pb-2">
+            <div className="flex gap-2 overflow-x-auto pb-2 pr-4">
               {JOB_CARD_STATUSES.map((status) => {
-                const count = (columns[status] || []).length
+                const count = (filteredColumns[status] || []).length
                 const active = selectedStatus === status
                 return (
                   <button
                     key={status}
                     type="button"
                     onClick={() => setSelectedStatus(status)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition ${
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition whitespace-nowrap ${
                       active
                         ? 'bg-brand-800 text-white ring-brand-800'
                         : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
@@ -213,10 +302,10 @@ export default function JobCardsPage() {
               })}
             </div>
             <div className="space-y-3">
-              {(columns[selectedStatus] || []).length === 0 ? (
+              {(filteredColumns[selectedStatus] || []).length === 0 ? (
                 <p className="py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
               ) : (
-                (columns[selectedStatus] || []).map((job) => (
+                (filteredColumns[selectedStatus] || []).map((job) => (
                   <JobCardItem
                     key={job.id}
                     job={job}
@@ -232,7 +321,7 @@ export default function JobCardsPage() {
           <div className="mt-5 hidden overflow-x-auto pb-2 md:block">
             <div className="flex min-w-max gap-4">
               {JOB_CARD_STATUSES.map((status) => {
-                const items = columns[status] || []
+                const items = filteredColumns[status] || []
                 return (
                   <section
                     key={status}

@@ -38,7 +38,7 @@ const MORE_ITEMS = [
 
 function navClass({ isActive }, mobile = false) {
   const base = mobile
-    ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium'
+    ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium'
     : 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors'
   return `${base} ${
     isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -128,7 +128,6 @@ export default function AppLayout() {
           )}
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-slate-900">{businessName}</p>
-            <p className="truncate text-[11px] text-slate-500">{email}</p>
           </div>
           <SyncBadge className="ml-auto" />
         </header>
@@ -154,7 +153,7 @@ export default function AppLayout() {
           </NavLink>
           <NavLink to="/estimates" className={(state) => navClass(state, true)}>
             <FileText className="h-5 w-5" aria-hidden="true" />
-            {t('nav.estimates')}
+            {t('nav.estimatesShort')}
           </NavLink>
           <NavLink to="/customers" className={(state) => navClass(state, true)}>
             <Users className="h-5 w-5" aria-hidden="true" />
