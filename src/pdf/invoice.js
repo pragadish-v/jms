@@ -40,6 +40,7 @@ const PALE = [238, 244, 252]
 const LINE = [203, 213, 225]
 const SLATE = [51, 65, 85]
 const MUTED = [100, 116, 139]
+const DARK = [15, 23, 42]
 const GREEN = [22, 122, 88]
 
 const COL = [9, 68, 22, 15, 24, 27, 21]
@@ -266,7 +267,7 @@ function drawDetailsCards(doc, font, y, left, right) {
 function drawTableHeaderRow(doc, font, y) {
   doc.setFillColor(...NAVY)
   doc.rect(M, y, CONTENT_W, 7.5, 'F')
-  doc.setFont(font, 'normal')
+  doc.setFont(font, 'bold')
   doc.setFontSize(8.6)
   doc.setTextColor(255, 255, 255)
   const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
@@ -293,8 +294,8 @@ function drawTableSlice(doc, font, slice, y) {
       cellPadding: { top: 1.2, right: 1.6, bottom: 1.2, left: 1.6 },
       lineColor: [241, 245, 249],
       lineWidth: 0.15,
-      textColor: SLATE,
-      overflow: 'linebreak',
+              textColor: DARK,
+        overflow: 'linebreak',
       valign: 'middle',
     },
     columnStyles: {
@@ -353,14 +354,15 @@ function drawSummaryPanel(doc, font, x, y, width, body, grand, extra) {
   doc.setLineWidth(0.4)
   doc.roundedRect(x, y, width, height, 1.5, 1.5, 'FD')
 
-  doc.setFont(font, 'normal')
+  doc.setFont(font, 'bold')
   let ry = y + 4.4
   body.forEach((row) => {
     doc.setFontSize(8.6)
-    doc.setTextColor(...SLATE)
+    doc.setTextColor(...DARK)
     doc.text(row.label, x + 3, ry)
-    doc.setTextColor(...NAVY)
+    doc.setTextColor(...DARK)
     doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
+    doc.setFont(font, 'normal')
     doc.setDrawColor(226, 232, 240)
     doc.setLineWidth(0.2)
     doc.line(x + 1.5, ry + 2.1, x + width - 1.5, ry + 2.1)
@@ -379,16 +381,11 @@ function drawSummaryPanel(doc, font, x, y, width, body, grand, extra) {
 
   ry = bandY + BAND_H + 4.4
   extraRows.forEach((row) => {
-    doc.setFont(font, 'normal')
+    doc.setFont(font, 'bold')
     doc.setFontSize(8.6)
-    doc.setTextColor(...SLATE)
+    doc.setTextColor(...DARK)
     doc.text(row.label, x + 3, ry)
-    if (row.strong) {
-      doc.setFont(font, 'bold')
-      doc.setTextColor(...NAVY)
-    } else {
-      doc.setTextColor(...NAVY)
-    }
+    doc.setTextColor(...DARK)
     doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
     doc.setFont(font, 'normal')
     doc.setDrawColor(226, 232, 240)
@@ -584,27 +581,28 @@ function drawOfWhichStrip(doc, font, x, y, width, invoice, policies) {
   const labour = round2(invoice.labourSubtotal)
   const mach = round2(invoice.machineriesSubtotal)
   if (!ofWhichVisible(invoice, policies)) return 0
-  const h = 7
+  const h = 9
   doc.setFillColor(241, 245, 249)
   doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
-  doc.setFont(font, 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(...MUTED)
-  doc.text('Of which:', x + 3, y + 4.6)
-  let cx = x + 22
+  doc.setFont(font, 'bold')
+  doc.setFontSize(9.5)
+  doc.setTextColor(...DARK)
+  doc.text('Of which:', x + 3, y + 5.6)
+  let cx = x + 24
   const items = [
     ['Spares', spares],
     ['Labour', labour],
     ['Machineries', mach],
   ]
   items.forEach(([label, value]) => {
-    doc.setTextColor(...MUTED)
-    doc.text(`${label}:`, cx, y + 4.6)
+    doc.setFont(font, 'bold')
+    doc.setTextColor(...DARK)
+    doc.text(`${label}:`, cx, y + 5.6)
     cx += doc.getTextWidth(`${label}:`) + 1.5
-    doc.setTextColor(...SLATE)
-    doc.text(`${rupee} ${numberText(value)}`, cx, y + 4.6)
-    cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 6
+    doc.text(`${rupee} ${numberText(value)}`, cx, y + 5.6)
+    cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
   })
+  doc.setFont(font, 'normal')
   doc.setTextColor(0, 0, 0)
   return h
 }
@@ -776,10 +774,10 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
   y += rowAH
   if (showOfWhich) {
-    ensure(3 + 7)
+    ensure(3 + 9)
     y += 3
     drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
-    y += 7
+    y += 9
   }
   if (termsH > 0) {
     ensure(4 + termsH)

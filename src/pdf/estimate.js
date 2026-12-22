@@ -24,6 +24,7 @@ const PALE = [238, 244, 252]
 const LINE = [203, 213, 225]
 const SLATE = [51, 65, 85]
 const MUTED = [100, 116, 139]
+const DARK = [15, 23, 42]
 const GREEN = [22, 122, 88]
 
 const COL = [9, 68, 22, 15, 24, 27, 21] // # Description Category Qty Rate Amount GST = 186
@@ -611,11 +612,11 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     return slice.map((row) => {
       if (row.type === 'group') {
         return [
-          { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, halign: 'center' } },
-          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9 } },
+          { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold', halign: 'center' } },
+          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold' } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
-          { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, halign: 'right' } },
+          { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold', halign: 'right' } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
         ]
       }
@@ -635,7 +636,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   function drawTableHeaderRow(y) {
     doc.setFillColor(...NAVY)
     doc.rect(M, y, CONTENT_W, 7.5, 'F')
-    doc.setFont(font, 'normal')
+    doc.setFont(font, 'bold')
     doc.setFontSize(8.6)
     doc.setTextColor(255, 255, 255)
     const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
@@ -662,7 +663,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
         cellPadding: { top: 1.2, right: 1.6, bottom: 1.2, left: 1.6 },
         lineColor: [241, 245, 249],
         lineWidth: 0.15,
-        textColor: SLATE,
+        textColor: DARK,
         overflow: 'linebreak',
         valign: 'middle',
       },
@@ -767,11 +768,13 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     doc.setFont(font, 'normal')
     let ry = y + 4.4
     body.forEach((row) => {
+      doc.setFont(font, 'bold')
       doc.setFontSize(8.6)
-      doc.setTextColor(...SLATE)
+      doc.setTextColor(...DARK)
       doc.text(row.label, x + 3, ry)
-      doc.setTextColor(...NAVY)
+      doc.setTextColor(...DARK)
       doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
+      doc.setFont(font, 'normal')
       doc.setDrawColor(226, 232, 240)
       doc.setLineWidth(0.2)
       doc.line(x + 1.5, ry + 2.1, x + width - 1.5, ry + 2.1)
@@ -870,27 +873,28 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     const spares = round2(estimate.sparesSubtotal)
     const labour = round2(estimate.labourSubtotal)
     const mach = round2(estimate.machineriesSubtotal)
-    const h = 7
+    const h = 9
     doc.setFillColor(241, 245, 249)
     doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
-    doc.setFont(font, 'normal')
-    doc.setFontSize(8)
-    doc.setTextColor(...MUTED)
-    doc.text('Of which:', x + 3, y + 4.6)
-    let cx = x + 22
+    doc.setFont(font, 'bold')
+    doc.setFontSize(9.5)
+    doc.setTextColor(...DARK)
+    doc.text('Of which:', x + 3, y + 5.6)
+    let cx = x + 24
     const items = [
       ['Spares', spares],
       ['Labour', labour],
       ['Machineries', mach],
     ]
     items.forEach(([label, value]) => {
-      doc.setTextColor(...MUTED)
-      doc.text(`${label}:`, cx, y + 4.6)
+      doc.setFont(font, 'bold')
+      doc.setTextColor(...DARK)
+      doc.text(`${label}:`, cx, y + 5.6)
       cx += doc.getTextWidth(`${label}:`) + 1.5
-      doc.setTextColor(...SLATE)
-      doc.text(`${rupee} ${numberText(value)}`, cx, y + 4.6)
-      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 6
+      doc.text(`${rupee} ${numberText(value)}`, cx, y + 5.6)
+      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
     })
+    doc.setFont(font, 'normal')
     doc.setTextColor(0, 0, 0)
     return h
   }
@@ -973,10 +977,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     y += rowAH
 
     if (categoryStripVisible) {
-      ensure(3 + 7)
+      ensure(3 + 9)
       y += 3
       drawOfWhichStrip(M, y, CONTENT_W)
-      y += 7
+      y += 9
     }
     if (termsH > 0) {
       ensure(4 + termsH)

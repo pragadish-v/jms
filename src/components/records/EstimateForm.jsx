@@ -607,7 +607,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
 
         {/* Summary */}
         <div className="mt-6 border-t border-slate-200 pt-4">
-          <div className="ml-auto max-w-sm space-y-1 text-sm">
+          <div className="ml-auto max-w-sm space-y-1 text-sm font-medium text-slate-900">
             <div className="flex justify-between gap-4"><span>{t('estimates.form.subtotal')}</span><span className="tabular-nums">{totals.subtotal.toFixed(2)}</span></div>
             {totals.gstByRate.map((g) => (
               <div key={g.percent} className="flex justify-between gap-4"><span>{t('estimates.form.gst')} {g.percent}%</span><span className="tabular-nums">{g.amount.toFixed(2)}</span></div>
@@ -618,12 +618,13 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
               <input type="number" min="0" step="0.01" value={values.discount} onChange={set('discount')} className={inputClass(Boolean(errors.discount)) + ' w-28 text-right'} />
             </div>
             <div className="flex justify-between gap-4"><span>{t('estimates.form.roundOff')}</span><span className="tabular-nums">{totals.roundOff.toFixed(2)}</span></div>
-            <div className="flex justify-between gap-4 text-base font-semibold"><span>{t('estimates.form.grandTotal')}</span><span className="tabular-nums">{totals.grandTotal.toFixed(2)}</span></div>
+            <div className="flex justify-between gap-4 text-base font-bold text-slate-900"><span>{t('estimates.form.grandTotal')}</span><span className="tabular-nums">{totals.grandTotal.toFixed(2)}</span></div>
             {settings && settings.policies && settings.policies.showCategorySubtotals && (
               <>
-                <div className="flex justify-between gap-4 text-xs text-slate-500"><span>{t('settings.services.categoryValue.spares')}</span><span className="tabular-nums">{totals.sparesSubtotal.toFixed(2)}</span></div>
-                <div className="flex justify-between gap-4 text-xs text-slate-500"><span>{t('settings.services.categoryValue.labour')}</span><span className="tabular-nums">{totals.labourSubtotal.toFixed(2)}</span></div>
-                <div className="flex justify-between gap-4 text-xs text-slate-500"><span>{t('settings.services.categoryValue.machineries')}</span><span className="tabular-nums">{totals.machineriesSubtotal.toFixed(2)}</span></div>
+                <div className="mt-1 border-t border-slate-200 pt-1 text-sm font-semibold text-slate-900"><span>Of which:</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.spares')}</span><span className="tabular-nums">{totals.sparesSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.labour')}</span><span className="tabular-nums">{totals.labourSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.machineries')}</span><span className="tabular-nums">{totals.machineriesSubtotal.toFixed(2)}</span></div>
               </>
             )}
           </div>

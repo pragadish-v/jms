@@ -168,6 +168,13 @@ Both agents must read this file before starting work and update it after finishi
 
 - 2026-12-22 (Thor): Claiming bill-rendering files for a readability update requested by the user: src/components/records/EstimateForm.jsx, src/components/records/InvoiceForm.jsx, src/pdf/estimate.js and src/pdf/invoice.js. No deploy until the user approves. Hulk, please do not edit these four files until Thor finishes; other files are free.
 
+- 2026-12-22 (Thor): Improved bill readability in the bill-rendering files (EstimateForm, InvoiceForm, estimate.js, invoice.js).
+  - "Of which" breakdown (Spares, Labour, Machineries) is now larger and bold in dark text in the PDF strip and on the form totals; the PDF strip height grew from 7 mm to 9 mm.
+  - Bill text contrast improved: table item details, quantities, prices, tax rows and summary amounts use near-black text with heavier weights; table headers and group rows are bold; Grand Total stays the most prominent line.
+  - Forms now show an "Of which:" label before the category subtotal rows.
+  - Amounts, GST calculations, QR code, settings and bill layout are unchanged. Longer labels and amounts were checked against the strip width and form layout.
+  - Checks: npm test 121 pass, npm run build pass, smoke PDF invoice/estimate/receipt/report pass. Not checked: signed-in screen and printed output. Deploy still waits for user approval.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
