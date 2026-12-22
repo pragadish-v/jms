@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ReceiptIndianRupee, FileMinus, Download, Share2, FileText, MessageCircle } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
@@ -73,6 +73,8 @@ export default function InvoiceDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const paymentsSectionRef = useRef(null)
+  const [justPaidId, setJustPaidId] = useState('')
 
   const [payment, setPayment] = useState({ amount: '', method: 'cash', date: TODAY, notes: '' })
   const [paymentErrors, setPaymentErrors] = useState({})
@@ -116,6 +118,13 @@ export default function InvoiceDetailPage() {
       })
     return () => { active = false }
   }, [invoiceId, reloadKey])
+
+  // Pre-fill the payment amount with the full balance so staff can save in one tap.
+  useEffect(() => {
+    if (balance > 0) {
+      setPayment((c) => (c.amount === '' ? { ...c, amount: String(balance) } : c))
+    }
+  }, [balance])
 
   const balance = invoice ? invoiceBalance(invoice) : 0
   const paid = invoice ? Number(invoice.paidAmount) || 0 : 0
@@ -221,8 +230,9 @@ export default function InvoiceDetailPage() {
     setPaymentError('')
     try {
       const email = (user && user.email) || ''
-      await runSave(() => recordPayment(invoice.id, payment, email))
+      const result = await runSave(() => recordPayment(invoice.id, payment, email))
       setPayment({ amount: '', method: 'cash', date: TODAY, notes: '' })
+      if (result && result.id) setJustPaidId(result.id)
       showToast(t('invoices.paymentSaved'))
       setReloadKey((k) => k + 1)
     } catch (err) {
@@ -316,6 +326,22 @@ export default function InvoiceDetailPage() {
         </div>
       </div>
 
+      {!settled && (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-200 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-brand-700">{t('invoices.balance')}</p>
+            <p className="mt-0.5 text-2xl font-semibold tabular-nums text-brand-900">{formatCurrency(balance)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => paymentsSectionRef.current && paymentsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className={PRIMARY}
+          >
+            {t('invoices.payment.title')}
+          </button>
+        </div>
+      )}
+
       <div className="mt-5 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
         <dl className="grid gap-3 sm:grid-cols-2">
           <div><dt className="text-xs text-slate-500">{t('customers.form.name')}</dt><dd className="mt-0.5 text-sm text-slate-900">{customer ? customer.name : invoice.customerName}</dd></div>
@@ -397,10 +423,36 @@ export default function InvoiceDetailPage() {
       </div>
 
       {/* Payments */}
-      <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+      <div ref={paymentsSectionRef} className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
           <ReceiptIndianRupee className="h-4 w-4" aria-hidden="true" /> {t('invoices.payments')}
         </h2>
+
+        {justPaidId && (
+          <div className="mt-3 flex flex-col gap-2 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-emerald-800">{t('invoices.payment.savedSharePrompt')}</p>
+            <div className="flex gap-2">
+              {payments.filter((p) => p.id === justPaidId).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => void shareReceipt(p)}
+                  disabled={Boolean(receiptBusy)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> {t('invoices.receipt.share')}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setJustPaidId('')}
+                className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+              >
+                {t('invoices.payment.savedShareDismiss')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {payments.length === 0 ? (
           <div className="mt-3"><InfoNote><p>{t('invoices.paymentsEmpty')}</p></InfoNote></div>
@@ -483,17 +535,28 @@ export default function InvoiceDetailPage() {
                   className={inputClass(Boolean(paymentErrors.date))}
                 />
               </FormField>
-              <FormField label={t('invoices.payment.notes')} htmlFor="pay-notes" error={paymentErrors.notes ? t(paymentErrors.notes) : ''}>
-                <input
-                  id="pay-notes"
-                  type="text"
-                  value={payment.notes}
-                  maxLength={400}
-                  placeholder={t('invoices.payment.notesHint')}
-                  onChange={(e) => setPayment((c) => ({ ...c, notes: e.target.value }))}
-                  className={inputClass(Boolean(paymentErrors.notes))}
-                />
-              </FormField>
+              {payment.method !== 'cash' && (
+                <FormField label={t('invoices.payment.reference')} htmlFor="pay-notes" error={paymentErrors.notes ? t(paymentErrors.notes) : ''}>
+                  <input
+                    id="pay-notes"
+                    type="text"
+                    value={payment.notes}
+                    maxLength={400}
+                    placeholder={t('invoices.payment.referenceHint')}
+                    onChange={(e) => setPayment((c) => ({ ...c, notes: e.target.value }))}
+                    className={inputClass(Boolean(paymentErrors.notes))}
+                  />
+                </FormField>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPayment((c) => ({ ...c, amount: String(balance) }))}
+                className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50"
+              >
+                {t('invoices.payment.payFull')}
+              </button>
             </div>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="min-h-5 text-sm font-medium text-red-700" role="alert">{paymentError}</p>
@@ -532,6 +595,7 @@ export default function InvoiceDetailPage() {
         {settled ? null : (
           <div className="mt-5 border-t border-slate-200 pt-4">
             <h3 className="text-sm font-semibold text-slate-800">{t('invoices.creditNote.title')}</h3>
+            <p className="mt-1 text-xs text-slate-500">{t('invoices.creditNote.helper')}</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <FormField label={t('invoices.creditNote.amount')} htmlFor="cn-amount" error={creditErrors.amount ? t(creditErrors.amount) : ''}>
                 <input
