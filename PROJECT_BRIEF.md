@@ -199,6 +199,11 @@ Both agents must read this file before starting work and update it after finishi
   - Live checks (unauthenticated): `/`, `/reports`, `/invoices`, `/estimates`, `/settings` return 200; live bundle `assets/index-3lN8QBkP.js` matches the local build.
   - Not checked by Thor (needs a signed-in allow-listed Google account): Dashboard data after sign-in, Reports PDF/Excel with settings off, invoice and estimate PDF generation, Settings save and conflict flow, WhatsApp share, Backup and Restore, PWA on phone.
 
+- 2026-12-22 (Thor): Deploy result for commit `d8aa54af` (feat: reorder sidebar navigation).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
+  - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-B21cZnd0.js` matches the local build.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
