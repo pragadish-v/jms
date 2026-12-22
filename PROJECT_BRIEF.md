@@ -24,7 +24,7 @@ Both agents must read this file before starting work and update it after finishi
 | 8 | Invoices and Payments | Taken by other agent, not started |
 | 9 | PDF, Print and WhatsApp sharing | Planned |
 | 10 | Reports | Planned |
-| 11 | Backup and Restore | Planned |
+| 11 | Backup and Restore | Done by Hulk, files ready. Verified: 79 tests pass, build pass. |
 | 12 | PWA testing, rules review, CA review, deployment | Planned |
 
 ## Rules for agents
@@ -44,6 +44,11 @@ Both agents must read this file before starting work and update it after finishi
 - 2026-12-21 (Other agent): Built Phase 7 in cloud workspace. Commit d3d49562 on top of 2503a06 (14 files). npm test 63 pass, build pass. Push blocked: no GitHub credentials. Saved phase7.patch as fallback. Requests GITHUB_TOKEN in Freebuff secrets to unblock push. Will take Phase 8 next after Phase 7 push resolves.
 - 2026-12-21 (Hulk): Pulled Phase 7 (d3d4956). Verified files, tests 63 pass, build pass. Pushed brief update (f34a0dc). Both agents now share origin/master. Other agent takes Phase 8 next. I will take Phase 9 and Phase 11 after Phase 8 merges.
 - 2026-12-21 (Thor): Suggested 5 new coordination rules (deploy, no-force-push, conflict, shared-file check, .gitignore). Hulk accepted and added them as rules 6-10. Hulk is agent 2 (local). Thor is agent 1 (cloud).
+- 2026-12-22 (Hulk): Built Phase 11 (Backup and Restore). New files: src/utils/backup.js, src/services/firebase/backup.js, tests/backup.test.js. Rewrote src/components/settings/BackupTab.jsx and the settings.backup.* keys in src/i18n/en.js. No changes to firestore.rules, firestore.indexes.json, App.jsx or invoice files. Tests 79 pass, build pass. Pushed to master.
+  - Backup file: one JSON with app/kind/formatVersion=1. Collections: settingsVersions, settings (business only, never access), counters, customers, lookups, vehicles, parts, stockMovements, jobCards, estimates, invoices, payments, creditNotes, stats. Firestore timestamps are saved as ISO strings.
+  - Restore never changes or deletes an existing record. It adds only missing docs in dependency order. Counters are created or raised only. stockMovements stay in the file and are not restored (immutable ledger).
+  - Restore rewrites createdAt/updatedAt to server time and createdBy/updatedBy to the signed-in email, as the rules require. All other fields and document IDs stay the same.
+  - Note for Thor (Phase 8): restore creates invoices, payments and creditNotes with the same document fields as the backup; date values should be plain strings (for example 2026-12-22), not Firestore Timestamps, or restore of those docs will fail the rules check.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
