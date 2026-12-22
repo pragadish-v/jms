@@ -299,7 +299,8 @@ export function reportFilename(from, to, ext) {
   return `jms-report-${clean(from, 'start')}-to-${clean(to, 'end')}.${ext}`
 }
 
-// Amount text with the rupee symbol, used on the PDF.
+// Amount text with the rupee symbol, used on the report PDF. The PDF font has
+// the rupee glyph, the same as on the invoice and receipt PDFs.
 export function reportAmountText(value) {
-  return `Rs ${formatIndianNumber(Number(value) || 0, 2)}`
+  return `\u20B9 ${formatIndianNumber(Number(value) || 0, 2)}`
 }

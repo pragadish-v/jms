@@ -190,7 +190,7 @@ function drawTitleBar(doc, font, y, title, labels) {
 }
 
 function drawDetailsCards(doc, font, y, left, right) {
-  const h = 20
+  const h = 26
   const gap = 4
   const cardW = (CONTENT_W - gap) / 2
   const x2 = M + cardW + gap
