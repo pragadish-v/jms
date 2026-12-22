@@ -69,7 +69,7 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 | 5 | Job Cards | Done |
 | 6 | Estimates and Quotations | Done |
 | 7 | Spare Parts and Stock | Done |
-| 8 | Invoices and Payments | Planned |
+| 8 | Invoices and Payments | Done |
 | 9 | PDF, Print and WhatsApp sharing | Done |
 | 10 | Reports | Done |
 | 11 | Backup and Restore | Done |

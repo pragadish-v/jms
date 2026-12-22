@@ -673,10 +673,12 @@ service cloud.firestore {
     }
 
     // ---------- Stats summary ----------
+    // No screen writes this collection yet. Keep it read-only: a client write
+    // must never be open to any map. Add strict field checks when a feature
+    // needs it, and allow the backup restore path in the same change.
     match /stats/{statId} {
       allow read: if isAllowed();
-      allow create, update: if isAllowed() && request.resource.data is map;
-      allow delete: if false;
+      allow write: if false;
     }
   }
 }
