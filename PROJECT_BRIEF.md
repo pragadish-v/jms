@@ -101,6 +101,7 @@ Both agents must read this file before starting work and update it after finishi
   - src/utils/reports.js: reportAmountText now uses the rupee symbol.
   - Checks: npm test 100 pass; npm run build pass; smoke report, invoice and receipt PDFs OK. The PDF pages were rendered as images and checked: report with user-like data, 34-row report, invoice and receipt.
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
+  - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit ccf89d89). Rules compiled (live rules already current), indexes deployed (same 1 old index left), hosting released 28 files. Live checks: /, /invoices and /reports return 200; live index assets/index-q1M3ACTe.js and report chunk assets/report-DkWhC9eg.js match the local build byte for byte. Not checked live by Thor: the signed-in report PDF itself (needs a signed-in account).
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
