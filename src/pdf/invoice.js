@@ -163,37 +163,63 @@ function drawSlimHeader(doc, font, businessName, lineText) {
 }
 
 function drawTitleBar(doc, font, y, title, labels) {
+  const bandH = Math.max(16, 6.8 + labels.length * 4.4)
   doc.setFillColor(...NAVY)
-  doc.roundedRect(M, y, CONTENT_W, 16, 2, 2, 'F')
+  doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'F')
 
-  drawDocIcon(doc, M + 5, y + 5)
+  drawDocIcon(doc, M + 5, y + bandH / 2 - 3)
   doc.setTextColor(255, 255, 255)
   doc.setFont(font, 'normal')
   doc.setFontSize(16.5)
-  strong(doc, title, M + 15, y + 12.4)
+  strong(doc, title, M + 15, y + bandH / 2 + 2.6)
 
   doc.setDrawColor(120, 145, 200)
   doc.setLineWidth(0.4)
-  doc.line(M + 112, y + 4, M + 112, y + 15)
+  doc.line(M + 112, y + 4, M + 112, y + bandH - 4)
 
-  let ly = y + 6.6
+  const rowStep = 4.4
+  let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.1
+  doc.setFont(font, 'normal')
   doc.setFontSize(8.2)
   labels.forEach(([label, value]) => {
     doc.setTextColor(190, 208, 240)
     doc.text(label, M + 117, ly)
     doc.setTextColor(255, 255, 255)
     doc.text(fitOneLine(doc, String(value), 40), M + 147, ly)
-    ly += 4.5
+    ly += rowStep
   })
   doc.setTextColor(0, 0, 0)
-  return y + 18
+  return y + bandH + 2
 }
 
 function drawDetailsCards(doc, font, y, left, right) {
-  const h = 26
   const gap = 4
   const cardW = (CONTENT_W - gap) / 2
   const x2 = M + cardW + gap
+  const labelX = 24
+  const valueX = 27
+  const valueW = cardW - valueX - 2
+  const lineH = 3.9
+  const firstY = 12.6
+  const rowStep = 5.0
+
+  doc.setFont(font, 'normal')
+  doc.setFontSize(8.4)
+  const makeRows = (pairs) => (pairs || []).slice(0, 3).map(([label, value]) => {
+    const text = String(value == null ? '' : value).trim()
+    return { label, lines: text ? doc.splitTextToSize(text, valueW).slice(0, 2) : [''] }
+  })
+  const leftRows = makeRows(left.rows)
+  const rightRows = makeRows(right.rows)
+  const baseOf = (rows) => {
+    let base = firstY
+    for (let i = 0; i < rows.length - 1; i += 1) {
+      base += rowStep + Math.max(0, rows[i].lines.length - 1) * lineH
+    }
+    return base
+  }
+  const lastBottom = (rows) => (rows.length ? baseOf(rows) + Math.max(0, rows[rows.length - 1].lines.length - 1) * lineH : firstY)
+  const h = Math.max(lastBottom(leftRows), lastBottom(rightRows)) + 2.4
 
   const card = (x) => {
     doc.setFillColor(255, 255, 255)
@@ -218,18 +244,21 @@ function drawDetailsCards(doc, font, y, left, right) {
   tab(M, left.title, drawPersonIcon)
   tab(x2, right.title, drawCarIcon)
 
-  const row = (x, label, value, rowY) => {
-    doc.setFont(font, 'normal')
-    doc.setFontSize(8.6)
-    doc.setTextColor(...MUTED)
-    doc.text(label, x + 3, rowY)
-    doc.text(':', x + 24, rowY)
-    doc.setTextColor(...SLATE)
-    doc.text(fitOneLine(doc, value, cardW - 28), x + 27, rowY)
+  const drawRows = (x, rows) => {
+    let base = firstY
+    rows.forEach((row) => {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(8.4)
+      doc.setTextColor(...MUTED)
+      doc.text(row.label, x + 3, y + base)
+      doc.text(':', x + labelX, y + base)
+      doc.setTextColor(...SLATE)
+      row.lines.forEach((line, i) => doc.text(line, x + valueX, y + base + i * lineH))
+      base += rowStep + Math.max(0, row.lines.length - 1) * lineH
+    })
   }
-
-  left.rows.slice(0, 3).forEach(([label, value], i) => row(M, label, value, y + 13 + i * 5))
-  right.rows.slice(0, 3).forEach(([label, value], i) => row(x2, label, value, y + 13 + i * 5))
+  drawRows(M, leftRows)
+  drawRows(x2, rightRows)
 
   return y + h + 5
 }
@@ -381,36 +410,57 @@ function drawCheckBadge(doc, x, y) {
   doc.line(x - 0.3, y + 0.9, x + 1.1, y - 0.9)
 }
 
-function termsHeight(doc, text, width) {
-  if (!text) return 0
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7.6)
-  const lines = doc.splitTextToSize(text, width - 7)
-  return 11.0 + lines.length * 3.0 + 2
+const TERMS_SIZE = 7.8
+const TERMS_LINE_H = 3.4
+const TERMS_NUM_W = 5.4
+const TERMS_HEAD_H = 13.4
+
+function termsLayout(doc, font, text, width, numbered = false) {
+  const raw = String(text || '').replace(/\r\n?/g, '\n')
+  const paragraphs = raw.split('\n').map((line) => line.trim()).filter(Boolean)
+  if (paragraphs.length === 0) return []
+  doc.setFont(font, 'normal')
+  doc.setFontSize(TERMS_SIZE)
+  const useNumbers = numbered && paragraphs.length > 1
+  const lines = []
+  paragraphs.forEach((paragraph, index) => {
+    const clean = useNumbers ? paragraph.replace(/^\d+[.)]\s*/, '') : paragraph
+    const num = useNumbers ? `${index + 1}.` : ''
+    const textW = width - 7 - (num ? TERMS_NUM_W : 0)
+    const wrapped = doc.splitTextToSize(clean, textW)
+    wrapped.forEach((line, i) => lines.push({ num: i === 0 ? num : '', text: line }))
+  })
+  return lines
 }
 
-function drawTerms(doc, font, x, y, width, text, title) {
-  if (!text) return 0
-  doc.setFont(font, 'normal')
-  doc.setFontSize(7.6)
-  const lines = doc.splitTextToSize(text, width - 7)
-  const height = 11.0 + lines.length * 3.0 + 2
+function termsHeight(doc, font, text, width, numbered = false) {
+  const lines = termsLayout(doc, font, text, width, numbered)
+  if (lines.length === 0) return 0
+  return TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.6
+}
+
+function drawTerms(doc, font, x, y, width, text, title, numbered = false) {
+  const lines = termsLayout(doc, font, text, width, numbered)
+  if (lines.length === 0) return 0
+  const height = TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.6
   doc.setFillColor(255, 255, 255)
   doc.setDrawColor(...LINE)
   doc.setLineWidth(0.35)
   doc.roundedRect(x, y, width, height, 1.5, 1.5, 'S')
   drawCheckBadge(doc, x + 5, y + 5.5)
   doc.setTextColor(...NAVY)
+  doc.setFont(font, 'normal')
   doc.setFontSize(9)
   strong(doc, title || 'Terms & Conditions', x + 9, y + 6.9)
 
   doc.setTextColor(...SLATE)
-  doc.setFontSize(7.6)
-  let ty = y + 13
-  lines.forEach((line, i) => {
-    const prefix = lines.length > 1 ? `${i + 1}. ` : ''
-    doc.text(`${prefix}${line}`.trim(), x + 3.5, ty)
-    ty += 3.0
+  doc.setFont(font, 'normal')
+  doc.setFontSize(TERMS_SIZE)
+  let ty = y + TERMS_HEAD_H
+  lines.forEach((line) => {
+    if (line.num) doc.text(line.num, x + 3.5, ty)
+    doc.text(line.text, x + 3.5 + (line.num ? TERMS_NUM_W : 0), ty)
+    ty += TERMS_LINE_H
   })
   doc.setTextColor(0, 0, 0)
   return height
@@ -481,15 +531,38 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
     drawQrCard(doc, font, cx, y, cardW, cardH, reviewImage, 'Rate Us on Google')
     cx += cardW + gap
   }
-  if (slogan) {
-    doc.setTextColor(...NAVY)
+  if (slogan && sloganW > 20) {
     doc.setFont(font, 'normal')
-    doc.setFontSize(11)
-    strong(doc, slogan, cx + sloganW / 2, y + cardH / 2, { align: 'center' })
+    let size = 11
+    let lines = []
+    while (size >= 8) {
+      doc.setFontSize(size)
+      if (doc.getTextWidth(slogan) <= sloganW - 4) { lines = [slogan]; break }
+      size -= 0.5
+    }
+    if (lines.length === 0) {
+      size = 9.5
+      doc.setFontSize(size)
+      lines = doc.splitTextToSize(slogan, sloganW - 6)
+      if (lines.length > 2) {
+        lines = lines.slice(0, 2)
+        lines[1] = `${lines[1].replace(/\s+\S*$/, '').trim()}...`
+      }
+    }
+    doc.setTextColor(...NAVY)
+    doc.setFontSize(size)
+    const lineH = size * 0.44
+    const blockH = (lines.length - 1) * lineH
+    const firstY = y + cardH / 2 - blockH / 2 + size * 0.125
+    lines.forEach((line, i) => {
+      strong(doc, line, cx + sloganW / 2, firstY + i * lineH, { align: 'center' })
+    })
+    const lastLine = lines[lines.length - 1]
+    const lastY = firstY + blockH
+    const sw = doc.getTextWidth(lastLine)
     doc.setDrawColor(...GREEN)
     doc.setLineWidth(0.6)
-    const sw = doc.getTextWidth(slogan)
-    doc.line(cx + sloganW / 2 - sw / 2, y + cardH / 2 + 1.6, cx + sloganW / 2 + sw / 2, y + cardH / 2 + 1.6)
+    doc.line(cx + sloganW / 2 - sw / 2, lastY + 1.5, cx + sloganW / 2 + sw / 2, lastY + 1.5)
     doc.setTextColor(0, 0, 0)
   }
   cx += sloganW + gap
@@ -499,17 +572,23 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
   return cardH
 }
 
+function ofWhichVisible(invoice, policies) {
+  const spares = round2(invoice.sparesSubtotal)
+  const labour = round2(invoice.labourSubtotal)
+  const mach = round2(invoice.machineriesSubtotal)
+  return Boolean(policies && policies.showCategorySubtotals) || spares !== 0 || labour !== 0 || mach !== 0
+}
+
 function drawOfWhichStrip(doc, font, x, y, width, invoice, policies) {
   const spares = round2(invoice.sparesSubtotal)
   const labour = round2(invoice.labourSubtotal)
   const mach = round2(invoice.machineriesSubtotal)
-  const show = Boolean(policies.showCategorySubtotals) || spares !== 0 || labour !== 0 || mach !== 0
-  if (!show) return 0
+  if (!ofWhichVisible(invoice, policies)) return 0
   const h = 7
   doc.setFillColor(241, 245, 249)
   doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
   doc.setFont(font, 'normal')
-  doc.setFontSize(7.6)
+  doc.setFontSize(8)
   doc.setTextColor(...MUTED)
   doc.text('Of which:', x + 3, y + 4.6)
   let cx = x + 22
@@ -675,29 +754,44 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   state.y = drawDetailsCards(doc, font, state.y, details.left, details.right)
   drawTable(doc, font, state, rows, reservedEnd)
 
-  // End block: UPI and terms on the left, summary on the right, QR strip below.
+  // End block: UPI beside summary, then "Of which", terms and the QR strip.
   const leftColW = CONTENT_W - SUMMARY_W - 6
-  const termsH = termsHeight(doc, termsText, leftColW)
+  const termsH = termsHeight(doc, font, termsText, CONTENT_W, true)
   const showUpi = Boolean(upiImage)
-  const leftColH = (showUpi ? UPI_H : 0) + (termsH > 0 ? (showUpi ? 6 : 0) + termsH : 0)
-  const stripH = 27
-  const rightColH = summaryH + 9
-  const totalH = Math.max(leftColH, rightColH) + 2 + stripH
-  if (state.y + totalH > CONTACT_Y) {
-    doc.addPage()
-    state.y = drawSlimHeader(doc, font, businessName, state.lineText)
+  const showStrip = Boolean(reviewImage || mapsImage || slogan)
+  const showOfWhich = ofWhichVisible(inv, policies)
+  const rowAH = Math.max(showUpi ? UPI_H : 0, summaryH)
+  let y = state.y
+  const ensure = (needed) => {
+    if (y + needed > BOTTOM) {
+      doc.addPage()
+      state.y = drawSlimHeader(doc, font, businessName, state.lineText)
+      y = state.y
+    }
   }
-  {
-    const y = state.y
-    if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
-    if (termsText) drawTerms(doc, font, M, y + (showUpi ? UPI_H + 6 : 0), leftColW, termsText)
-    const sx = M + CONTENT_W - SUMMARY_W
-    drawSummaryPanel(doc, font, sx, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
-    drawOfWhichStrip(doc, font, sx, y + summaryH + 2, SUMMARY_W, inv, policies)
-    const bottomY = y + Math.max(leftColH, rightColH) + 2
-    drawStrip(doc, font, bottomY, reviewImage, mapsImage, slogan)
-    state.y = bottomY + stripH + 4
+  ensure(rowAH)
+  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
+  drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
+  y += rowAH
+  if (showOfWhich) {
+    ensure(3 + 7)
+    y += 3
+    drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
+    y += 7
   }
+  if (termsH > 0) {
+    ensure(4 + termsH)
+    y += 4
+    drawTerms(doc, font, M, y, CONTENT_W, termsText, 'Terms & Conditions', true)
+    y += termsH
+  }
+  if (showStrip) {
+    ensure(4 + 27)
+    y += 4
+    drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
+    y += 27
+  }
+  state.y = y
 
   drawContactBar(doc, font, businessName, profile)
   drawFooters(doc, font, businessName, inv.invoiceNo || 'Invoice')
@@ -785,26 +879,37 @@ export async function generateReceiptPdf(paymentRecord, invoice, settings, custo
     state.y = bandY + bandH + 5
   }
 
-  // End block: UPI and note on the left, summary on the right, QR strip below.
+  // End block: UPI beside summary, then the note and the QR strip.
   const leftColW = CONTENT_W - SUMMARY_W - 6
-  const noteH = termsHeight(doc, noteText, leftColW)
+  const noteH = termsHeight(doc, font, noteText, CONTENT_W, false)
   const showUpi = Boolean(upiImage)
-  const leftColH = (showUpi ? UPI_H : 0) + (noteH > 0 ? (showUpi ? 6 : 0) + noteH : 0)
-  const stripH = 27
-  const totalH = Math.max(leftColH, summaryH) + 2 + stripH
-  if (state.y + totalH > CONTACT_Y) {
-    doc.addPage()
-    state.y = drawSlimHeader(doc, font, businessName, state.lineText)
+  const showStrip = Boolean(reviewImage || mapsImage || slogan)
+  const rowAH = Math.max(showUpi ? UPI_H : 0, summaryH)
+  let y = state.y
+  const ensure = (needed) => {
+    if (y + needed > BOTTOM) {
+      doc.addPage()
+      state.y = drawSlimHeader(doc, font, businessName, state.lineText)
+      y = state.y
+    }
   }
-  {
-    const y = state.y
-    if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
-    if (noteText) drawTerms(doc, font, M, y + (showUpi ? UPI_H + 6 : 0), leftColW, noteText, 'Note')
-    drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summaryRows, grand, [])
-    const bottomY = y + Math.max(leftColH, summaryH) + 2
-    drawStrip(doc, font, bottomY, reviewImage, mapsImage, slogan)
-    state.y = bottomY + stripH + 4
+  ensure(rowAH)
+  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
+  drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summaryRows, grand, [])
+  y += rowAH
+  if (noteH > 0) {
+    ensure(4 + noteH)
+    y += 4
+    drawTerms(doc, font, M, y, CONTENT_W, noteText, 'Note', false)
+    y += noteH
   }
+  if (showStrip) {
+    ensure(4 + 27)
+    y += 4
+    drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
+    y += 27
+  }
+  state.y = y
 
   drawContactBar(doc, font, businessName, profile)
   drawFooters(doc, font, businessName, p.receiptNo || inv.invoiceNo || 'Receipt')

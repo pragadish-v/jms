@@ -3,6 +3,7 @@
 
 import { formatIndianNumber } from './format.js'
 import { isLowStock } from './parts.js'
+import { buildXlsx, XLSX_STYLES } from './xlsx.js'
 import { t } from '../i18n/index.js'
 
 export const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'thisFY', 'custom']
@@ -292,6 +293,112 @@ export function buildReportCsv(report) {
     lines.push(csvLine([part.name, part.qty, part.minQty, csvAmount(part.sellingPrice)]))
   }
   return lines.join('\r\n')
+}
+
+// Count label with a singular form for one item.
+export function countText(key, count, vars) {
+  const n = Number(count) || 0
+  const oneKey = `${key}One`
+  return t(n === 1 ? oneKey : key, { count: n, ...(vars || {}) })
+}
+
+// Report as an Excel file with set column widths and plain numbers, so it opens
+// neat and ready to filter or sum. Same sections as the CSV export.
+export function buildReportXlsx(report) {
+  const data = report || {}
+  const revenue = data.revenue || {}
+  const methods = Array.isArray(data.methods) ? data.methods : []
+  const outstanding = data.outstanding || { count: 0, total: 0, rows: [] }
+  const stock = data.stock || { partCount: 0, lowCount: 0, low: [], purchaseValue: 0, sellingValue: 0 }
+  const businessName = data.businessName || t('app.name')
+  const S = XLSX_STYLES
+  const cell = (v, s = S.default) => ({ v, s })
+  const banner = (text, s = S.section) => ({ cells: [cell(text, s)], span: true })
+  const headRow = (labels) => labels.map((label) => cell(label, S.header))
+  const money = (value) => cell(Math.round((Number(value) || 0) * 100) / 100, S.money)
+  const count = (value) => cell(Number(value) || 0, S.right)
+
+  const rows = []
+  rows.push(banner(`${businessName} - ${t('reports.csvTitle')}`, S.title))
+  rows.push([cell(t('reports.period'), S.bold), cell(`${data.from} to ${data.to}`)])
+  if (data.generatedAt) rows.push([cell(t('reports.generated'), S.bold), cell(data.generatedAt)])
+  if (data.generatedBy) rows.push([cell(t('reports.generatedBy'), S.bold), cell(data.generatedBy)])
+  rows.push([])
+
+  rows.push(banner(t('reports.summary')))
+  rows.push(headRow([t('reports.item'), `${t('reports.amount')} (${'\u20B9'})`, t('reports.count')]))
+  rows.push([cell(t('reports.invoiced')), money(revenue.invoiced), count(revenue.invoiceCount)])
+  rows.push([cell(t('reports.gst')), money(revenue.totalGst)])
+  rows.push([cell(t('reports.discount')), money(revenue.discount)])
+  rows.push([cell(t('reports.received')), money(revenue.received), count(revenue.paymentsCount)])
+  rows.push([cell(t('reports.credited')), money(revenue.credited), count(revenue.creditNoteCount)])
+  rows.push([cell(t('reports.outstandingInPeriod')), money(revenue.balance)])
+  rows.push([cell(t('reports.outstanding')), money(outstanding.total), count(outstanding.count)])
+  rows.push([])
+
+  rows.push(banner(t('reports.byMethod')))
+  rows.push(headRow([t('reports.method'), t('reports.count'), t('reports.amount')]))
+  if (methods.length === 0) rows.push([cell(t('reports.noPayments'))])
+  for (const row of methods) {
+    rows.push([cell(paymentMethodLabel(row.method)), count(row.count), money(row.amount)])
+  }
+  rows.push([])
+
+  rows.push(banner(t('reports.outstandingTitle')))
+  rows.push(headRow([
+    t('reports.invoiceNo'),
+    t('reports.date'),
+    t('reports.customer'),
+    t('reports.vehicle'),
+    t('reports.total'),
+    t('reports.paid'),
+    t('reports.balance'),
+  ]))
+  if (outstanding.rows.length === 0) rows.push([cell(t('reports.outstandingEmpty'))])
+  for (const row of outstanding.rows) {
+    rows.push([
+      cell(row.invoiceNo),
+      cell(row.date),
+      cell(row.customerName, S.wrap),
+      cell(row.vehicleRegNo),
+      money(row.grandTotal),
+      money(row.paidAmount),
+      money(row.balance),
+    ])
+  }
+  if (outstanding.rows.length > 0) {
+    rows.push([
+      cell(`Total due (${countText('reports.invoiceCount', outstanding.count)})`, S.bold),
+      cell(''),
+      cell(''),
+      cell(''),
+      cell(''),
+      cell(''),
+      money(outstanding.total),
+    ])
+  }
+  rows.push([])
+
+  rows.push(banner(t('reports.stockTitle')))
+  rows.push(headRow([t('reports.item'), t('reports.value')]))
+  rows.push([cell(t('reports.parts')), count(stock.partCount)])
+  rows.push([cell(t('reports.lowStock')), count(stock.lowCount)])
+  rows.push([cell(t('reports.stockCost')), money(stock.purchaseValue)])
+  rows.push([cell(t('reports.stockSelling')), money(stock.sellingValue)])
+  rows.push([])
+
+  rows.push(banner(t('reports.lowStock')))
+  rows.push(headRow([t('reports.part'), t('reports.qty'), t('reports.minQty'), t('reports.price')]))
+  if (stock.low.length === 0) rows.push([cell(t('reports.lowStockEmpty'))])
+  for (const part of stock.low) {
+    rows.push([cell(part.name), count(part.qty), count(part.minQty), money(part.sellingPrice)])
+  }
+
+  return buildXlsx({
+    sheetName: t('reports.pdfTitle'),
+    cols: [42, 16, 26, 16, 15, 15, 15],
+    rows,
+  })
 }
 
 export function reportFilename(from, to, ext) {

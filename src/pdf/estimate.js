@@ -454,42 +454,77 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   function drawTitleBar() {
     const y = state.y
-    doc.setFillColor(...NAVY)
-    doc.roundedRect(M, y, CONTENT_W, 16, 2, 2, 'F')
-
-    drawDocIcon(doc, M + 5, y + 5)
-    doc.setTextColor(255, 255, 255)
-    doc.setFont(font, 'normal')
-    doc.setFontSize(16.5)
-    strong(doc, 'ESTIMATE / QUOTATION', M + 15, y + 12.4)
-
-    doc.setDrawColor(120, 145, 200)
-    doc.setLineWidth(0.4)
-    doc.line(M + 112, y + 4, M + 112, y + 15)
-
     const labels = [
       ['Estimate No.', estimate.estimateNo || '\u2014'],
       ['Date', formatDate(estimate.date) || '\u2014'],
       ['Valid Till', formatDate(estimate.validTill) || '\u2014'],
     ]
-    let ly = y + 6.6
+    const bandH = Math.max(16, 6.8 + labels.length * 4.4)
+    doc.setFillColor(...NAVY)
+    doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'F')
+
+    drawDocIcon(doc, M + 5, y + bandH / 2 - 3)
+    doc.setTextColor(255, 255, 255)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(16.5)
+    strong(doc, 'ESTIMATE / QUOTATION', M + 15, y + bandH / 2 + 2.6)
+
+    doc.setDrawColor(120, 145, 200)
+    doc.setLineWidth(0.4)
+    doc.line(M + 112, y + 4, M + 112, y + bandH - 4)
+
+    const rowStep = 4.4
+    let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.1
+    doc.setFont(font, 'normal')
     doc.setFontSize(8.2)
     labels.forEach(([label, value]) => {
       doc.setTextColor(190, 208, 240)
       doc.text(label, M + 117, ly)
       doc.setTextColor(255, 255, 255)
-      doc.text(String(value), M + 147, ly)
-      ly += 4.5
+      doc.text(fitOneLine(doc, String(value), 40), M + 147, ly)
+      ly += rowStep
     })
-    state.y = y + 18
+    doc.setTextColor(0, 0, 0)
+    state.y = y + bandH + 2
   }
 
   function drawDetailsCards() {
     const y = state.y
-    const h = 26
     const gap = 4
     const cardW = (CONTENT_W - gap) / 2
     const x2 = M + cardW + gap
+    const labelX = 24
+    const valueX = 27
+    const valueW = cardW - valueX - 2
+    const lineH = 3.9
+    const firstY = 12.6
+    const rowStep = 5.0
+
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.4)
+    const makeRows = (pairs) => pairs.map(([label, value]) => {
+      const text = String(value == null ? '' : value).trim()
+      return { label, lines: text ? doc.splitTextToSize(text, valueW).slice(0, 2) : [''] }
+    })
+    const leftRows = makeRows([
+      ['Name', customerName],
+      ['Mobile', customerMobile],
+      ['Address', customerAddress],
+    ])
+    const rightRows = makeRows([
+      ['Reg. No.', vehicleReg],
+      ['Make & Model', vehicleMake],
+      ['Kilometres', kilometres],
+    ])
+    const baseOf = (rows) => {
+      let base = firstY
+      for (let i = 0; i < rows.length - 1; i += 1) {
+        base += rowStep + Math.max(0, rows[i].lines.length - 1) * lineH
+      }
+      return base
+    }
+    const lastBottom = (rows) => baseOf(rows) + Math.max(0, rows[rows.length - 1].lines.length - 1) * lineH
+    const h = Math.max(lastBottom(leftRows), lastBottom(rightRows)) + 2.4
 
     const card = (x) => {
       doc.setFillColor(255, 255, 255)
@@ -514,23 +549,21 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     tab(M, 'Customer Details', drawPersonIcon)
     tab(x2, 'Vehicle Details', drawCarIcon)
 
-    const row = (x, label, value, rowY) => {
-      doc.setFont(font, 'normal')
-      doc.setFontSize(8.6)
-      doc.setTextColor(...MUTED)
-      doc.text(label, x + 3, rowY)
-      doc.text(':', x + 24, rowY)
-      doc.setTextColor(...SLATE)
-      doc.text(fitOneLine(doc, value, cardW - 28), x + 27, rowY)
+    const drawRows = (x, rows) => {
+      let base = firstY
+      rows.forEach((row) => {
+        doc.setFont(font, 'normal')
+        doc.setFontSize(8.4)
+        doc.setTextColor(...MUTED)
+        doc.text(row.label, x + 3, y + base)
+        doc.text(':', x + labelX, y + base)
+        doc.setTextColor(...SLATE)
+        row.lines.forEach((line, i) => doc.text(line, x + valueX, y + base + i * lineH))
+        base += rowStep + Math.max(0, row.lines.length - 1) * lineH
+      })
     }
-
-    row(M, 'Name', customerName, y + 13)
-    row(M, 'Mobile', customerMobile, y + 18)
-    row(M, 'Address', customerAddress, y + 23)
-
-    row(x2, 'Reg. No.', vehicleReg, y + 13)
-    row(x2, 'Make & Model', vehicleMake, y + 18)
-    row(x2, 'Kilometres', kilometres, y + 23)
+    drawRows(M, leftRows)
+    drawRows(x2, rightRows)
 
     state.y = y + h + 5
   }
@@ -623,6 +656,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   const summaryH = summary.filter((row) => !row.grand).length * 5.8 + 8.0
   const reservedEnd = summaryH + 8
+  const categoryStripVisible = Boolean(policies.showCategorySubtotals)
+    || round2(estimate.sparesSubtotal) !== 0
+    || round2(estimate.labourSubtotal) !== 0
+    || round2(estimate.machineriesSubtotal) !== 0
 
   function drawTable() {
     drawTableHeaderRow(state.y)
@@ -726,36 +763,56 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     return height
   }
 
-  function termsBlockHeight(width) {
-    if (!termsText) return 0
+  const TERMS_SIZE = 7.8
+  const TERMS_LINE_H = 3.4
+  const TERMS_NUM_W = 5.4
+  const TERMS_HEAD_H = 13.4
+
+  function termsLayout(width) {
+    const raw = String(termsText || '').replace(/\r\n?/g, '\n')
+    const paragraphs = raw.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (paragraphs.length === 0) return []
     doc.setFont(font, 'normal')
-    doc.setFontSize(7.6)
-    const lines = doc.splitTextToSize(termsText, width - 7)
-    return 11.0 + lines.length * 3.3 + 2
+    doc.setFontSize(TERMS_SIZE)
+    const numbered = paragraphs.length > 1
+    const lines = []
+    paragraphs.forEach((paragraph, index) => {
+      const clean = numbered ? paragraph.replace(/^\d+[.)]\s*/, '') : paragraph
+      const num = numbered ? `${index + 1}.` : ''
+      const textW = width - 7 - (num ? TERMS_NUM_W : 0)
+      const wrapped = doc.splitTextToSize(clean, textW)
+      wrapped.forEach((line, i) => lines.push({ num: i === 0 ? num : '', text: line }))
+    })
+    return lines
+  }
+
+  function termsBoxHeight(lines) {
+    if (lines.length === 0) return 0
+    return TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.6
   }
 
   function drawTerms(x, y, width) {
-    if (!termsText) return 0
-    doc.setFont(font, 'normal')
-    doc.setFontSize(7.6)
-    const lines = doc.splitTextToSize(termsText, width - 7)
-    const height = 11.0 + lines.length * 3.3 + 2
+    const lines = termsLayout(width)
+    if (lines.length === 0) return 0
+    const height = termsBoxHeight(lines)
     doc.setFillColor(255, 255, 255)
     doc.setDrawColor(...LINE)
     doc.setLineWidth(0.35)
     doc.roundedRect(x, y, width, height, 1.5, 1.5, 'S')
     drawCheckBadge(doc, x + 5, y + 5.5)
     doc.setTextColor(...NAVY)
+    doc.setFont(font, 'normal')
     doc.setFontSize(9)
     strong(doc, 'Terms & Conditions', x + 9, y + 6.9)
 
     doc.setTextColor(...SLATE)
-    doc.setFontSize(7.6)
-    let ty = y + 13
-    lines.forEach((line, i) => {
-      const prefix = lines.length > 1 ? `${i + 1}. ` : ''
-      doc.text(`${prefix}${line}`.trim(), x + 3.5, ty)
-      ty += 3.0
+    doc.setFont(font, 'normal')
+    doc.setFontSize(TERMS_SIZE)
+    let ty = y + TERMS_HEAD_H
+    lines.forEach((line) => {
+      if (line.num) doc.text(line.num, x + 3.5, ty)
+      doc.text(line.text, x + 3.5 + (line.num ? TERMS_NUM_W : 0), ty)
+      ty += TERMS_LINE_H
     })
     doc.setTextColor(0, 0, 0)
     return height
@@ -782,16 +839,15 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   }
 
   function drawOfWhichStrip(x, y, width) {
+    if (!categoryStripVisible) return 0
     const spares = round2(estimate.sparesSubtotal)
     const labour = round2(estimate.labourSubtotal)
     const mach = round2(estimate.machineriesSubtotal)
-    const show = Boolean(policies.showCategorySubtotals) || spares !== 0 || labour !== 0 || mach !== 0
-    if (!show) return 0
     const h = 7
     doc.setFillColor(241, 245, 249)
     doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
     doc.setFont(font, 'normal')
-    doc.setFontSize(7.6)
+    doc.setFontSize(8)
     doc.setTextColor(...MUTED)
     doc.text('Of which:', x + 3, y + 4.6)
     let cx = x + 22
@@ -827,15 +883,38 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
       drawQrCard(cx, y, cardW, cardH, reviewImage, 'Rate Us on Google')
       cx += cardW + gap
     }
-    if (slogan) {
-      doc.setTextColor(...NAVY)
+    if (slogan && sloganW > 20) {
       doc.setFont(font, 'normal')
-      doc.setFontSize(11)
-      strong(doc, slogan, cx + sloganW / 2, y + cardH / 2, { align: 'center' })
+      let size = 11
+      let lines = []
+      while (size >= 8) {
+        doc.setFontSize(size)
+        if (doc.getTextWidth(slogan) <= sloganW - 4) { lines = [slogan]; break }
+        size -= 0.5
+      }
+      if (lines.length === 0) {
+        size = 9.5
+        doc.setFontSize(size)
+        lines = doc.splitTextToSize(slogan, sloganW - 6)
+        if (lines.length > 2) {
+          lines = lines.slice(0, 2)
+          lines[1] = `${lines[1].replace(/\s+\S*$/, '').trim()}...`
+        }
+      }
+      doc.setTextColor(...NAVY)
+      doc.setFontSize(size)
+      const lineH = size * 0.44
+      const blockH = (lines.length - 1) * lineH
+      const firstY = y + cardH / 2 - blockH / 2 + size * 0.125
+      lines.forEach((line, i) => {
+        strong(doc, line, cx + sloganW / 2, firstY + i * lineH, { align: 'center' })
+      })
+      const lastLine = lines[lines.length - 1]
+      const lastY = firstY + blockH
+      const sw = doc.getTextWidth(lastLine)
       doc.setDrawColor(...GREEN)
       doc.setLineWidth(0.6)
-      const sw = doc.getTextWidth(slogan)
-      doc.line(cx + sloganW / 2 - sw / 2, y + cardH / 2 + 1.6, cx + sloganW / 2 + sw / 2, y + cardH / 2 + 1.6)
+      doc.line(cx + sloganW / 2 - sw / 2, lastY + 1.5, cx + sloganW / 2 + sw / 2, lastY + 1.5)
       doc.setTextColor(0, 0, 0)
     }
     cx += sloganW + gap
@@ -846,26 +925,45 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   }
 
   function drawEndBlock() {
-    const showUpi = Boolean(upiImage)
-    const termsH = termsBlockHeight(termsW)
-    const leftColH = (showUpi ? upiH : 0) + (termsH > 0 ? 2 + termsH : 0)
-    const stripH = 27
-    const totalH = Math.max(leftColH, summaryH) + 2 + stripH
-
-    if (state.y + totalH > CONTACT_Y) {
-      doc.addPage()
-      drawSlimHeader()
+    let y = state.y
+    const ensure = (needed) => {
+      if (y + needed > BOTTOM) {
+        doc.addPage()
+        drawSlimHeader()
+        y = state.y
+      }
     }
+    const showUpi = Boolean(upiImage)
+    const slogan = String(policies.footerSlogan || 'Drive Safe... Always!').trim()
+    const showStrip = Boolean(reviewImage || mapsImage || slogan)
+    const lines = termsLayout(CONTENT_W)
+    const termsH = termsBoxHeight(lines)
+    const rowAH = Math.max(showUpi ? upiH : 0, summaryH)
 
-    const y = state.y
+    ensure(rowAH)
     if (showUpi) drawUpiCard(M, y, leftColW, upiH)
-    if (termsText) drawTerms(M, y + (showUpi ? upiH + 6 : 0), termsW)
     drawSummary(M + CONTENT_W - summaryW, y, summaryW)
-    drawOfWhichStrip(M + CONTENT_W - summaryW, y + summaryH + 2, summaryW)
+    y += rowAH
 
-    const bottomY = y + Math.max(leftColH, summaryH) + 2
-    drawStrip(bottomY)
-    state.y = bottomY + stripH + 4
+    if (categoryStripVisible) {
+      ensure(3 + 7)
+      y += 3
+      drawOfWhichStrip(M, y, CONTENT_W)
+      y += 7
+    }
+    if (termsH > 0) {
+      ensure(4 + termsH)
+      y += 4
+      drawTerms(M, y, CONTENT_W)
+      y += termsH
+    }
+    if (showStrip) {
+      ensure(4 + 27)
+      y += 4
+      drawStrip(y)
+      y += 27
+    }
+    state.y = y
   }
 
   function drawContactBar() {

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { unzipSync } from 'fflate'
 import {
   toDateInput,
   rangeForPreset,
@@ -12,6 +13,8 @@ import {
   buildReport,
   csvCell,
   buildReportCsv,
+  buildReportXlsx,
+  countText,
   reportFilename,
 } from '../src/utils/reports.js'
 
@@ -148,6 +151,37 @@ test('buildReportCsv has all sections and plain amounts', () => {
   assert.match(csv, /JMS\/26-27\/0001/)
   assert.match(csv, /Brake pad,1,2,800\.00/)
   assert.equal(csv.includes('Rs '), false)
+})
+
+test('countText uses the singular form for one item', () => {
+  assert.equal(countText('reports.invoiceCount', 1), '1 invoice')
+  assert.equal(countText('reports.invoiceCount', 2), '2 invoices')
+  assert.equal(countText('reports.outstandingTotal', 1, { total: '₹ 10.00' }), '1 invoice with a balance. Total due: ₹ 10.00')
+})
+
+test('buildReportXlsx makes a valid zip with the report sections', async () => {
+  const report = buildReport(
+    {
+      invoices: [{ date: '2026-12-05', grandTotal: 1180, totalGst: 180, balance: 780, paidAmount: 400 }],
+      payments: [{ date: '2026-12-06', method: 'cash', amount: 400 }],
+      creditNotes: [],
+      outstanding: [{ id: 'x', invoiceNo: 'JMS/26-27/0001', customerName: 'Ravi', vehicleRegNo: 'TN01AB1234', date: '2026-12-05', grandTotal: 1180, paidAmount: 400, balance: 780 }],
+      parts: [{ name: 'Brake pad', qty: 1, minQty: 2, purchasePrice: 500, sellingPrice: 800 }],
+    },
+    { from: '2026-12-01', to: '2026-12-31' },
+  )
+  const bytes = buildReportXlsx({ ...report, generatedAt: '22-Dec-2026 10:00', businessName: 'JMS CAR SERVICE' })
+  assert.equal(bytes[0], 0x50)
+  assert.equal(bytes[1], 0x4b)
+  const files = unzipSync(bytes)
+  assert.ok(files['xl/worksheets/sheet1.xml'])
+  const sheet = new TextDecoder().decode(files['xl/worksheets/sheet1.xml'])
+  assert.match(sheet, /JMS CAR SERVICE/)
+  assert.match(sheet, /Outstanding invoices/)
+  assert.match(sheet, /JMS\/26-27\/0001/)
+  assert.match(sheet, /Brake pad/)
+  const styles = new TextDecoder().decode(files['xl/styles.xml'])
+  assert.match(styles, /#,##0\.00|numFmtId="4"/)
 })
 
 test('reportFilename is safe for both formats', () => {

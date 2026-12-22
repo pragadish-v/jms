@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileText } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
@@ -12,6 +12,8 @@ import {
   rangeIsValid,
   buildReport,
   buildReportCsv,
+  buildReportXlsx,
+  countText,
   reportFilename,
   paymentMethodLabel,
 } from '../utils/reports.js'
@@ -128,6 +130,29 @@ export default function ReportsPage() {
     }
   }
 
+  const exportExcel = () => {
+    if (!report || exporting) return
+    setExporting('xlsx')
+    try {
+      const bytes = buildReportXlsx({
+        ...report,
+        generatedAt: formatDateTime(new Date()),
+        generatedBy: email,
+        businessName,
+      })
+      const blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      })
+      saveBlob(blob, reportFilename(range.from, range.to, 'xlsx'))
+      showToast(t('reports.excelDone'))
+    } catch (err) {
+      console.error('Excel export failed:', err)
+      showToast(t('reports.exportFailed'))
+    } finally {
+      setExporting('')
+    }
+  }
+
   const exportPdf = async () => {
     if (!report || exporting) return
     setExporting('pdf')
@@ -161,6 +186,9 @@ export default function ReportsPage() {
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={PRIMARY}>
             <Download className="h-4 w-4" aria-hidden="true" /> {exporting === 'pdf' ? t('records.loading') : t('reports.downloadPdf')}
+          </button>
+          <button type="button" onClick={exportExcel} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> {exporting === 'xlsx' ? t('records.loading') : t('reports.exportExcel')}
           </button>
           <button type="button" onClick={exportCsv} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
             <FileText className="h-4 w-4" aria-hidden="true" /> {exporting === 'csv' ? t('records.loading') : t('reports.exportCsv')}
@@ -246,22 +274,22 @@ export default function ReportsPage() {
             <SummaryCard
               label={t('reports.invoiced')}
               value={formatCurrency(revenue.invoiced)}
-              hint={t('reports.invoiceCount', { count: revenue.invoiceCount })}
+              hint={countText('reports.invoiceCount', revenue.invoiceCount)}
             />
             <SummaryCard
               label={t('reports.received')}
               value={formatCurrency(revenue.received)}
-              hint={t('reports.paymentCount', { count: revenue.paymentsCount })}
+              hint={countText('reports.paymentCount', revenue.paymentsCount)}
             />
             <SummaryCard
               label={t('reports.credited')}
               value={formatCurrency(revenue.credited)}
-              hint={t('reports.creditNoteCount', { count: revenue.creditNoteCount })}
+              hint={countText('reports.creditNoteCount', revenue.creditNoteCount)}
             />
             <SummaryCard
               label={t('reports.outstanding')}
               value={formatCurrency(outstanding.total)}
-              hint={t('reports.invoiceCount', { count: outstanding.count })}
+              hint={countText('reports.invoiceCount', outstanding.count)}
             />
           </div>
 
@@ -343,7 +371,7 @@ export default function ReportsPage() {
                   ))}
                 </ul>
                 <p className="mt-3 text-sm font-medium text-slate-700 tabular-nums">
-                  {t('reports.outstandingTotal', { count: outstanding.count, total: formatCurrency(outstanding.total) })}
+                  {countText('reports.outstandingTotal', outstanding.count, { total: formatCurrency(outstanding.total) })}
                 </p>
                 {raw.outstandingTruncated && (
                   <div className="mt-3"><InfoNote>{t('reports.outstandingTop', { count: outstanding.count })}</InfoNote></div>
