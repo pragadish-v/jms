@@ -33,7 +33,7 @@ Both agents must read this file before starting work and update it after finishi
 3. Run `npm test` and `npm run build` before pushing.
 4. Update this file after every change: files changed, tests run, deploy status, next step.
 5. Never claim a feature is done unless the files exist in the repo and tests pass.
-6. Only one agent runs firebase deploy at a time. Announce it in this file first.
+6. Deploy rule (set by the user): Both agents may push tested changes to master. Only Thor deploys. Before deploying, Thor pulls master, records the commit SHA, runs `npm test` and `npm run build`, and deploys that build. Thor then records the result in this file. Any commits pushed during the deploy go into the next deploy. Announce the deploy in this file first.
 7. Never use --force on master. If a push is rejected, pull and rebase instead.
 8. If git pull --rebase conflicts, stop and write the conflict here or in chat. Do not resolve by guessing or overwriting.
 9. Before editing firestore.rules, firestore.indexes.json, src/App.jsx, or src/i18n/en.js, run git log origin/master --oneline -3 to confirm no new commit from the other agent.
