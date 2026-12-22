@@ -226,3 +226,8 @@ Both agents must read this file before starting work and update it after finishi
   - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
   - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-eIKraAqq.js` matches the local build.
+
+- 2026-12-22 (Thor): Deploy result for commit `d4c2f36d` (feat: make Dashboard name search tolerant of typos).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
+  - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-CrPDh7ul.js` matches the local build.
