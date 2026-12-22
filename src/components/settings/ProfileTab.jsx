@@ -13,7 +13,6 @@ function normalizeProfile(draft) {
     profile: {
       ...p,
       businessName: clean(p.businessName),
-      tagline: clean(p.tagline),
       legalName: clean(p.legalName),
       tradeName: clean(p.tradeName),
       contactPerson: clean(p.contactPerson),
@@ -61,12 +60,6 @@ export default function ProfileTab() {
               maxLength={120}
                       />
         </FormField>
-        </div>
-
-        <div className="sm:col-span-2">
-          <FormField label={t('settings.profile.tagline')} htmlFor="profile-tagline">
-            <TextInput id="profile-tagline" value={p.tagline || ''} onChange={set('tagline')} maxLength={120} />
-          </FormField>
         </div>
 
         <FormField

@@ -197,7 +197,6 @@ export default {
   'settings.profile.intro': 'These details appear on documents and in the app. Keep them the same as your GST certificate.',
   'settings.profile.businessName': 'Business name',
   'settings.profile.businessNameHint': 'Shown in the app and on documents.',
-  'settings.profile.tagline': 'Tagline',
   'settings.profile.legalName': 'GST legal name',
   'settings.profile.legalNameHint': 'Name of the registered person on the GST certificate.',
   'settings.profile.tradeName': 'GST trade name',

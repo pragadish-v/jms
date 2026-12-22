@@ -63,13 +63,6 @@ test('header normal case', async () => {
   runChecks(res, { gstinShown: true })
 })
 
-test('header 60-char tagline', async () => {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const s = settingsFor({ tagline: 'y '.repeat(30).trim() })
-  const res = await drawHeader(doc, s, 'estimate')
-  runChecks(res, { gstinShown: true })
-})
-
 test('header 90-char address', async () => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const s = settingsFor({ address: 'x '.repeat(45).trim() })

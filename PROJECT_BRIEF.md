@@ -128,6 +128,14 @@ Both agents must read this file before starting work and update it after finishi
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
   - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit d760dd8c). Hosting released 28 files; rules released (already current); indexes unchanged (1 old index still left on purpose). Live checks: /, /reports, /invoices and /estimates return 200. Live bundle assets/index-DyeXeVlp.js matches the local build byte for byte, contains "Export Excel" and has no "Export CSV" text. Not checked live by Thor: the Reports screen after sign-in.
 
+- 2026-12-22 (Thor): Removed the unused Tagline field from Settings > Business profile (user request).
+  - No PDF or screen reads the profile tagline since the new header was built (the header prints business name, contact rows and the GSTIN card only), so the field did nothing.
+  - src/components/settings/ProfileTab.jsx: removed the Tagline input and its normalize line. src/config/businessDefaults.js: removed the default tagline. src/i18n/en.js: removed settings.profile.tagline. tests/pdfHeader.test.js: removed the 60-char tagline case (the header no longer prints a tagline).
+  - Kept: app.tagline (static app subtitle on the login page and app layout), and policies.footerSlogan (footer slogan on invoice, receipt and estimate PDFs), because both are still in use.
+  - Note: the "Show extra header line" option in the same tab is also not printed by the new header. Left as is until the user asks.
+  - Checks: npm test 99 pass; npm run build pass. Old settings documents that still contain a tagline value load fine (extra key is ignored).
+  - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
