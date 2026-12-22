@@ -11,8 +11,6 @@ import {
   summarizeOutstanding,
   summarizeStock,
   buildReport,
-  csvCell,
-  buildReportCsv,
   buildReportXlsx,
   countText,
   reportFilename,
@@ -123,34 +121,6 @@ test('buildReport filters dated records and keeps all open invoices', () => {
   assert.equal(report.outstanding.count, 1)
   assert.equal(report.outstanding.total, 600)
   assert.equal(report.stock.partCount, 1)
-})
-
-test('csvCell escapes quotes, commas and formula-like text', () => {
-  assert.equal(csvCell('Ravi Kumar'), 'Ravi Kumar')
-  assert.equal(csvCell('Ravi, Kumar'), '"Ravi, Kumar"')
-  assert.equal(csvCell('Say "hi"'), '"Say ""hi"""')
-  assert.equal(csvCell('=SUM(A1)'), "'=SUM(A1)")
-  assert.equal(csvCell(null), '')
-})
-
-test('buildReportCsv has all sections and plain amounts', () => {
-  const report = buildReport(
-    {
-      invoices: [{ date: '2026-12-05', grandTotal: 1180, totalGst: 180, balance: 780, paidAmount: 400 }],
-      payments: [{ date: '2026-12-06', method: 'cash', amount: 400 }],
-      creditNotes: [],
-      outstanding: [{ id: 'x', invoiceNo: 'JMS/26-27/0001', customerName: 'Ravi', vehicleRegNo: 'TN01AB1234', date: '2026-12-05', grandTotal: 1180, paidAmount: 400, balance: 780 }],
-      parts: [{ name: 'Brake pad', qty: 1, minQty: 2, purchasePrice: 500, sellingPrice: 800 }],
-    },
-    { from: '2026-12-01', to: '2026-12-31' },
-  )
-  const csv = buildReportCsv({ ...report, generatedAt: '22-Dec-2026 10:00', businessName: 'JMS CAR SERVICE' })
-  assert.match(csv, /JMS CAR SERVICE/)
-  assert.match(csv, /1180\.00/)
-  assert.match(csv, /Cash,1,400\.00/)
-  assert.match(csv, /JMS\/26-27\/0001/)
-  assert.match(csv, /Brake pad,1,2,800\.00/)
-  assert.equal(csv.includes('Rs '), false)
 })
 
 test('countText uses the singular form for one item', () => {

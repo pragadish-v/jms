@@ -1,4 +1,4 @@
-// Report helpers: date ranges, summaries, CSV export. Pure functions, unit-tested.
+// Report helpers: date ranges, summaries, Excel export. Pure functions, unit-tested.
 // All figures come from saved invoices, payments, credit notes and parts.
 
 import { formatIndianNumber } from './format.js'
@@ -201,100 +201,6 @@ export function buildReport(
   }
 }
 
-// Money text used inside CSV cells: plain number, no currency symbol, so a
-// spreadsheet can add the column.
-export function csvAmount(value) {
-  return (Math.round((Number(value) || 0) * 100) / 100).toFixed(2)
-}
-
-export function csvCell(value) {
-  if (value === null || value === undefined) return ''
-  let text = String(value)
-  // Stop spreadsheets from treating a name as a formula.
-  if (/^[=+\-@]/.test(text)) text = `'${text}`
-  if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`
-  return text
-}
-
-export function csvLine(cells) {
-  return (Array.isArray(cells) ? cells : [cells]).map(csvCell).join(',')
-}
-
-export function buildReportCsv(report) {
-  const data = report || {}
-  const revenue = data.revenue || {}
-  const methods = Array.isArray(data.methods) ? data.methods : []
-  const outstanding = data.outstanding || { count: 0, total: 0, rows: [] }
-  const stock = data.stock || { partCount: 0, lowCount: 0, low: [], purchaseValue: 0, sellingValue: 0 }
-  const businessName = data.businessName || t('app.name')
-
-  const lines = []
-  lines.push(csvLine([`${businessName} - ${t('reports.csvTitle')}`]))
-  lines.push(csvLine([t('reports.period'), `${data.from} to ${data.to}`]))
-  if (data.generatedAt) lines.push(csvLine([t('reports.generated'), data.generatedAt]))
-  if (data.generatedBy) lines.push(csvLine([t('reports.generatedBy'), data.generatedBy]))
-  lines.push('')
-
-  lines.push(csvLine([t('reports.summary')]))
-  lines.push(csvLine([t('reports.item'), t('reports.value')]))
-  lines.push(csvLine([t('reports.invoiced'), csvAmount(revenue.invoiced)]))
-  lines.push(csvLine([t('reports.gst'), csvAmount(revenue.totalGst)]))
-  lines.push(csvLine([t('reports.discount'), csvAmount(revenue.discount)]))
-  lines.push(csvLine([t('reports.received'), csvAmount(revenue.received)]))
-  lines.push(csvLine([t('reports.credited'), csvAmount(revenue.credited)]))
-  lines.push(csvLine([t('reports.outstandingInPeriod'), csvAmount(revenue.balance)]))
-  lines.push(csvLine([t('reports.outstanding'), csvAmount(outstanding.total)]))
-  lines.push('')
-
-  lines.push(csvLine([t('reports.byMethod')]))
-  lines.push(csvLine([t('reports.method'), t('reports.count'), t('reports.amount')]))
-  if (methods.length === 0) lines.push(csvLine([t('reports.noPayments')]))
-  for (const row of methods) {
-    lines.push(csvLine([paymentMethodLabel(row.method), row.count, csvAmount(row.amount)]))
-  }
-  lines.push('')
-
-  lines.push(csvLine([t('reports.outstandingTitle')]))
-  lines.push(csvLine([
-    t('reports.invoiceNo'),
-    t('reports.date'),
-    t('reports.customer'),
-    t('reports.vehicle'),
-    t('reports.total'),
-    t('reports.paid'),
-    t('reports.balance'),
-  ]))
-  if (outstanding.rows.length === 0) lines.push(csvLine([t('reports.outstandingEmpty')]))
-  for (const row of outstanding.rows) {
-    lines.push(csvLine([
-      row.invoiceNo,
-      row.date,
-      row.customerName,
-      row.vehicleRegNo,
-      csvAmount(row.grandTotal),
-      csvAmount(row.paidAmount),
-      csvAmount(row.balance),
-    ]))
-  }
-  lines.push('')
-
-  lines.push(csvLine([t('reports.stockTitle')]))
-  lines.push(csvLine([t('reports.item'), t('reports.value')]))
-  lines.push(csvLine([t('reports.parts'), stock.partCount]))
-  lines.push(csvLine([t('reports.lowStock'), stock.lowCount]))
-  lines.push(csvLine([t('reports.stockCost'), csvAmount(stock.purchaseValue)]))
-  lines.push(csvLine([t('reports.stockSelling'), csvAmount(stock.sellingValue)]))
-  lines.push('')
-
-  lines.push(csvLine([t('reports.lowStock')]))
-  lines.push(csvLine([t('reports.part'), t('reports.qty'), t('reports.minQty'), t('reports.price')]))
-  if (stock.low.length === 0) lines.push(csvLine([t('reports.lowStockEmpty')]))
-  for (const part of stock.low) {
-    lines.push(csvLine([part.name, part.qty, part.minQty, csvAmount(part.sellingPrice)]))
-  }
-  return lines.join('\r\n')
-}
-
 // Count label with a singular form for one item.
 export function countText(key, count, vars) {
   const n = Number(count) || 0
@@ -303,7 +209,7 @@ export function countText(key, count, vars) {
 }
 
 // Report as an Excel file with set column widths and plain numbers, so it opens
-// neat and ready to filter or sum. Same sections as the CSV export.
+// neat and ready to filter or sum.
 export function buildReportXlsx(report) {
   const data = report || {}
   const revenue = data.revenue || {}

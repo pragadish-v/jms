@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileSpreadsheet, FileText } from 'lucide-react'
+import { Download, FileSpreadsheet } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
@@ -11,7 +11,6 @@ import {
   rangeForPreset,
   rangeIsValid,
   buildReport,
-  buildReportCsv,
   buildReportXlsx,
   countText,
   reportFilename,
@@ -57,7 +56,7 @@ function SummaryCard({ label, value, hint }) {
 }
 
 // Reports: revenue, payments, outstanding and stock for a date range.
-// Read-only. Data loads when the range changes; PDF and CSV are made in the browser.
+// Read-only. Data loads when the range changes; PDF and Excel are made in the browser.
 export default function ReportsPage() {
   const { user } = useAuth()
   const { showToast } = useToast()
@@ -106,28 +105,6 @@ export default function ReportsPage() {
   const choosePreset = (value) => {
     setPreset(value)
     if (value !== 'custom') setRange(rangeForPreset(value))
-  }
-
-  const exportCsv = () => {
-    if (!report || exporting) return
-    setExporting('csv')
-    try {
-      const csv = buildReportCsv({
-        ...report,
-        generatedAt: formatDateTime(new Date()),
-        generatedBy: email,
-        businessName,
-      })
-      // The byte order mark helps Excel read the file in UTF-8.
-      const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-      saveBlob(blob, reportFilename(range.from, range.to, 'csv'))
-      showToast(t('reports.csvDone'))
-    } catch (err) {
-      console.error('CSV export failed:', err)
-      showToast(t('reports.exportFailed'))
-    } finally {
-      setExporting('')
-    }
   }
 
   const exportExcel = () => {
@@ -189,9 +166,6 @@ export default function ReportsPage() {
           </button>
           <button type="button" onClick={exportExcel} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
             <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> {exporting === 'xlsx' ? t('records.loading') : t('reports.exportExcel')}
-          </button>
-          <button type="button" onClick={exportCsv} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
-            <FileText className="h-4 w-4" aria-hidden="true" /> {exporting === 'csv' ? t('records.loading') : t('reports.exportCsv')}
           </button>
         </div>
       </div>

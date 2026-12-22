@@ -23,7 +23,7 @@ Both agents must read this file before starting work and update it after finishi
 | 7 | Spare Parts and Stock | Done and pushed (commit d3d4956). Verified: 63 tests pass, build pass. |
 | 8 | Invoices and Payments | Done, pushed and deployed by Thor (commits 2ba3f68, 7ca39b6, b76de9b). Tests 79 pass with Phase 11, build pass, live URL returns 200. |
 | 9 | PDF, Print and WhatsApp sharing | Done by Hulk. Invoice PDF, payment receipt PDF and WhatsApp share on the invoice page. |
-| 10 | Reports | Done by Hulk. Revenue, payments by method, outstanding invoices, stock in hand, with CSV export and PDF. |
+| 10 | Reports | Done by Hulk. Revenue, payments by method, outstanding invoices, stock in hand, with Excel export and PDF. |
 | 11 | Backup and Restore | Done by Hulk. Restore of paid or partial invoices fixed by Thor (see Handoff log). Tests 80 pass, build pass. |
 | 12 | PWA testing, rules review, CA review, deployment | In progress by Thor. Rules review, PWA check and deploy are done. CA review list is in the log. Live browser and phone checks are pending. |
 
@@ -119,6 +119,13 @@ Both agents must read this file before starting work and update it after finishi
   - Checks: npm test 102 pass (all 5 header box tests pass: normal, 60-char tagline, 90-char address, empty GSTIN, long registered name); npm run build pass; estimate, invoice, payment receipt and report PDFs rendered as images and checked. The rendered header matches the sample layout. Note for Hulk: if you have a local header change, do not push it over this one without checking the sample.
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
   - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit 87c363d7). Hosting released 28 files; rules released (already current); indexes unchanged. Live checks: /, /reports, /invoices and /estimates return 200. Live bundle assets/index-COmX4bfi.js, report chunk and estimate chunk assets/estimate-OdsK0YjG.js match the local build byte for byte; the live estimate chunk contains the new header code (Reg. name:, gstinPill, registeredName). Not checked live by Thor: a signed-in PDF export.
+
+- 2026-12-22 (Thor): Removed the Export CSV button from Reports (user request: Excel export is enough).
+  - src/pages/ReportsPage.jsx: removed the Export CSV button, its handler, the buildReportCsv import and the FileText icon import. Reports now has Download PDF and Export Excel only.
+  - src/utils/reports.js: removed buildReportCsv, csvCell, csvLine and csvAmount (no caller is left). Excel export and the other helpers are unchanged.
+  - src/i18n/en.js: removed reports.exportCsv and reports.csvDone. reports.csvTitle stays, because the Excel sheet title uses it.
+  - tests/reports.test.js: removed the 2 CSV tests. Checks: npm test 100 pass; npm run build pass.
+  - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
