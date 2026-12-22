@@ -74,6 +74,12 @@ Both agents must read this file before starting work and update it after finishi
   - WhatsApp: uses the saved templates. Paid invoice uses paymentReceipt with the grand total; invoice with a balance uses paymentReminder with the balance; a payment receipt uses paymentReceipt with the payment amount. On phones that support file share, the PDF is shared directly; otherwise the PDF downloads and WhatsApp opens with the ready text.
   - No changes to firestore.rules, firestore.indexes.json, App.jsx or invoice services.
   - Next step: Phase 10 (Reports) for Hulk. Phase 12 (PWA testing, rules review, deploy) after that.
+- 2026-12-22 (Thor): Reviewed Phase 9 (commit f4a4f58) and fixed one gap.
+  - Gap: the UPI QR also showed on a fully paid invoice and on the receipt of a fully paid invoice. The QR link was made whenever Settings > Payment had a UPI ID and Settings > Documents had UPI on, even with a zero balance. The project default says: UPI on invoices and receipts with a balance.
+  - Fix: new helper invoiceQrFlags in src/pdf/invoice.js. The UPI QR now shows only when the balance is more than zero. Review and Maps QRs still follow Settings > Documents > Invoice and > Payment Receipt.
+  - Files changed: src/pdf/invoice.js, tests/share.test.js (2 new tests), PROJECT_BRIEF.md.
+  - No changes to firestore.rules, firestore.indexes.json, App.jsx or invoice services.
+  - Handoff: Phase 9 is ready for the Phase 12 deploy. Hulk can start Phase 10 (Reports).
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildWhatsAppUrl, buildInvoiceMessage, buildReceiptMessage } from '../src/utils/share.js'
-import { buildInvoicePdfSummary, buildReceiptPdfSummary } from '../src/pdf/invoice.js'
+import { buildInvoicePdfSummary, buildReceiptPdfSummary, invoiceQrFlags } from '../src/pdf/invoice.js'
 
 const settings = {
   profile: { businessName: 'JMS CAR SERVICE' },
@@ -74,6 +74,18 @@ test('buildInvoicePdfSummary computes the balance when the field is missing', ()
   const summary = buildInvoicePdfSummary(invoice)
   assert.equal(summary.extra[1].value, 0)
   assert.equal(summary.extra[1].strong, false)
+})
+
+test('invoiceQrFlags hides the UPI QR when the balance is zero', () => {
+  const all = { upi: true, review: true, maps: true }
+  assert.deepEqual(invoiceQrFlags(all, 780), { upi: true, review: true, maps: true })
+  assert.deepEqual(invoiceQrFlags(all, 0), { upi: false, review: true, maps: true })
+  assert.deepEqual(invoiceQrFlags(all, '0.00'), { upi: false, review: true, maps: true })
+})
+
+test('invoiceQrFlags keeps the settings off for Review and Maps', () => {
+  assert.deepEqual(invoiceQrFlags({ upi: true, review: false, maps: false }, 100), { upi: true, review: false, maps: false })
+  assert.deepEqual(invoiceQrFlags({}, 100), { upi: false, review: false, maps: false })
 })
 
 test('buildReceiptPdfSummary lists invoice total, total paid and balance', () => {

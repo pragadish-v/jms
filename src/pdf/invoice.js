@@ -574,12 +574,24 @@ async function makeQr(text) {
   }
 }
 
+// QR codes to draw on an invoice or receipt PDF. The UPI QR shows only when a
+// balance is left (see config/businessDefaults.js). Pure and unit-tested.
+export function invoiceQrFlags(qrConfig, balance) {
+  const cfg = qrConfig || {}
+  return {
+    upi: Boolean(cfg.upi) && Number(balance) > 0,
+    review: Boolean(cfg.review),
+    maps: Boolean(cfg.maps),
+  }
+}
+
 async function loadQrImages(qrConfig, payment, links, upiNote, upiAmount) {
-  const upiUri = qrConfig.upi
+  const qr = invoiceQrFlags(qrConfig, upiAmount)
+  const upiUri = qr.upi
     ? buildUpiUri({ upiId: payment.upiId, payeeName: payment.payeeName, amount: upiAmount, note: upiNote })
     : ''
-  const reviewUrl = qrConfig.review ? cleanQrUrl(links.reviewUrl) : ''
-  const mapsUrl = qrConfig.maps ? cleanQrUrl(links.mapsUrl) : ''
+  const reviewUrl = qr.review ? cleanQrUrl(links.reviewUrl) : ''
+  const mapsUrl = qr.maps ? cleanQrUrl(links.mapsUrl) : ''
   const [upiImage, reviewImage, mapsImage] = await Promise.all([
     makeQr(upiUri),
     makeQr(reviewUrl),
