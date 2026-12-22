@@ -217,3 +217,7 @@ Both agents must read this file before starting work and update it after finishi
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
 - Shared remote: https://github.com/pragadish-v/jms.git (branch master)
 - Both agents pull before editing and push after tests and build pass.
+- 2026-12-22 (Thor): Deploy result for commit `ea006b05` (feat: clarify Dashboard search is prefix-based).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules already up to date; indexes deployed; hosting released 28 files.
+  - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-1BfMb8N2.js` matches the local build.
