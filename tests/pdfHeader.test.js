@@ -77,6 +77,15 @@ test('header empty GSTIN', async () => {
   runChecks(res, { gstinHidden: true })
 })
 
+test('header extra line is printed only when switched on', async () => {
+  const line = 'Govt Authorised Car Service Centre'
+  const off = await drawHeader(new jsPDF({ unit: 'mm', format: 'a4' }), settingsFor({ extraHeaderLine: line, showExtraHeaderLine: false }), 'estimate')
+  assert.ok(!off.boxes.some((b) => b.id === 'extraHeaderLine'), 'extra line drawn but should be hidden')
+  const on = await drawHeader(new jsPDF({ unit: 'mm', format: 'a4' }), settingsFor({ extraHeaderLine: line, showExtraHeaderLine: true }), 'estimate')
+  runChecks(on, { gstinShown: true })
+  assert.ok(on.boxes.some((b) => b.id === 'extraHeaderLine'), 'extra line not drawn')
+})
+
 test('header long registered name on GST invoice', async () => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const s = settingsFor({ tradeName: 'z '.repeat(30).trim(), gstin: '33AKQPK7046L2ZN' })

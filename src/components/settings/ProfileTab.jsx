@@ -172,7 +172,7 @@ export default function ProfileTab() {
             checked={Boolean(p.showExtraHeaderLine)}
             onChange={(value) => setDraft((d) => ({ ...d, profile: { ...d.profile, showExtraHeaderLine: value } }))}
             label="Show extra header line"
-            hint='Print an extra line under the tagline, for example "Govt Authorised Car Service Centre".'
+            hint='Print an extra line under the contact details in PDF headers, for example "Govt Authorised Car Service Centre".'
           />
         </div>
 

@@ -334,6 +334,28 @@ export async function drawHeader(doc, settings, documentType) {
     rowY += (emailLines.length - 1) * rowLineH + 6.0
   }
 
+  // Optional extra header line under the contact rows.
+  const extraLine = profile.showExtraHeaderLine ? String(profile.extraHeaderLine || '').trim() : ''
+  if (extraLine) {
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8.6)
+    doc.setTextColor(...NAVY)
+    const extraLines = wrapLines(doc, extraLine, rowMaxW)
+    const extraLineH = 3.9
+    extraLines.forEach((l, i) => strong(doc, l, rowTextX, rowY + i * extraLineH))
+    const extraW = Math.min(rowMaxW, Math.max(...extraLines.map((l) => doc.getTextWidth(l))))
+    addBox({
+      id: 'extraHeaderLine',
+      x: rowTextX,
+      y: rowY - 8.6 * PT * 0.8,
+      w: extraW,
+      h: (extraLines.length - 1) * extraLineH + 8.6 * PT * 1.1,
+      truncated: false,
+    })
+    lastBaseline = rowY + (extraLines.length - 1) * extraLineH
+    rowY += (extraLines.length - 1) * extraLineH + 6.0
+  }
+
   // GSTIN card on the right: navy GSTIN pill, number, rule, registered name.
   const cardX = 144
   const cardW = 54

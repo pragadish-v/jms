@@ -160,6 +160,12 @@ Both agents must read this file before starting work and update it after finishi
   - Reviewed Hulk's latest findings (settings commit ddd73c54): firestore.rules invoice create now allows an optional taxTreatment of cgst_sgst or igst, no index change, no counter rule change. That rule change is safe for old invoices and restore because the field is optional.
   - Next steps: Hulk pulls origin master and tests the combined code (Dashboard screen, Reports with credit notes setting off, invoice form tax treatment, Settings > Invoice & Tax). No deploy until the user approves the release. The "three outstanding items" list is not recorded in this file; Thor asked the user for it.
 
+- 2026-12-22 (Thor): Fixed the "Show extra header line" setting (user reported it was saved in Settings but not printed in the PDF header).
+  - src/pdf/estimate.js, drawHeader: when profile.showExtraHeaderLine is on and profile.extraHeaderLine has text, the line is printed in navy under the contact rows (left of the GSTIN card), wrapped over as many lines as needed, and the navy rule moves down to fit. The header box list includes the new box (id extraHeaderLine). Off or empty means nothing is printed, as before. This applies to estimate, invoice, payment receipt and report PDFs because they all call drawHeader.
+  - src/components/settings/ProfileTab.jsx: the old hint said "under the tagline"; it now says "under the contact details in PDF headers".
+  - tests/pdfHeader.test.js: new test checks the extra line is drawn only when switched on and that boxes do not overlap.
+  - Checks: npm test 121 pass, npm run build pass. Not checked: a signed-in PDF export on the live site. Deploy still waits for user approval.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
