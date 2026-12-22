@@ -190,6 +190,7 @@ export default function DashboardPage() {
           className={`${inputClass(false)} pl-9`}
         />
       </div>
+      <p className="mt-1 text-xs text-slate-500">{t('dashboard.searchHint')}</p>
       {searchText && (
         <div className="mt-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
           {searching ? (

@@ -88,7 +88,8 @@ export default {
 
   // ----- Dashboard -----
   'dashboard.search': 'Search customer, mobile, vehicle, invoice or job card',
-  'dashboard.searchEmpty': 'No matching records.',
+  'dashboard.searchHint': 'Type the first letters of a name, mobile, registration, invoice number or job card number.',
+  'dashboard.searchEmpty': 'No matching records. Try the first letters of a known name, mobile, registration, invoice number or job card number.',
   'dashboard.customers': 'Customers',
   'dashboard.vehicles': 'Vehicles',
   'dashboard.invoices': 'Invoices',
