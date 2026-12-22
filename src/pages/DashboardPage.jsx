@@ -153,80 +153,81 @@ export default function DashboardPage() {
       searchInvoices(searchText, { maxResults: 5 }),
       searchJobCards(searchText, { maxResults: 5 }),
     ])
-      .then(async ([customersRes, vehiclesRes, invoicesRes, jobCardsRes]) => {
+      .then(async (settled) => {
         if (!active || id !== searchId.current) return
-        const failed =
-          customersRes.status === 'rejected' ||
-          vehiclesRes.status === 'rejected' ||
-          invoicesRes.status === 'rejected' ||
-          jobCardsRes.status === 'rejected'
-        let customers = customersRes.status === 'fulfilled' ? customersRes.value : []
-        let vehicles = vehiclesRes.status === 'fulfilled' ? vehiclesRes.value : []
-        let invoices = invoicesRes.status === 'fulfilled' ? invoicesRes.value : []
-        let jobCards = jobCardsRes.status === 'fulfilled' ? jobCardsRes.value : []
-        const hasAny =
-          customers.length > 0 ||
-          vehicles.length > 0 ||
-          invoices.length > 0 ||
-          jobCards.length > 0
-        if (!hasAny) {
-          // Prefix search found nothing. Try a partial match in recent records.
+        const prefix = {
+          customers: settled[0].status === 'fulfilled' ? settled[0].value : [],
+          vehicles: settled[1].status === 'fulfilled' ? settled[1].value : [],
+          invoices: settled[2].status === 'fulfilled' ? settled[2].value : [],
+          jobCards: settled[3].status === 'fulfilled' ? settled[3].value : [],
+        }
+        const failed = settled.some((result) => result.status === 'rejected')
+        if (failed) {
+          for (const result of settled) {
+            if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
+          }
+        }
+        const hasAny = Object.values(prefix).some((items) => items.length > 0)
+        let final = prefix
+        let fallback = false
+        // Only try a partial match when prefix search found nothing and the
+        // term is long enough to be useful. This avoids extra reads for
+        // one- or two-letter terms.
+        if (!hasAny && searchText.length >= 3) {
           const needle = searchText.toLowerCase()
-          const needlePrefix = needle.slice(0, 4)
+          const needlePrefix = needle.slice(0, Math.min(4, needle.length))
           const needleDigits = digitsOnly(searchText)
           const [custPage, vehPage, invPage, jobPage] = await Promise.all([
-            listCustomers({ pageSize: 200 }),
-            listVehicles({ pageSize: 200 }),
-            listInvoices({ pageSize: 200 }),
-            listJobCards({ pageSize: 200 }),
+            listCustomers({ pageSize: 100 }),
+            listVehicles({ pageSize: 100 }),
+            listInvoices({ pageSize: 100 }),
+            listJobCards({ pageSize: 100 }),
           ])
-          customers = custPage.items
+          const customers = custPage.items
             .filter(
               (item) =>
                 (item.name || '').toLowerCase().includes(needle) ||
-                (needlePrefix && (item.name || '').toLowerCase().startsWith(needlePrefix)) ||
+                (needlePrefix.length >= 3 &&
+                  (item.name || '').toLowerCase().startsWith(needlePrefix)) ||
                 (needleDigits && (item.mobile || '').includes(needleDigits)),
             )
             .slice(0, 5)
-          vehicles = vehPage.items
+          const vehicles = vehPage.items
             .filter(
               (item) =>
                 (item.regNo || '').toLowerCase().includes(needle) ||
                 (item.make || '').toLowerCase().includes(needle) ||
                 (item.model || '').toLowerCase().includes(needle) ||
                 (item.customerName || '').toLowerCase().includes(needle) ||
-                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
+                (needlePrefix.length >= 3 &&
+                  (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
-          invoices = invPage.items
+          const invoices = invPage.items
             .filter(
               (item) =>
                 (item.invoiceNo || '').toLowerCase().includes(needle) ||
                 (item.customerName || '').toLowerCase().includes(needle) ||
                 (item.vehicleRegNo || '').toLowerCase().includes(needle) ||
-                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
+                (needlePrefix.length >= 3 &&
+                  (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
-          jobCards = jobPage.items
+          const jobCards = jobPage.items
             .filter(
               (item) =>
                 (item.jobCardNo || '').toLowerCase().includes(needle) ||
                 (item.customerName || '').toLowerCase().includes(needle) ||
                 (item.vehicleRegNo || '').toLowerCase().includes(needle) ||
-                (needlePrefix && (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
+                (needlePrefix.length >= 3 &&
+                  (item.customerName || '').toLowerCase().startsWith(needlePrefix)),
             )
             .slice(0, 5)
+          final = { customers, vehicles, invoices, jobCards }
+          fallback = Object.values(final).some((items) => items.length > 0)
         }
         if (!active || id !== searchId.current) return
-        if (failed) {
-          console.error('Dashboard search had failed queries')
-        }
-        setResults({
-          customers,
-          vehicles,
-          invoices,
-          jobCards,
-        })
+        setResults({ ...final, fallback })
         setSearchError(failed ? 'Some search results could not be loaded.' : '')
         setSearching(false)
       })
@@ -277,7 +278,7 @@ export default function DashboardPage() {
           ) : results ? (
             <>
               <SearchGroup
-                title={t('dashboard.customers')}
+                title={results.fallback ? `${t('dashboard.customers')} · ${t('dashboard.partialMatch')}` : t('dashboard.customers')}
                 items={results.customers}
                 render={(item) => (
                   <ResultRow
@@ -289,7 +290,7 @@ export default function DashboardPage() {
                 )}
               />
               <SearchGroup
-                title={t('dashboard.vehicles')}
+                title={results.fallback ? `${t('dashboard.vehicles')} · ${t('dashboard.partialMatch')}` : t('dashboard.vehicles')}
                 items={results.vehicles}
                 render={(item) => (
                   <ResultRow
@@ -301,7 +302,7 @@ export default function DashboardPage() {
                 )}
               />
               <SearchGroup
-                title={t('dashboard.invoices')}
+                title={results.fallback ? `${t('dashboard.invoices')} · ${t('dashboard.partialMatch')}` : t('dashboard.invoices')}
                 items={results.invoices}
                 render={(item) => (
                   <ResultRow
@@ -314,7 +315,7 @@ export default function DashboardPage() {
                 )}
               />
               <SearchGroup
-                title={t('dashboard.jobCards')}
+                title={results.fallback ? `${t('dashboard.jobCards')} · ${t('dashboard.partialMatch')}` : t('dashboard.jobCards')}
                 items={results.jobCards}
                 render={(item) => (
                   <ResultRow

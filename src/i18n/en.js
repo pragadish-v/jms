@@ -90,6 +90,7 @@ export default {
   'dashboard.search': 'Search customer, mobile, vehicle, invoice or job card',
   'dashboard.searchHint': 'Type a name, mobile, registration, invoice number or job card number.',
   'dashboard.searchEmpty': 'No matching records. Try the first letters of a known name, mobile, registration, invoice number or job card number.',
+  'dashboard.partialMatch': 'Partial match',
   'dashboard.customers': 'Customers',
   'dashboard.vehicles': 'Vehicles',
   'dashboard.invoices': 'Invoices',
