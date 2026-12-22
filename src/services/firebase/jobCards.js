@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
-import { financialYearShort, normalizeName } from '../../utils/format.js'
+import { financialYearShort, normalizeName, normalizeRegNo } from '../../utils/format.js'
 import { buildDocumentNumber } from '../../utils/settings.js'
 import {
   JOB_CARD_STATUSES,
