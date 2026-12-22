@@ -10,6 +10,7 @@ import DashboardPage from './pages/DashboardPage.jsx'
 import CustomersPage from './pages/CustomersPage.jsx'
 import CustomerNewPage from './pages/CustomerNewPage.jsx'
 import CustomerDetailPage from './pages/CustomerDetailPage.jsx'
+import CustomerActivityPage from './pages/CustomerActivityPage.jsx'
 import CustomerEditPage from './pages/CustomerEditPage.jsx'
 import VehicleNewPage from './pages/VehicleNewPage.jsx'
 import VehicleDetailPage from './pages/VehicleDetailPage.jsx'
@@ -48,6 +49,7 @@ export default function App() {
               <Route path="/customers" element={<CustomersPage />} />
               <Route path="/customers/new" element={<CustomerNewPage />} />
               <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
+              <Route path="/customers/:customerId/activity" element={<CustomerActivityPage />} />
               <Route path="/customers/:customerId/edit" element={<CustomerEditPage />} />
               <Route path="/vehicles/new" element={<VehicleNewPage />} />
               <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />

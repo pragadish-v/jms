@@ -21,6 +21,7 @@ import {
   buildVehicleTimeline,
   normalizeVehicleInput,
   parseRegSuffixSearch,
+  parseVehiclePageSearch,
   parseVehicleSearch,
   prefixEnd,
   sortByDateDesc,
@@ -217,6 +218,29 @@ export async function searchVehicles(term, { maxResults = 20 } = {}) {
     }
   }
   return out
+}
+
+// One page of vehicles for Dashboard search. Four-character terms search the
+// last four characters (regNoLast4); longer terms search the regNo prefix.
+// Returns at most pageSize (20) records and a cursor for Load more.
+export async function searchVehiclesPage(term, { pageSize = 20, cursor = null } = {}) {
+  if (!db) return { items: [], cursor: null }
+  const parsed = parseVehiclePageSearch(term)
+  if (!parsed) return { items: [], cursor: null }
+  const base = query(
+    vehiclesCol(),
+    where(parsed.field, '>=', parsed.value),
+    where(parsed.field, '<=', prefixEnd(parsed.value)),
+    orderBy(parsed.field),
+  )
+  const page = cursor
+    ? query(base, startAfter(cursor), limit(pageSize))
+    : query(base, limit(pageSize))
+  const snap = await getDocs(page)
+  return {
+    items: snap.docs.map(toRecord),
+    cursor: snap.docs.length === pageSize ? snap.docs[snap.docs.length - 1] : null,
+  }
 }
 
 // One-time read of a customer's vehicles (for job card forms).

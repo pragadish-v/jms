@@ -137,12 +137,13 @@ service cloud.firestore {
       allow create: if isAllowed()
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
-          'regNo', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'regNo', 'regNoLast4', 'make', 'makeLower', 'model', 'modelLower', 'year',
           'customerId', 'customerName',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.regNo is string
         && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
+        && (!request.resource.data.keys().hasAny(['regNoLast4']) || request.resource.data.regNoLast4 == null || (request.resource.data.regNoLast4 is string && request.resource.data.regNoLast4.matches('^[A-Z0-9]{4}$')))
         && isText(request.resource.data.make, 80)
         && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
         && isText(request.resource.data.model, 80)
@@ -164,12 +165,13 @@ service cloud.firestore {
       allow update: if isAllowed()
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
-          'regNo', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'regNo', 'regNoLast4', 'make', 'makeLower', 'model', 'modelLower', 'year',
           'customerId', 'customerName',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.regNo is string
         && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
+        && (!request.resource.data.keys().hasAny(['regNoLast4']) || request.resource.data.regNoLast4 == null || (request.resource.data.regNoLast4 is string && request.resource.data.regNoLast4.matches('^[A-Z0-9]{4}$')))
         && isText(request.resource.data.make, 80)
         && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
         && isText(request.resource.data.model, 80)
@@ -505,7 +507,7 @@ service cloud.firestore {
       return data is map
         && data.keys().hasOnly([
           'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
+          'customerGstin', 'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
           'taxTreatment', 'billType', 'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
@@ -528,6 +530,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/customers/$(data.customerId))
         && isText(data.customerName, 120)
         && isLowerOf(data.customerNameLower, data.customerName, 120)
+        && (!data.keys().hasAny(['customerGstin']) || isOptionalText(data.customerGstin, 20))
         && data.vehicleId is string
         && data.vehicleId.size() > 0
         && data.vehicleId.size() <= 128

@@ -424,7 +424,7 @@ export default function InvoiceDetailPage() {
       </div>
 
       {/* Payments */}
-      <div ref={paymentsSectionRef} className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+      <div id="payments" ref={paymentsSectionRef} className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
           <ReceiptIndianRupee className="h-4 w-4" aria-hidden="true" /> {t('invoices.payments')}
         </h2>

@@ -263,3 +263,4 @@ test('backupFilename uses local date and time', () => {
   const name = backupFilename(new Date(2026, 11, 22, 14, 5))
   assert.equal(name, 'jms-backup-2026-12-22-1405.json')
 })
+

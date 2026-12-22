@@ -109,6 +109,7 @@ export async function createInvoice(input, userEmail, settings) {
   const invoiceRef = doc(invoicesCol())
   let invoiceNo = ''
   let customerName = data.customerName
+  let customerGstin = data.customerGstin
   let vehicleRegNo = data.vehicleRegNo
   let taxTreatment = data.taxTreatment
   const normalizedSettings = settings || null
@@ -128,6 +129,7 @@ export async function createInvoice(input, userEmail, settings) {
       throw fail('invalid-argument', { field: 'vehicle' })
     }
     customerName = customer.name || data.customerName
+    customerGstin = String(customer.gstin || data.customerGstin || '').trim().toUpperCase()
     vehicleRegNo = vehicle.regNo || data.vehicleRegNo
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
@@ -157,6 +159,7 @@ export async function createInvoice(input, userEmail, settings) {
       customerId: data.customerId,
       customerName,
       customerNameLower: normalizeNameLower(customerName),
+      customerGstin,
       vehicleId: data.vehicleId,
       vehicleRegNo,
       date: data.date || today(),

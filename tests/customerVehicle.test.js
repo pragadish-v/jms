@@ -10,9 +10,12 @@ import {
   normalizeVehicleInput,
   parseCustomerSearch,
   parseRegSuffixSearch,
+  parseVehiclePageSearch,
   parseVehicleSearch,
+  planRegSuffixBackfill,
   prefixEnd,
   regNoSuffix,
+  regNoLast4,
   recordErrorMessage,
   sortByDateDesc,
   sumOutstanding,
@@ -132,6 +135,31 @@ test('lookup IDs and prefix search ranges are deterministic', () => {
   assert.equal(prefixEnd(''), '\uf8ff')
 })
 
+test('last four search keeps leading zeros and ignores names', () => {
+  assert.equal(regNoLast4('KL01AB0042'), '0042')
+  assert.equal(regNoLast4('TN 09 AB 0042'), '0042')
+  assert.equal(regNoLast4('AB12'), 'AB12')
+  assert.equal(regNoLast4('AB1'), null)
+  assert.equal(regNoLast4(''), null)
+  assert.deepEqual(parseVehiclePageSearch('0042'), { field: 'regNoLast4', value: '0042' })
+  assert.deepEqual(parseVehiclePageSearch('TN09AB0042'), { field: 'regNo', value: 'TN09AB0042' })
+  assert.equal(parseVehiclePageSearch('Ravi'), null)
+  assert.equal(parseVehiclePageSearch('9876543210'), null)
+})
+
+test('backfill plan lists updates and flags missing or short registrations', () => {
+  const plan = planRegSuffixBackfill([
+    { id: 'v1', regNo: 'KL01AB0042' },
+    { id: 'v2', regNo: 'KL01AB0042', regNoLast4: '0042' },
+    { id: 'v3', regNo: '' },
+    { id: 'v4', regNo: 'AB1' },
+  ])
+  assert.equal(plan.total, 4)
+  assert.deepEqual(plan.updates, [{ id: 'v1', regNo: 'KL01AB0042', regNoLast4: '0042' }])
+  assert.deepEqual(plan.ok, [{ id: 'v2', regNo: 'KL01AB0042' }])
+  assert.deepEqual(plan.invalid.map((row) => [row.id, row.reason]), [['v3', 'missing'], ['v4', 'short']])
+})
+
 test('search parsing picks prefix fields without downloading a collection', () => {
   assert.equal(parseCustomerSearch('   '), null)
   assert.deepEqual(parseCustomerSearch('Ravi'), { field: 'nameLower', value: 'ravi' })
@@ -146,6 +174,9 @@ test('search parsing picks prefix fields without downloading a collection', () =
   const byModel = parseVehicleSearch('Swift')
   assert.deepEqual(byModel[0], { field: 'regNo', value: 'SWIFT' })
   assert.deepEqual(byModel[2], { field: 'modelLower', value: 'swift' })
+
+  const byLast4 = parseVehicleSearch('0042')
+  assert.deepEqual(byLast4[1], { field: 'regNoLast4', value: '0042' })
 })
 
 test('balances and outstanding totals come from invoice records', () => {

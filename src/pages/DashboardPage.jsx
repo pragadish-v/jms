@@ -13,9 +13,8 @@ import {
 } from 'lucide-react'
 import useDebouncedValue from '../hooks/useDebouncedValue.js'
 import { loadDashboardData } from '../services/firebase/dashboard.js'
-import { listCustomers, searchCustomers } from '../services/firebase/customers.js'
-import { searchVehicles } from '../services/firebase/vehicles.js'
-import { digitsOnly } from '../utils/format.js'
+import { searchCustomersPage } from '../services/firebase/customers.js'
+import { searchVehiclesPage } from '../services/firebase/vehicles.js'
 import { REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
 import { buildDashboard } from '../utils/dashboard.js'
 import { rangeForPreset } from '../utils/reports.js'
@@ -99,8 +98,10 @@ export default function DashboardPage() {
   const [term, setTerm] = useState('')
   const debounced = useDebouncedValue(term)
   const searchText = debounced.trim()
-  const [results, setResults] = useState(null)
+  const [customerResults, setCustomerResults] = useState({ items: [], cursor: null })
+  const [vehicleResults, setVehicleResults] = useState({ items: [], cursor: null })
   const [searching, setSearching] = useState(false)
+  const [loadingMore, setLoadingMore] = useState('')
   const [searchError, setSearchError] = useState('')
   const searchId = useRef(0)
 
@@ -138,7 +139,8 @@ export default function DashboardPage() {
     const id = ++searchId.current
     let active = true
     if (!searchText) {
-      setResults(null)
+      setCustomerResults({ items: [], cursor: null })
+      setVehicleResults({ items: [], cursor: null })
       setSearching(false)
       setSearchError('')
       return undefined
@@ -146,56 +148,58 @@ export default function DashboardPage() {
     setSearching(true)
     setSearchError('')
     Promise.allSettled([
-      searchCustomers(searchText, { pageSize: 5 }),
-      searchVehicles(searchText, { maxResults: 5 }),
-    ])
-      .then(async (settled) => {
-        if (!active || id !== searchId.current) return
-        const prefix = {
-          customers: settled[0].status === 'fulfilled' ? settled[0].value : [],
-          vehicles: settled[1].status === 'fulfilled' ? settled[1].value : [],
+      searchCustomersPage(searchText, { pageSize: 20 }),
+      searchVehiclesPage(searchText, { pageSize: 20 }),
+    ]).then((settled) => {
+      if (!active || id !== searchId.current) return
+      const failed = settled.some((result) => result.status === 'rejected')
+      if (failed) {
+        for (const result of settled) {
+          if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
         }
-        const failed = settled.some((result) => result.status === 'rejected')
-        if (failed) {
-          for (const result of settled) {
-            if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
-          }
-        }
-        const hasAny = prefix.customers.length > 0 || prefix.vehicles.length > 0
-        let final = prefix
-        let fallback = false
-        // Only try a partial match when prefix search found nothing and the
-        // term is long enough to be useful. This avoids extra reads for
-        // one- or two-letter terms.
-        if (!hasAny && searchText.length >= 3) {
-          const needle = searchText.toLowerCase()
-          const needlePrefix = needle.slice(0, Math.min(4, needle.length))
-          const needleDigits = digitsOnly(searchText)
-          const custPage = await listCustomers({ pageSize: 100 })
-          const customers = custPage.items
-            .filter(
-              (item) =>
-                (item.name || '').toLowerCase().includes(needle) ||
-                (needlePrefix.length >= 3 &&
-                  (item.name || '').toLowerCase().startsWith(needlePrefix)) ||
-                (needleDigits && (item.mobile || '').includes(needleDigits)),
-            )
-            .slice(0, 5)
-          final = { ...prefix, customers }
-          fallback = customers.length > 0
-        }
-        if (!active || id !== searchId.current) return
-        setResults({ ...final, fallback })
-        setSearchError(failed ? 'Some search results could not be loaded.' : '')
-        setSearching(false)
-      })
+      }
+      const customers = settled[0].status === 'fulfilled' ? settled[0].value : { items: [], cursor: null }
+      const vehicles = settled[1].status === 'fulfilled' ? settled[1].value : { items: [], cursor: null }
+      setCustomerResults({ items: customers.items || [], cursor: customers.cursor || null })
+      setVehicleResults({ items: vehicles.items || [], cursor: vehicles.cursor || null })
+      setSearchError(failed ? t('dashboard.searchFailed') : '')
+      setSearching(false)
+    })
     return () => {
       active = false
     }
   }, [searchText])
 
+  const loadMore = async (kind) => {
+    if (loadingMore || !searchText) return
+    const id = searchId.current
+    const current = kind === 'customers' ? customerResults : vehicleResults
+    if (!current.cursor) return
+    setLoadingMore(kind)
+    try {
+      const page = kind === 'customers'
+        ? await searchCustomersPage(searchText, { pageSize: 20, cursor: current.cursor })
+        : await searchVehiclesPage(searchText, { pageSize: 20, cursor: current.cursor })
+      if (id !== searchId.current) return
+      const merge = (previous) => {
+        const seen = new Set(previous.items.map((item) => item.id))
+        return {
+          items: [...previous.items, ...(page.items || []).filter((item) => !seen.has(item.id))],
+          cursor: page.cursor || null,
+        }
+      }
+      if (kind === 'customers') setCustomerResults(merge)
+      else setVehicleResults(merge)
+    } catch (err) {
+      console.error('Dashboard load more failed:', err)
+      setSearchError(t('dashboard.searchFailed'))
+    } finally {
+      setLoadingMore('')
+    }
+  }
+
   const board = raw ? buildDashboard(raw, new Date()) : null
-  const noResults = results && results.customers.length === 0 && results.vehicles.length === 0
+  const noResults = customerResults.items.length === 0 && vehicleResults.items.length === 0
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -228,11 +232,11 @@ export default function DashboardPage() {
             <p className="text-sm text-red-700" role="alert">{searchError}</p>
           ) : noResults ? (
             <InfoNote>{t('dashboard.searchEmpty')}</InfoNote>
-          ) : results ? (
+          ) : (
             <>
               <SearchGroup
-                title={results.fallback ? `${t('dashboard.customers')} · ${t('dashboard.partialMatch')}` : t('dashboard.customers')}
-                items={results.customers}
+                title={t('dashboard.customers')}
+                items={customerResults.items}
                 render={(item) => (
                   <ResultRow
                     key={item.id}
@@ -242,20 +246,40 @@ export default function DashboardPage() {
                   />
                 )}
               />
+              {customerResults.cursor && (
+                <button
+                  type="button"
+                  onClick={() => void loadMore('customers')}
+                  disabled={Boolean(loadingMore)}
+                  className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {loadingMore === 'customers' ? t('records.loading') : t('records.loadMore')}
+                </button>
+              )}
               <SearchGroup
                 title={t('dashboard.vehicles')}
-                items={results.vehicles}
+                items={vehicleResults.items}
                 render={(item) => (
                   <ResultRow
                     key={item.id}
-                    to={`/vehicles/${item.id}`}
+                    to={item.customerId ? `/customers/${item.customerId}/activity?vehicle=${item.id}` : `/vehicles/${item.id}`}
                     title={item.regNo}
-                    sub={[item.make, item.model, item.customerName].filter(Boolean).join(' · ')}
+                    sub={[item.customerName, item.make, item.model].filter(Boolean).join(' · ')}
                   />
                 )}
               />
+              {vehicleResults.cursor && (
+                <button
+                  type="button"
+                  onClick={() => void loadMore('vehicles')}
+                  disabled={Boolean(loadingMore)}
+                  className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {loadingMore === 'vehicles' ? t('records.loading') : t('records.loadMore')}
+                </button>
+              )}
             </>
-          ) : null}
+          )}
         </div>
       )}
 

@@ -75,6 +75,13 @@ export function validateCustomer(customer) {
 
 // ---------- Vehicles ----------
 
+// Last four characters of a registration number as text. Leading zeros are
+// kept (0042 stays 0042). Missing or short numbers return null.
+export function regNoLast4(regNo) {
+  const reg = normalizeRegNo(regNo)
+  return reg.length >= 4 ? reg.slice(-4) : null
+}
+
 export function normalizeVehicleInput(input) {
   const source = input || {}
   const make = normalizeName(source.make)
@@ -127,7 +134,8 @@ export function parseCustomerSearch(term) {
   return { field: 'nameLower', value: normalizeNameLower(text) }
 }
 
-// Vehicle search: up to three prefix queries (registration number, make, model).
+// Vehicle search: up to four prefix queries (registration number, last four
+// characters, make, model). A four-character term also searches regNoLast4.
 export function parseVehicleSearch(term) {
   const text = normalizeName(term)
   if (!text) return null
@@ -135,6 +143,9 @@ export function parseVehicleSearch(term) {
   const reg = normalizeRegNo(text)
   if (reg && reg.length <= 20 && /^[A-Z0-9]+$/.test(reg)) {
     queries.push({ field: 'regNo', value: reg })
+    if (reg.length === 4) {
+      queries.push({ field: 'regNoLast4', value: reg })
+    }
   }
   const lower = normalizeNameLower(text)
   if (lower.length <= 80) {
@@ -142,6 +153,40 @@ export function parseVehicleSearch(term) {
     queries.push({ field: 'modelLower', value: lower })
   }
   return queries.length > 0 ? queries : null
+}
+
+// One query for Dashboard vehicle search with pagination. Four-character
+// terms search the last four characters (leading zeros kept). Longer
+// registration numbers search the regNo prefix. Names and mobiles do not
+// start a vehicle read.
+export function parseVehiclePageSearch(term) {
+  const text = normalizeName(term)
+  if (!text) return null
+  const reg = normalizeRegNo(text)
+  if (!reg || reg.length > 20 || !/^[A-Z0-9]+$/.test(reg)) return null
+  if (!/[0-9]/.test(reg)) return null
+  if (reg.length === 4) return { field: 'regNoLast4', value: reg }
+  if (reg.length > 4 && /[A-Z]/.test(reg)) return { field: 'regNo', value: reg }
+  return null
+}
+
+// Safe backfill plan for existing vehicles: preview only, no writes.
+export function planRegSuffixBackfill(vehicles = []) {
+  const updates = []
+  const invalid = []
+  const ok = []
+  for (const vehicle of Array.isArray(vehicles) ? vehicles : []) {
+    const id = str(vehicle && vehicle.id).trim()
+    const regNo = normalizeRegNo(vehicle && vehicle.regNo)
+    if (!regNo || regNo.length < 4) {
+      invalid.push({ id, regNo, reason: !regNo ? 'missing' : 'short' })
+      continue
+    }
+    const suffix = regNo.slice(-4)
+    if (vehicle.regNoLast4 === suffix) ok.push({ id, regNo })
+    else updates.push({ id, regNo, regNoLast4: suffix })
+  }
+  return { total: updates.length + invalid.length + ok.length, updates, invalid, ok }
 }
 
 // ---------- Lists, balances and service history ----------

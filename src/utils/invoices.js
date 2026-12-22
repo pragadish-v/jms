@@ -13,7 +13,7 @@ export const INVOICE_CATEGORIES = ['spares', 'labour', 'machineries']
 // Exact keys stored on an invoice document. Keep this list in sync with
 // src/services/firebase/invoices.js and the firestore.rules invoice section.
 export const INVOICE_FIELDS = [
-  'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
+  'invoiceNo', 'customerId', 'customerName', 'customerNameLower', 'customerGstin',
   'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
   'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'taxTreatment', 'billType',
@@ -54,6 +54,7 @@ export function normalizeInvoiceInput(input) {
     customerId: str(source.customerId).trim(),
     customerName,
     customerNameLower: normalizeNameLower(customerName),
+    customerGstin: str(source.customerGstin).trim().toUpperCase(),
     vehicleId: str(source.vehicleId).trim(),
     vehicleRegNo: normalizeRegNo(source.vehicleRegNo),
     date: dateText,

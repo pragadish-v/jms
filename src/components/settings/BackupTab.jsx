@@ -452,6 +452,17 @@ export default function BackupTab() {
           <p className="mt-2 text-xs text-slate-600">{t('settings.backup.notRestoredNote')}</p>
         </section>
 
+        {/* Manual monthly backup and restore test steps */}
+        <section className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.backup.reminderStepsTitle')}</SectionTitle>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-slate-600">
+            <li>{t('settings.backup.reminderStep1')}</li>
+            <li>{t('settings.backup.reminderStep2')}</li>
+            <li>{t('settings.backup.reminderStep3')}</li>
+            <li>{t('settings.backup.reminderStep4')}</li>
+          </ol>
+        </section>
+
         {/* Safety notes */}
         <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
           <SectionTitle>{t('settings.backup.rulesTitle')}</SectionTitle>

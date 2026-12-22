@@ -94,7 +94,8 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 
 - Customers are saved in `customers` with `name`, `nameLower`, `mobile` (10 digits), `address` and optional `gstin`. Vehicles are saved in `vehicles` with `regNo` (uppercase, no spaces), `make`, `model`, `year`, `customerId` and a copy of `customerName` for lists.
 - A mobile number is unique per customer. A registration number is unique per vehicle. Each record writes a lookup document (`lookups/mobile_<digits>` or `lookups/reg_<REGNO>`) in the SAME transaction as the customer or vehicle. A duplicate shows a warning and a link to the existing record. When a mobile number or registration number is changed, the old lookup is kept with `active: false` and the new lookup is written in the same transaction.
-- Search uses Firestore prefix queries only (name, mobile, registration, make, model), limited to 20 results. The app never downloads a whole collection to filter it in the browser. The lists use one-time reads of 20 rows with a "Load more" button.
+- Search uses Firestore prefix queries only (name, mobile, registration, make, model), limited to 20 results. A vehicle also stores `regNoLast4`, the last four characters of the registration number as text (leading zeros kept, for example `0042`). Four-character vehicle search uses this field. The app never downloads a whole collection to filter it in the browser. The lists use one-time reads of 20 rows with a "Load more" button.
+- Existing vehicles need a one-time `regNoLast4` backfill before last-four search finds them. Run `node scripts/backfill-reg-suffix.mjs <backup.json>` first to preview updates, missing registration numbers and short registration numbers. The script never writes; get separate approval before any live backfill.
 - Customer page: details, vehicles, job cards, estimates, invoices, payments and outstanding balance. Vehicle page: details, owner link and the service history (job cards, estimates, invoices, costs and parts used). These lists are one-time reads of at most 20 rows each and update when the page is opened again.
 - Customer and vehicle forms keep unsaved text in `sessionStorage` only, like Settings. It is restored after a reload and removed after a save or sign out.
 - Nothing can be deleted from the app. Firestore rules check field types, sizes, normalized fields, timestamps and that lookups are written only with their customer or vehicle.
@@ -103,7 +104,7 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 
 - The Dashboard is read-only. It uses the same date rules and summary helpers as Reports, so both screens show the same figures for the same records.
 - Today and This month use saved invoices, payments and credit notes dated in the period. Outstanding invoices and stock show the current records.
-- The search box finds customers, vehicles, invoices and job cards by prefix through the existing search queries. It reads at most 5 results per type.
+- The search box finds customers by name or mobile and vehicles by full registration number or the last four characters (leading zeros kept). Each group shows 20 results per page with a Load more button. Vehicle results show the full registration number and customer name. Clicking a customer or vehicle opens the customer activity view; a vehicle opens that vehicle's job cards, bills and receipts first. The term is debounced (350 ms) so typing does not fire a read on every key.
 - Outstanding invoices use the same top 100 by balance limit as Reports, and the parts list is limited to 1000. A note shows when a limit is reached.
 - On Reports, the setting "Show credit notes separately in reports" hides the credit notes card and also the credit notes row in the PDF and Excel file, so all three show the same figures.
 
@@ -111,5 +112,6 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 
 - Firebase web keys in `.env` are public identifiers. Firestore rules and Google sign-in are the real protection.
 - The PWA service worker caches only the app shell (static files). It never caches business data or Firebase responses.
-- Reports and backups are not in the free Firebase automatic backup. Backups are manual JSON downloads (Phase 11).
+- Reports and backups are not in the free Firebase automatic backup. Backups are manual JSON downloads (Phase 11). The Backup & Restore tab shows a monthly reminder and a manual backup and restore test checklist. The app does not upload to Google Drive automatically; save the downloaded file to your own Google Drive folder.
+- Reports Excel export now includes GST summary by rate, invoice details (with customer GSTIN and GST/non-GST bill type) and credit note details. Report reads page through the full date range up to 10,000 rows per list.
 - Restore adds only missing records. A paid or partial invoice is written in two steps: first as unpaid with version 1, then with its saved payment summary, because the security rules do not allow a new invoice to start as paid. If the second step fails, the invoice stays unpaid and the restore result marks it as failed.
