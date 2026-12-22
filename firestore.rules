@@ -292,13 +292,13 @@ service cloud.firestore {
         && request.resource.data is map
         && request.resource.data.keys().hasAll([
           'estimateNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.keys().hasOnly([
           'estimateNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
@@ -318,6 +318,7 @@ service cloud.firestore {
         && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
         && request.resource.data.date is string
         && request.resource.data.validTill is string
+        && (request.resource.data.odometer == null || (request.resource.data.odometer is int && request.resource.data.odometer >= 0 && request.resource.data.odometer <= 999999))
         && request.resource.data.items is list
         && request.resource.data.subtotal is number
         && request.resource.data.totalGst is number
@@ -337,7 +338,7 @@ service cloud.firestore {
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
           'estimateNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'items',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
@@ -357,6 +358,7 @@ service cloud.firestore {
         && request.resource.data.vehicleRegNo.matches('^[A-Z0-9]{4,20}$')
         && request.resource.data.date is string
         && request.resource.data.validTill is string
+        && (request.resource.data.odometer == null || (request.resource.data.odometer is int && request.resource.data.odometer >= 0 && request.resource.data.odometer <= 999999))
         && request.resource.data.items is list
         && request.resource.data.subtotal is number
         && request.resource.data.totalGst is number
