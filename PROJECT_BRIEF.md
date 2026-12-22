@@ -175,6 +175,12 @@ Both agents must read this file before starting work and update it after finishi
   - Amounts, GST calculations, QR code, settings and bill layout are unchanged. Longer labels and amounts were checked against the strip width and form layout.
   - Checks: npm test 121 pass, npm run build pass, smoke PDF invoice/estimate/receipt/report pass. Not checked: signed-in screen and printed output. Deploy still waits for user approval.
 
+- 2026-12-22 (Thor): Deploy announcement for the current master build.
+  - Commit to deploy: `8bec55aa` (feat: improve bill readability and Of which breakdown).
+  - Checks before deploy: `git pull --rebase origin master` up to date; `npm test` 121 pass; `npm run build` pass.
+  - Deploy command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Hulk must not deploy at the same time.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
