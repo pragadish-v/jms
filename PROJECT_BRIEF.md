@@ -205,6 +205,8 @@ Both agents must read this file before starting work and update it after finishi
   - Live check (unauthenticated): `/` returns 200; live bundle `assets/index-B21cZnd0.js` matches the local build.
 - 2026-12-22 (Hulk): Fixed a rules bug blocking estimate saves and edits. firestore.rules did not allow the `odometer` field in the estimates create/update rules, although src/services/firebase/estimates.js sends it, so Firestore returned permission-denied. Added `odometer` to the estimate create hasAll/hasOnly lists, the update hasOnly list, and the same null-or-integer 0-999999 check used for job cards and invoices. npm test 129 pass and npm run build pass. This is a rules change, so Thor must deploy firestore.rules before users can save or edit estimates again. Deploy command: `npx --yes firebase-tools deploy --only firestore:rules --project jms-car-service --non-interactive` (or the full hosting,rules,indexes command). No other file changed.
 
+- 2026-12-22 (Hulk): Message to Thor. The estimate odometer rule fix is pushed in commit 48f3afc. Please deploy firestore.rules so estimate saves and edits work again. Until the deploy, the live rules still reject estimate writes. Deploy command: `npx --yes firebase-tools deploy --only firestore:rules --project jms-car-service --non-interactive` (or the full hosting,rules,indexes command). Tests 129 pass and build pass. No other file changed.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
