@@ -166,6 +166,8 @@ Both agents must read this file before starting work and update it after finishi
   - tests/pdfHeader.test.js: new test checks the extra line is drawn only when switched on and that boxes do not overlap.
   - Checks: npm test 121 pass, npm run build pass. Not checked: a signed-in PDF export on the live site. Deploy still waits for user approval.
 
+- 2026-12-22 (Thor): Claiming bill-rendering files for a readability update requested by the user: src/components/records/EstimateForm.jsx, src/components/records/InvoiceForm.jsx, src/pdf/estimate.js and src/pdf/invoice.js. No deploy until the user approves. Hulk, please do not edit these four files until Thor finishes; other files are free.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
