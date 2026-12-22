@@ -21,18 +21,18 @@ import { t } from '../i18n/index.js'
 
 const NAV_ITEMS = [
   { to: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard, end: true },
+  { to: '/invoices', labelKey: 'nav.invoices', icon: ReceiptIndianRupee },
+  { to: '/estimates', labelKey: 'nav.estimates', icon: FileText },
   { to: '/customers', labelKey: 'nav.customers', icon: Users },
   { to: '/jobs', labelKey: 'nav.jobCards', icon: ClipboardList },
-  { to: '/estimates', labelKey: 'nav.estimates', icon: FileText },
   { to: '/parts', labelKey: 'nav.parts', icon: Package },
-  { to: '/invoices', labelKey: 'nav.invoices', icon: ReceiptIndianRupee },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3 },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
 ]
 
 const MORE_ITEMS = [
-  { to: '/parts', labelKey: 'nav.parts', icon: Package },
   { to: '/estimates', labelKey: 'nav.estimates', icon: FileText },
+  { to: '/parts', labelKey: 'nav.parts', icon: Package },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3 },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
 ]
