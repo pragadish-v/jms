@@ -126,6 +126,7 @@ Both agents must read this file before starting work and update it after finishi
   - src/i18n/en.js: removed reports.exportCsv and reports.csvDone. reports.csvTitle stays, because the Excel sheet title uses it.
   - tests/reports.test.js: removed the 2 CSV tests. Checks: npm test 100 pass; npm run build pass.
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
+  - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit d760dd8c). Hosting released 28 files; rules released (already current); indexes unchanged (1 old index still left on purpose). Live checks: /, /reports, /invoices and /estimates return 200. Live bundle assets/index-DyeXeVlp.js matches the local build byte for byte, contains "Export Excel" and has no "Export CSV" text. Not checked live by Thor: the Reports screen after sign-in.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
