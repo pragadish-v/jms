@@ -31,8 +31,7 @@ const NAV_ITEMS = [
 ]
 
 const MORE_ITEMS = [
-  { to: '/estimates', labelKey: 'nav.estimates', icon: FileText },
-  { to: '/customers', labelKey: 'nav.customers', icon: Users },
+  { to: '/parts', labelKey: 'nav.parts', icon: Package },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3 },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
 ]
@@ -153,13 +152,17 @@ export default function AppLayout() {
             <ReceiptIndianRupee className="h-5 w-5" aria-hidden="true" />
             {t('nav.money')}
           </NavLink>
+          <NavLink to="/estimates" className={(state) => navClass(state, true)}>
+            <FileText className="h-5 w-5" aria-hidden="true" />
+            {t('nav.estimates')}
+          </NavLink>
+          <NavLink to="/customers" className={(state) => navClass(state, true)}>
+            <Users className="h-5 w-5" aria-hidden="true" />
+            {t('nav.customersShort')}
+          </NavLink>
           <NavLink to="/jobs" className={(state) => navClass(state, true)}>
             <ClipboardList className="h-5 w-5" aria-hidden="true" />
             {t('nav.jobCards')}
-          </NavLink>
-          <NavLink to="/parts" className={(state) => navClass(state, true)}>
-            <Package className="h-5 w-5" aria-hidden="true" />
-            {t('nav.parts')}
           </NavLink>
           <button
             type="button"
