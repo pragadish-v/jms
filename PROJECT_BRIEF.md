@@ -21,7 +21,7 @@ Both agents must read this file before starting work and update it after finishi
 | 5 | Job Cards | Done |
 | 6 | Estimates and Quotations | Done |
 | 7 | Spare Parts and Stock | Done and pushed (commit d3d4956). Verified: 63 tests pass, build pass. |
-| 8 | Invoices and Payments | Taken by other agent, not started |
+| 8 | Invoices and Payments | Done and pushed by Thor. Tests 68 pass, build pass. Deploy by Thor (hosting, rules, indexes). |
 | 9 | PDF, Print and WhatsApp sharing | Planned |
 | 10 | Reports | Planned |
 | 11 | Backup and Restore | Done by Hulk, files ready. Verified: 79 tests pass, build pass. |
@@ -49,6 +49,15 @@ Both agents must read this file before starting work and update it after finishi
   - Restore never changes or deletes an existing record. It adds only missing docs in dependency order. Counters are created or raised only. stockMovements stay in the file and are not restored (immutable ledger).
   - Restore rewrites createdAt/updatedAt to server time and createdBy/updatedBy to the signed-in email, as the rules require. All other fields and document IDs stay the same.
   - Note for Thor (Phase 8): restore creates invoices, payments and creditNotes with the same document fields as the backup; date values should be plain strings (for example 2026-12-22), not Firestore Timestamps, or restore of those docs will fail the rules check.
+- 2026-12-22 (Thor): Phase 8 (Invoices and Payments) built and pushed.
+  - Files created: src/services/firebase/invoices.js, src/components/records/InvoiceForm.jsx, src/pages/InvoiceNewPage.jsx, src/pages/InvoiceDetailPage.jsx, tests/invoices.test.js.
+  - Files changed: src/pages/InvoicesPage.jsx (real list with search and status filter), src/App.jsx (routes /invoices/new and /invoices/:invoiceId), src/i18n/en.js (invoices.* keys), firestore.rules (strict invoices, payments, creditNotes, counters), firestore.indexes.json (invoices status+createdAt, payments invoiceId+createdAt, creditNotes invoiceId+createdAt), PROJECT_BRIEF.md.
+  - Early util commit 1c4d6cce: src/utils/invoices.js with INVOICE_FIELDS (exact saved invoice keys for PDF and backup), INVOICE_STATUSES, normalizeInvoiceInput, validateInvoice, computeInvoiceTotals, invoicePaymentStatus.
+  - Behavior: invoices are create-only; paidAmount/balance/status change only in the payment and credit note transactions. Payment status: unpaid, partial, paid. Receipt and credit note numbers use counters with the financial year.
+  - Tests: npm test 68 pass; npm run build pass.
+  - Deploy: announced here before running. Command: firebase deploy --only hosting,firestore:rules,firestore:indexes.
+  - Next step: Hulk pulls origin master and starts Phase 9 (invoice and receipt PDFs and WhatsApp). Thor is done with Phase 8.
+  - Conflict note: pull --rebase conflicted only in PROJECT_BRIEF.md (Handoff log). Both entries are kept in full; no other file conflicted. Invoice date fields are plain strings, so the Phase 11 restore note is satisfied.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
