@@ -259,3 +259,9 @@ Both agents must read this file before starting work and update it after finishi
   - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Result: Deploy complete. Firestore rules released; indexes deployed; hosting released 28 files.
   - Live URL: https://jms-car-service.web.app
+
+- 2026-12-22 (Thor): Deploy result for commit `5119f0b0` (feat: improve invoice payment entry and credit note clarity).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules compiled and released (already up to date); indexes deployed (1 old index still left); hosting released 28 files.
+  - Live check (unauthenticated): `/` returns 200. Hosting URL: https://jms-car-service.web.app.
+  - Not checked live by Thor (needs a signed-in allow-listed Google account): invoice payment flow, credit note helper text, transaction reference field, share receipt prompt.
