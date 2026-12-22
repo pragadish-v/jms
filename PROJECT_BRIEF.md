@@ -181,6 +181,12 @@ Both agents must read this file before starting work and update it after finishi
   - Deploy command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
   - Hulk must not deploy at the same time.
 
+- 2026-12-22 (Thor): Deploy result for commit `563dc3ab` (docs: announce deploy of master build 8bec55aa; code is `8bec55aa`).
+  - Command run: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`.
+  - Result: Deploy complete. Firestore rules compiled and released; indexes deployed (1 index not in file still left); hosting released 28 files.
+  - Live checks (unauthenticated): `/`, `/reports`, `/invoices`, `/estimates`, `/settings` return 200; live bundle `assets/index-3lN8QBkP.js` matches the local build.
+  - Not checked by Thor (needs a signed-in allow-listed Google account): Dashboard data after sign-in, Reports PDF/Excel with settings off, invoice and estimate PDF generation, Settings save and conflict flow, WhatsApp share, Backup and Restore, PWA on phone.
+
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
 - Other agent (cloud): /workspace/chats/459fa4429d5b111c451234ed
