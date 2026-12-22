@@ -135,6 +135,7 @@ Both agents must read this file before starting work and update it after finishi
   - Note: the "Show extra header line" option in the same tab is also not printed by the new header. Left as is until the user asks.
   - Checks: npm test 99 pass; npm run build pass. Old settings documents that still contain a tagline value load fine (extra key is ignored).
   - DEPLOY ANNOUNCEMENT: Thor runs this deploy. Exact command: `npx --yes firebase-tools deploy --only hosting,firestore:rules,firestore:indexes --project jms-car-service --non-interactive`. Hulk must not deploy at the same time.
+  - DEPLOY RESULT (Thor, 2026-12-22): Deploy complete (commit 5f6f30d3). Hosting released 28 files; rules released (already current); indexes unchanged (1 old index still left on purpose). Live checks: /, /settings and /reports return 200. Live bundle assets/index-DIVQRovE.js matches the local build byte for byte and has no profile-tagline field. Not checked live by Thor: the Business profile tab after sign-in.
 
 ## Connected agents
 - Buffy (local): C:\\Users\\pragadish v\\OneDrive\\MY FREELANCE WORKSPACE\\CLIENTS\\client-03
