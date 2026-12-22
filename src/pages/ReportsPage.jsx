@@ -104,6 +104,7 @@ export default function ReportsPage() {
     settings && settings.tax && settings.tax.showCreditNotesSeparately === false
   )
   const report = raw && valid ? buildReport(raw, range, { showCreditNotes }) : null
+  const creditNotesShown = !report || report.showCreditNotes
 
   const choosePreset = (value) => {
     setPreset(value)
@@ -258,7 +259,7 @@ export default function ReportsPage() {
               value={formatCurrency(revenue.received)}
               hint={countText('reports.paymentCount', revenue.paymentsCount)}
             />
-            {showCreditNotes && (
+            {creditNotesShown && (
               <SummaryCard
                 label={t('reports.credited')}
                 value={formatCurrency(revenue.credited)}

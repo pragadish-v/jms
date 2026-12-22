@@ -180,6 +180,8 @@ export function summarizeStock(parts = []) {
 
 // Build the full report from raw records. Paid, received and credited values
 // are filtered to the date range. Outstanding uses all open invoices.
+// When showCreditNotes is false, credit notes are left out of the report and
+// its exported files, so the screen, PDF and Excel all show the same figures.
 export function buildReport(
   { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [] } = {},
   { from = '', to = '' } = {},
@@ -187,10 +189,11 @@ export function buildReport(
 ) {
   const rangeInvoices = filterByDate(invoices, from, to)
   const rangePayments = filterByDate(payments, from, to)
-  const rangeCredits = showCreditNotes ? filterByDate(creditNotes, from, to) : []
+  const rangeCredits = showCreditNotes !== false ? filterByDate(creditNotes, from, to) : []
   return {
     from,
     to,
+    showCreditNotes: showCreditNotes !== false,
     revenue: summarizeRevenue({
       invoices: rangeInvoices,
       payments: rangePayments,
@@ -238,7 +241,9 @@ export function buildReportXlsx(report) {
   rows.push([cell(t('reports.gst')), money(revenue.totalGst)])
   rows.push([cell(t('reports.discount')), money(revenue.discount)])
   rows.push([cell(t('reports.received')), money(revenue.received), count(revenue.paymentsCount)])
-  rows.push([cell(t('reports.credited')), money(revenue.credited), count(revenue.creditNoteCount)])
+  if (data.showCreditNotes !== false) {
+    rows.push([cell(t('reports.credited')), money(revenue.credited), count(revenue.creditNoteCount)])
+  }
   rows.push([cell(t('reports.outstandingInPeriod')), money(revenue.balance)])
   rows.push([cell(t('reports.outstanding')), money(outstanding.total), count(outstanding.count)])
   rows.push([])

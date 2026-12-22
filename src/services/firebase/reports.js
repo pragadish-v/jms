@@ -19,7 +19,8 @@ function fail(code) {
   return error
 }
 
-async function readDated(name, from, to) {
+// Read the records of one collection dated inside the range, with a limit.
+export async function readDated(name, from, to) {
   const base = collection(db, name)
   const snap = await getDocs(
     query(

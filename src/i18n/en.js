@@ -69,7 +69,7 @@ export default {
   'qr.maps': 'Find us on Maps',
   'qr.generating': 'Making QR...',
 
-  'page.dashboard.desc': 'Search-first home with today\'s summary, revenue totals and quick actions.',
+  'page.dashboard.desc': 'Search first, then today\'s summary, this month\'s totals, outstanding invoices, low stock and quick actions.',
   'page.customers.desc': 'Customer and vehicle records, prefix search, duplicate checks and service history.',
   'page.jobs.desc': 'Job cards, the status board and job card numbers.',
   'page.estimates.desc': 'Estimates and quotations with versions, approval tracking and conflict protection.',
@@ -85,6 +85,24 @@ export default {
   'page.invoices.phase': 'Phase 8',
   'page.reports.phase': 'Phase 10',
   'page.settings.phase': 'Phase 2',
+
+  // ----- Dashboard -----
+  'dashboard.search': 'Search customer, mobile, vehicle, invoice or job card',
+  'dashboard.searchEmpty': 'No matching records.',
+  'dashboard.customers': 'Customers',
+  'dashboard.vehicles': 'Vehicles',
+  'dashboard.invoices': 'Invoices',
+  'dashboard.jobCards': 'Job cards',
+  'dashboard.today': 'Today\'s summary',
+  'dashboard.invoicedToday': 'Invoiced today',
+  'dashboard.receivedToday': 'Received today',
+  'dashboard.thisMonth': 'This month',
+  'dashboard.lowStockTitle': 'Low stock',
+  'dashboard.lowStockCount': '{count} part(s) at or below the minimum stock.',
+  'dashboard.viewAllInvoices': 'View all invoices',
+  'dashboard.viewAllParts': 'View all parts',
+  'dashboard.recent': 'Recent invoices',
+  'dashboard.note': 'Today and this month use saved invoices, payments and credit notes dated in the period. Outstanding invoices and stock show the current records, the same as in Reports.',
 
   // ----- Reports -----
   'reports.period': 'Report period',

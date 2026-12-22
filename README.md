@@ -99,6 +99,14 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 - Customer and vehicle forms keep unsaved text in `sessionStorage` only, like Settings. It is restored after a reload and removed after a save or sign out.
 - Nothing can be deleted from the app. Firestore rules check field types, sizes, normalized fields, timestamps and that lookups are written only with their customer or vehicle.
 
+## Dashboard notes
+
+- The Dashboard is read-only. It uses the same date rules and summary helpers as Reports, so both screens show the same figures for the same records.
+- Today and This month use saved invoices, payments and credit notes dated in the period. Outstanding invoices and stock show the current records.
+- The search box finds customers, vehicles, invoices and job cards by prefix through the existing search queries. It reads at most 5 results per type.
+- Outstanding invoices use the same top 100 by balance limit as Reports, and the parts list is limited to 1000. A note shows when a limit is reached.
+- On Reports, the setting "Show credit notes separately in reports" hides the credit notes card and also the credit notes row in the PDF and Excel file, so all three show the same figures.
+
 ## Notes
 
 - Firebase web keys in `.env` are public identifiers. Firestore rules and Google sign-in are the real protection.

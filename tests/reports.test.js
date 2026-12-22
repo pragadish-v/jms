@@ -123,6 +123,37 @@ test('buildReport filters dated records and keeps all open invoices', () => {
   assert.equal(report.stock.partCount, 1)
 })
 
+test('buildReport leaves out credit notes when showCreditNotes is false and marks the report', () => {
+  const raw = {
+    invoices: [{ date: '2026-12-05', grandTotal: 1000, balance: 1000 }],
+    payments: [],
+    creditNotes: [{ date: '2026-12-07', amount: 50 }],
+  }
+  const shown = buildReport(raw, { from: '2026-12-01', to: '2026-12-31' })
+  const hidden = buildReport(raw, { from: '2026-12-01', to: '2026-12-31' }, { showCreditNotes: false })
+  assert.equal(shown.showCreditNotes, true)
+  assert.equal(shown.revenue.credited, 50)
+  assert.equal(hidden.showCreditNotes, false)
+  assert.equal(hidden.revenue.credited, 0)
+  assert.equal(hidden.revenue.creditNoteCount, 0)
+})
+
+test('buildReportXlsx follows the showCreditNotes flag', () => {
+  const base = buildReport(
+    {
+      invoices: [{ date: '2026-12-05', grandTotal: 1000 }],
+      creditNotes: [{ date: '2026-12-07', amount: 50 }],
+    },
+    { from: '2026-12-01', to: '2026-12-31' },
+  )
+  const withNotes = new TextDecoder().decode(unzipSync(buildReportXlsx(base))['xl/worksheets/sheet1.xml'])
+  const withoutNotes = new TextDecoder().decode(
+    unzipSync(buildReportXlsx({ ...base, showCreditNotes: false }))['xl/worksheets/sheet1.xml'],
+  )
+  assert.match(withNotes, /Credit notes/)
+  assert.doesNotMatch(withoutNotes, /Credit notes/)
+})
+
 test('countText uses the singular form for one item', () => {
   assert.equal(countText('reports.invoiceCount', 1), '1 invoice')
   assert.equal(countText('reports.invoiceCount', 2), '2 invoices')

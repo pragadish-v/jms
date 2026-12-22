@@ -226,7 +226,9 @@ export async function generateReportPdf(report, settings) {
       [t('reports.gst'), valueCell(reportAmountText(revenue.totalGst))],
       [t('reports.discount'), valueCell(reportAmountText(revenue.discount))],
       [t('reports.received'), valueCell(`${reportAmountText(revenue.received)}  (${countText('reports.paymentCount', revenue.paymentsCount || 0)})`)],
-      [t('reports.credited'), valueCell(`${reportAmountText(revenue.credited)}  (${countText('reports.creditNoteCount', revenue.creditNoteCount || 0)})`)],
+      ...(data.showCreditNotes === false
+        ? []
+        : [[t('reports.credited'), valueCell(`${reportAmountText(revenue.credited)}  (${countText('reports.creditNoteCount', revenue.creditNoteCount || 0)})`)]]),
       [t('reports.outstandingInPeriod'), valueCell(reportAmountText(revenue.balance))],
       [
         { content: t('reports.outstanding'), styles: { fillColor: PALE_ROW, textColor: NAVY } },
