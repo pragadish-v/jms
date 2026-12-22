@@ -137,7 +137,7 @@ export default function DashboardPage() {
     }
     setSearching(true)
     setSearchError('')
-    Promise.all([
+    Promise.allSettled([
       searchCustomers(searchText, { pageSize: 5 }),
       searchVehicles(searchText, { maxResults: 5 }),
       searchInvoices(searchText, { maxResults: 5 }),
@@ -145,13 +145,19 @@ export default function DashboardPage() {
     ])
       .then(([customers, vehicles, invoices, jobCards]) => {
         if (!active || id !== searchId.current) return
-        setResults({ customers, vehicles, invoices, jobCards })
-        setSearching(false)
-      })
-      .catch((err) => {
-        if (!active || id !== searchId.current) return
-        setResults(null)
-        setSearchError(recordErrorMessage(err))
+        const failed = [customers, vehicles, invoices, jobCards].some((result) => result.status === 'rejected')
+        if (failed) {
+          for (const result of [customers, vehicles, invoices, jobCards]) {
+            if (result.status === 'rejected') console.error('Dashboard search failed:', result.reason)
+          }
+        }
+        setResults({
+          customers: customers.status === 'fulfilled' ? customers.value : [],
+          vehicles: vehicles.status === 'fulfilled' ? vehicles.value : [],
+          invoices: invoices.status === 'fulfilled' ? invoices.value : [],
+          jobCards: jobCards.status === 'fulfilled' ? jobCards.value : [],
+        })
+        setSearchError(failed ? 'Some search results could not be loaded.' : '')
         setSearching(false)
       })
     return () => {

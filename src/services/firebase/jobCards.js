@@ -224,14 +224,16 @@ export async function searchJobCards(term, { maxResults = 20 } = {}) {
   queries.push({ field: 'jobCardNo', value: text })
   queries.push({ field: 'customerNameLower', value: lower })
   if (reg && /^[A-Z0-9]+$/.test(reg)) queries.push({ field: 'vehicleRegNo', value: reg })
-  const snaps = await Promise.all(
+  const snaps = await Promise.allSettled(
     queries.map(({ field, value }) =>
       getDocs(query(jobCardsCol(), where(field, '>=', value), where(field, '<=', `${value}\uf8ff`), orderBy(field), limit(maxResults))),
     ),
   )
   const seen = new Set()
   const out = []
-  for (const snap of snaps) {
+  for (const result of snaps) {
+    if (result.status !== 'fulfilled') continue
+    const snap = result.value
     for (const jobDoc of snap.docs) {
       if (seen.has(jobDoc.id)) continue
       seen.add(jobDoc.id)

@@ -186,7 +186,7 @@ export async function listVehicles({ pageSize = 20, cursor = null } = {}) {
 export async function searchVehicles(term, { maxResults = 20 } = {}) {
   const parsed = parseVehicleSearch(term)
   if (!parsed) return []
-  const snaps = await Promise.all(
+  const snaps = await Promise.allSettled(
     parsed.map(({ field, value }) =>
       getDocs(
         query(
@@ -201,7 +201,9 @@ export async function searchVehicles(term, { maxResults = 20 } = {}) {
   )
   const seen = new Set()
   const out = []
-  for (const snap of snaps) {
+  for (const result of snaps) {
+    if (result.status !== 'fulfilled') continue
+    const snap = result.value
     for (const vehicleDoc of snap.docs) {
       if (seen.has(vehicleDoc.id)) continue
       seen.add(vehicleDoc.id)

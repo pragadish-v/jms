@@ -196,7 +196,7 @@ export async function listParts({ pageSize = PAGE, cursor = null } = {}) {
 export async function searchParts(term, { pageSize = PAGE } = {}) {
   const parsed = parsePartSearch(term)
   if (!parsed) return []
-  const snaps = await Promise.all(
+  const snaps = await Promise.allSettled(
     parsed.map((part) =>
       getDocs(
         query(
@@ -210,7 +210,9 @@ export async function searchParts(term, { pageSize = PAGE } = {}) {
     ),
   )
   const seen = new Map()
-  for (const snap of snaps) {
+  for (const result of snaps) {
+    if (result.status !== 'fulfilled') continue
+    const snap = result.value
     for (const item of snap.docs.map(toRecord)) {
       if (!seen.has(item.id)) seen.set(item.id, item)
     }

@@ -203,15 +203,19 @@ export async function listCustomers({ pageSize = 20, cursor = null } = {}) {
 export async function searchCustomers(term, { pageSize = 20 } = {}) {
   const parsed = parseCustomerSearch(term)
   if (!parsed) return []
-  const q = query(
-    customersCol(),
-    where(parsed.field, '>=', parsed.value),
-    where(parsed.field, '<=', prefixEnd(parsed.value)),
-    orderBy(parsed.field),
-    limit(pageSize),
-  )
-  const snap = await getDocs(q)
-  return snap.docs.map(toRecord)
+  try {
+    const q = query(
+      customersCol(),
+      where(parsed.field, '>=', parsed.value),
+      where(parsed.field, '<=', prefixEnd(parsed.value)),
+      orderBy(parsed.field),
+      limit(pageSize),
+    )
+    const snap = await getDocs(q)
+    return snap.docs.map(toRecord)
+  } catch {
+    return []
+  }
 }
 
 // One-time reads for the customer page: details, vehicles, job cards,

@@ -230,7 +230,7 @@ export async function searchInvoices(term, { maxResults = 20 } = {}) {
   if (lower.length <= 120) queries.push({ field: 'customerNameLower', value: lower })
   if (reg && reg.length <= 20 && /^[A-Z0-9]+$/.test(reg)) queries.push({ field: 'vehicleRegNo', value: reg })
   if (queries.length === 0) return []
-  const snaps = await Promise.all(
+  const snaps = await Promise.allSettled(
     queries.map(({ field, value }) =>
       getDocs(
         query(
@@ -245,7 +245,9 @@ export async function searchInvoices(term, { maxResults = 20 } = {}) {
   )
   const seen = new Set()
   const out = []
-  for (const snap of snaps) {
+  for (const result of snaps) {
+    if (result.status !== 'fulfilled') continue
+    const snap = result.value
     for (const d of snap.docs) {
       if (seen.has(d.id)) continue
       seen.add(d.id)
