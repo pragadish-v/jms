@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ChevronRight, Pencil, User } from 'lucide-react'
+import { ArrowLeft, ChevronRight, FilePlus2, Pencil, User } from 'lucide-react'
 import { getVehicleOverview } from '../services/firebase/vehicles.js'
 import { docAmount, recordErrorMessage } from '../utils/customerVehicle.js'
 import { formatCurrency, formatDate } from '../utils/format.js'
@@ -90,6 +90,15 @@ export default function VehicleDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {vehicle.customerId ? (
+            <Link
+              to={`/invoices/new?vehicle=${vehicle.id}`}
+              className={`${PRIMARY} flex-1 sm:flex-none`}
+            >
+              <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+              {t('invoices.new')}
+            </Link>
+          ) : null}
           <Link to={`/vehicles/${vehicle.id}/edit`} className={`${SECONDARY} flex-1 sm:flex-none`}>
             <Pencil className="h-4 w-4" aria-hidden="true" />
             {t('vehicles.edit')}
@@ -97,7 +106,7 @@ export default function VehicleDetailPage() {
           {vehicle.customerId ? (
             <Link
               to={`/customers/${vehicle.customerId}`}
-              className={`${PRIMARY} flex-1 sm:flex-none`}
+              className={`${SECONDARY} flex-1 sm:flex-none`}
             >
               <User className="h-4 w-4" aria-hidden="true" />
               {t('vehicles.viewOwner')}

@@ -5,6 +5,7 @@ import {
   Car,
   ChevronRight,
   ClipboardList,
+  FilePlus2,
   FileText,
   MessageCircle,
   ReceiptIndianRupee,
@@ -208,11 +209,14 @@ export default function CustomerActivityPage() {
           <p className="mt-1 text-sm text-slate-600">{t('activity.subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/invoices/new?customer=${customerId}`} className={PRIMARY}>
+            <FilePlus2 className="h-4 w-4" aria-hidden="true" /> {t('invoices.new')}
+          </Link>
+          <Link to={`/jobs/new?customer=${customerId}`} className={SECONDARY}>
+            <ClipboardList className="h-4 w-4" aria-hidden="true" /> {t('jobs.new')}
+          </Link>
           <Link to={`/customers/${customerId}`} className={SECONDARY}>
             <User className="h-4 w-4" aria-hidden="true" /> {t('activity.customerDetails')}
-          </Link>
-          <Link to={`/jobs/new?customer=${customerId}`} className={PRIMARY}>
-            <ClipboardList className="h-4 w-4" aria-hidden="true" /> {t('jobs.new')}
           </Link>
         </div>
       </div>

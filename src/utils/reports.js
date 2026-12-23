@@ -298,10 +298,27 @@ export function summarizeCreditNoteList(creditNotes = []) {
     )
 }
 
-function billTypeLabel(type) {
+export function billTypeLabel(type) {
   const key = `reports.billType.${type === 'non_gst' ? 'non_gst' : 'gst'}`
   const text = t(key)
   return text === key ? type : text
+}
+
+// GST and non-GST bills counted and summed separately. An invoice without a
+// billType is a GST bill (old records and the current default).
+export function summarizeBillTypes(invoices = []) {
+  const rows = {
+    gst: { billType: 'gst', count: 0, invoiced: 0, totalGst: 0 },
+    non_gst: { billType: 'non_gst', count: 0, invoiced: 0, totalGst: 0 },
+  }
+  for (const invoice of Array.isArray(invoices) ? invoices : []) {
+    if (!invoice) continue
+    const row = rows[invoice.billType === 'non_gst' ? 'non_gst' : 'gst']
+    row.count += 1
+    row.invoiced = r2(row.invoiced + num(invoice.grandTotal))
+    row.totalGst = r2(row.totalGst + num(invoice.totalGst))
+  }
+  return [rows.gst, rows.non_gst]
 }
 
 // Build the full report from raw records. Paid, received and credited values
@@ -330,6 +347,7 @@ export function buildReport(
       creditNotes: rangeCredits,
     }),
     invoiceDetails: summarizeInvoiceDetails(rangeInvoices, gstinById),
+    billTypes: summarizeBillTypes(rangeInvoices),
     tax: summarizeTax(rangeInvoices),
     creditNoteList: showCreditNotes !== false ? summarizeCreditNoteList(rangeCredits) : [],
     methods: summarizeByMethod(rangePayments),
@@ -380,6 +398,25 @@ export function buildReportXlsx(report) {
   rows.push([cell(t('reports.outstandingInPeriod')), money(revenue.balance)])
   rows.push([cell(t('reports.outstanding')), money(outstanding.total), count(outstanding.count)])
   rows.push([])
+
+  const billTypes = Array.isArray(data.billTypes) ? data.billTypes : []
+  if (billTypes.length > 0) {
+    rows.push(headRow([
+      t('reports.billType'),
+      t('reports.count'),
+      `${t('reports.invoiced')} (\u20B9)`,
+      `${t('reports.gst')} (\u20B9)`,
+    ]))
+    for (const row of billTypes) {
+      rows.push([
+        cell(billTypeLabel(row.billType)),
+        count(row.count),
+        money(row.invoiced),
+        money(row.totalGst),
+      ])
+    }
+    rows.push([])
+  }
 
   const invoiceDetails = Array.isArray(data.invoiceDetails) ? data.invoiceDetails : []
   rows.push(banner(t('reports.invoiceDetails')))

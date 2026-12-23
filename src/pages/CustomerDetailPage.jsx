@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Car, ChevronRight, History, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, Car, ChevronRight, History, Pencil, Plus, ReceiptIndianRupee } from 'lucide-react'
 import { getCustomerOverview } from '../services/firebase/customers.js'
 import {
   docAmount,
@@ -123,6 +123,10 @@ export default function CustomerDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{customer.mobile}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/invoices/new?customer=${customer.id}`} className={`${PRIMARY} flex-1 sm:flex-none`}>
+            <ReceiptIndianRupee className="h-4 w-4" aria-hidden="true" />
+            {t('invoices.new')}
+          </Link>
           <Link to={`/customers/${customer.id}/activity`} className={`${SECONDARY} flex-1 sm:flex-none`}>
             <History className="h-4 w-4" aria-hidden="true" />
             {t('customers.activity.open')}
@@ -131,7 +135,7 @@ export default function CustomerDetailPage() {
             <Pencil className="h-4 w-4" aria-hidden="true" />
             {t('customers.edit')}
           </Link>
-          <Link to={`/vehicles/new?customer=${customer.id}`} className={`${PRIMARY} flex-1 sm:flex-none`}>
+          <Link to={`/vehicles/new?customer=${customer.id}`} className={`${SECONDARY} flex-1 sm:flex-none`}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t('customers.addVehicle')}
           </Link>

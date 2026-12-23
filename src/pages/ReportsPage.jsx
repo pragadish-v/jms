@@ -15,6 +15,7 @@ import {
   countText,
   reportFilename,
   paymentMethodLabel,
+  billTypeLabel,
 } from '../utils/reports.js'
 import { formatCurrency, formatDate, formatDateTime } from '../utils/format.js'
 import { invoiceStatusLabel } from '../utils/invoices.js'
@@ -156,6 +157,11 @@ export default function ReportsPage() {
   const methods = report ? report.methods : []
   const outstanding = report ? report.outstanding : null
   const stock = report ? report.stock : null
+  const billTypes = report && Array.isArray(report.billTypes) ? report.billTypes : []
+  const gstBills =
+    billTypes.find((row) => row.billType === 'gst') || { count: 0, invoiced: 0, totalGst: 0 }
+  const nonGstBills =
+    billTypes.find((row) => row.billType === 'non_gst') || { count: 0, invoiced: 0, totalGst: 0 }
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -286,6 +292,26 @@ export default function ReportsPage() {
               <div>
                 <dt className="text-xs text-slate-500">{t('reports.outstandingInPeriod')}</dt>
                 <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(revenue.balance)}</dd>
+              </div>
+            </dl>
+            <dl className="mt-4 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs text-slate-500">{billTypeLabel('gst')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
+                  {formatCurrency(gstBills.invoiced)}{' '}
+                  <span className="font-normal text-slate-500">
+                    · {countText('reports.invoiceCount', gstBills.count)}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{billTypeLabel('non_gst')}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
+                  {formatCurrency(nonGstBills.invoiced)}{' '}
+                  <span className="font-normal text-slate-500">
+                    · {countText('reports.invoiceCount', nonGstBills.count)}
+                  </span>
+                </dd>
               </div>
             </dl>
           </div>

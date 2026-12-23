@@ -11,6 +11,7 @@ import {
   summarizeOutstanding,
   summarizeStock,
   summarizeTax,
+  summarizeBillTypes,
   summarizeInvoiceDetails,
   summarizeCreditNoteList,
   buildReport,
@@ -155,6 +156,22 @@ test('buildReportXlsx follows the showCreditNotes flag', () => {
   )
   assert.match(withNotes, /Credit notes/)
   assert.doesNotMatch(withoutNotes, /Credit notes/)
+})
+
+test('summarizeBillTypes counts and sums GST and non-GST bills separately', () => {
+  const rows = summarizeBillTypes([
+    { billType: 'gst', grandTotal: 1180, totalGst: 180 },
+    { grandTotal: 500, totalGst: 0 },
+    { billType: 'non_gst', grandTotal: 300, totalGst: 0 },
+  ])
+  const gst = rows.find((row) => row.billType === 'gst')
+  const nonGst = rows.find((row) => row.billType === 'non_gst')
+  assert.equal(gst.count, 2)
+  assert.equal(gst.invoiced, 1680)
+  assert.equal(gst.totalGst, 180)
+  assert.equal(nonGst.count, 1)
+  assert.equal(nonGst.invoiced, 300)
+  assert.equal(nonGst.totalGst, 0)
 })
 
 test('summarizeTax groups GST by rate and tax type', () => {
