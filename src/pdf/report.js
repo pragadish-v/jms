@@ -14,7 +14,7 @@ import {
   drawPin,
 } from './estimate.js'
 import { formatDate, formatIndianNumber } from '../utils/format.js'
-import { countText, paymentMethodLabel, reportAmountText, reportFilterLabels } from '../utils/reports.js'
+import { billTypeLabel, countText, paymentMethodLabel, reportAmountText, reportFilterLabels } from '../utils/reports.js'
 import { t } from '../i18n/index.js'
 
 const PAGE_W = 210
@@ -143,6 +143,7 @@ export async function generateReportPdf(report, settings) {
   const data = report || {}
   const revenue = data.revenue || {}
   const methods = Array.isArray(data.methods) ? data.methods : []
+  const billTypes = Array.isArray(data.billTypes) ? data.billTypes : []
   const outstanding = data.outstanding || { count: 0, total: 0, rows: [] }
   const stock = data.stock || { partCount: 0, lowCount: 0, low: [], purchaseValue: 0, sellingValue: 0 }
   const profile = (settings && settings.profile) || {}
@@ -237,6 +238,10 @@ export async function generateReportPdf(report, settings) {
     [
       [t('reports.invoiced'), valueCell(`${reportAmountText(revenue.invoiced)}  (${countText('reports.invoiceCount', revenue.invoiceCount || 0)})`)],
       [t('reports.gst'), valueCell(reportAmountText(revenue.totalGst))],
+      ...billTypes.map((row) => [
+        `${billTypeLabel(row.billType)}  (${countText('reports.invoiceCount', row.count || 0)})`,
+        valueCell(reportAmountText(row.invoiced)),
+      ]),
       [t('reports.discount'), valueCell(reportAmountText(revenue.discount))],
       [t('reports.received'), valueCell(`${reportAmountText(revenue.received)}  (${countText('reports.paymentCount', revenue.paymentsCount || 0)})`)],
       ...(data.showCreditNotes === false
