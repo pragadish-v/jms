@@ -331,6 +331,72 @@ test('buildReportXlsx writes the active filters and the auditor note', () => {
   assert.match(sheet, /Partly paid/)
   assert.match(sheet, /not a GST return/)
   assert.match(sheet, /Pending CA approval|pending CA approval/)
+  assert.match(sheet, /Payments, credit notes, outstanding invoices and stock show the full period/)
+})
+
+test('filtered report totals, tax and bill split stay consistent', () => {
+  const raw = {
+    invoices: [
+      {
+        id: 'g1', invoiceNo: 'JMS/26-27/0001', date: '2026-12-02', billType: 'gst', status: 'paid',
+        taxTreatment: 'cgst_sgst', gstByRate: [{ percent: 18, amount: 180 }],
+        grandTotal: 1180, totalGst: 180, discount: 0, roundOff: 0, paidAmount: 1180, balance: 0,
+      },
+      {
+        id: 'g2', invoiceNo: 'JMS/26-27/0002', date: '2026-12-03', billType: 'gst', status: 'partial',
+        taxTreatment: 'igst', gstByRate: [{ percent: 12, amount: 120 }],
+        grandTotal: 1120, totalGst: 120, discount: 0, roundOff: 0, paidAmount: 200, balance: 920,
+      },
+      {
+        id: 'g3', invoiceNo: 'JMS/26-27/0003', date: '2026-12-04', billType: 'gst', status: 'unpaid',
+        taxTreatment: 'cgst_sgst', gstByRate: [{ percent: 5, amount: 25 }, { percent: 12, amount: 60 }],
+        grandTotal: 1085, totalGst: 85, discount: 0, roundOff: 0, paidAmount: 0, balance: 1085,
+      },
+      {
+        id: 'n1', invoiceNo: 'NGST/26-27/0001', date: '2026-12-05', billType: 'non_gst', status: 'paid',
+        grandTotal: 500, totalGst: 0, discount: 0, roundOff: 0, paidAmount: 500, balance: 0,
+      },
+      { id: 'old', invoiceNo: 'JMS/26-27/0004', date: '2026-11-30', billType: 'gst', status: 'unpaid', grandTotal: 999, totalGst: 99, paidAmount: 0, balance: 999 },
+    ],
+    payments: [{ date: '2026-12-03', method: 'cash', amount: 1380 }],
+    creditNotes: [],
+  }
+  const range = { from: '2026-12-01', to: '2026-12-31' }
+  const all = buildReport(raw, range)
+  assert.equal(all.revenue.invoiceCount, 4)
+  assert.equal(all.revenue.invoiced, 3885)
+  assert.equal(all.revenue.totalGst, 385)
+  assert.equal(all.tax.totals.total, all.revenue.totalGst)
+  assert.equal(all.billTypes.reduce((sum, row) => sum + row.invoiced, 0), all.revenue.invoiced)
+  assert.equal(all.billTypes.reduce((sum, row) => sum + row.count, 0), all.revenue.invoiceCount)
+  assert.equal(all.invoiceDetails.length, all.revenue.invoiceCount)
+  assert.equal(all.invoiceDetails.reduce((sum, row) => sum + row.grandTotal, 0), all.revenue.invoiced)
+  assert.equal(all.invoiceDetails.reduce((sum, row) => sum + row.balance, 0), all.revenue.balance)
+  const tax18 = all.tax.rows.find((row) => row.percent === 18)
+  assert.equal(tax18.cgst, 90)
+  assert.equal(tax18.sgst, 90)
+  const tax12 = all.tax.rows.find((row) => row.percent === 12)
+  assert.equal(tax12.igst, 120)
+  assert.equal(tax12.cgst, 30)
+  assert.equal(tax12.sgst, 30)
+  assert.equal(tax12.total, 180)
+
+  const paid = buildReport(raw, range, { status: 'paid' })
+  assert.equal(paid.invoiceDetails.length, 2)
+  assert.equal(paid.revenue.invoiced, 1680)
+  assert.equal(paid.revenue.totalGst, 180)
+  assert.ok(paid.invoiceDetails.every((row) => row.status === 'paid'))
+  const unpaid = buildReport(raw, range, { status: 'unpaid' })
+  assert.equal(unpaid.invoiceDetails.length, 1)
+  assert.equal(unpaid.invoiceDetails[0].id, 'g3')
+  assert.equal(unpaid.revenue.totalGst, 85)
+  const nonGst = buildReport(raw, range, { billType: 'non_gst' })
+  assert.equal(nonGst.invoiceDetails.length, 1)
+  assert.equal(nonGst.revenue.invoiced, 500)
+  assert.equal(nonGst.revenue.totalGst, 0)
+  assert.equal(nonGst.tax.rows.length, 0)
+  assert.equal(nonGst.billTypes.find((row) => row.billType === 'non_gst').count, 1)
+  assert.equal(nonGst.billTypes.find((row) => row.billType === 'gst').count, 0)
 })
 
 test('countText uses the singular form for one item', () => {

@@ -169,14 +169,21 @@ export async function generateReportPdf(report, settings) {
   if (data.status) labelRows.push([t('reports.paymentStatus'), filterLabels.status])
   y = drawTitleBar(doc, font, y, t('reports.pdfTitle'), labelRows) + 1
 
-  // Clear note so the file is not treated as a GST return or filing.
+  // Clear note so the file is not treated as a GST return or filing. With a
+  // bill type or status filter, also say which figures cover the full period.
   doc.setFont(font, 'normal')
   doc.setFontSize(7.4)
   doc.setTextColor(...MUTED)
-  const noteLines = doc.splitTextToSize(t('reports.auditorNote'), CONTENT_W)
-  doc.text(noteLines, M, y + 2.2)
+  let noteY = y + 2.2
+  const drawNote = (text) => {
+    const lines = doc.splitTextToSize(text, CONTENT_W)
+    doc.text(lines, M, noteY)
+    noteY += lines.length * 3.4
+  }
+  drawNote(t('reports.auditorNote'))
+  if (data.billType || data.status) drawNote(t('reports.filterNote'))
   doc.setTextColor(0, 0, 0)
-  y += noteLines.length * 3.4 + 3
+  y = noteY + 2
 
   const ensureSpace = (needed) => {
     if (y + needed > SAFE_BOTTOM) {
@@ -254,6 +261,40 @@ export async function generateReportPdf(report, settings) {
       ],
     ],
     { 0: { cellWidth: 126 }, 1: right },
+  )
+
+  // Tax summary by rate, the same rows as the Reports screen and Excel.
+  const tax = data.tax || { rows: [], totals: { cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 } }
+  const taxRows = Array.isArray(tax.rows) ? tax.rows : []
+  const taxTotals = tax.totals || { cgst: 0, sgst: 0, igst: 0, gst: 0, total: 0 }
+  section(
+    t('reports.taxSummary'),
+    [
+      t('reports.rate'),
+      headRight(t('reports.cgst')),
+      headRight(t('reports.sgst')),
+      headRight(t('reports.igst')),
+      headRight(t('reports.total')),
+    ],
+    taxRows.length === 0
+      ? [emptyRow(t('reports.taxSummaryEmpty'), 5)]
+      : [
+          ...taxRows.map((row) => [
+            `${row.percent}%`,
+            valueCell(reportAmountText(row.cgst)),
+            valueCell(reportAmountText(row.sgst)),
+            valueCell(reportAmountText(row.igst)),
+            valueCell(reportAmountText(row.total)),
+          ]),
+          [
+            { content: t('reports.total'), styles: { fillColor: PALE_ROW, textColor: NAVY } },
+            valueCell(reportAmountText(taxTotals.cgst), { fillColor: PALE_ROW }),
+            valueCell(reportAmountText(taxTotals.sgst), { fillColor: PALE_ROW }),
+            valueCell(reportAmountText(taxTotals.igst), { fillColor: PALE_ROW }),
+            valueCell(reportAmountText(taxTotals.total), { fillColor: PALE_ROW }),
+          ],
+        ],
+    { 0: { cellWidth: 42 }, 1: { cellWidth: 36, ...right }, 2: { cellWidth: 36, ...right }, 3: { cellWidth: 36, ...right }, 4: { cellWidth: 36, ...right } },
   )
 
   // Payments by method.

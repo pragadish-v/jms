@@ -225,7 +225,7 @@ function drawDetailsCards(doc, font, y, left, right) {
 
   doc.setFont(font, 'normal')
   doc.setFontSize(8.4)
-  const makeRows = (pairs) => (pairs || []).slice(0, 3).map(([label, value]) => {
+  const makeRows = (pairs) => (pairs || []).slice(0, 4).map(([label, value]) => {
     const text = String(value == null ? '' : value).trim()
     return { label, lines: text ? doc.splitTextToSize(text, valueW).slice(0, 2) : [''] }
   })
@@ -701,6 +701,7 @@ function detailsFor(invoice, customer, vehicle) {
   const customerName = (customer && customer.name) || inv.customerName || ''
   const customerMobile = (customer && customer.mobile) || ''
   const customerAddress = (customer && customer.address) || ''
+  const customerGstin = String(inv.customerGstin || (customer && customer.gstin) || '').trim().toUpperCase()
   const vehicleReg = (vehicle && vehicle.regNo) || inv.vehicleRegNo || ''
   const vehicleMake = vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : ''
   const kilometres = inv.odometer !== null && inv.odometer !== undefined && inv.odometer !== ''
@@ -714,6 +715,7 @@ function detailsFor(invoice, customer, vehicle) {
       rows: [
         ['Name', customerName],
         ['Mobile', customerMobile],
+        ...(customerGstin ? [['GSTIN', customerGstin]] : []),
         ['Address', customerAddress],
       ],
     },
@@ -765,11 +767,14 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
 
   const header = await drawHeader(doc, settings, 'invoice')
   state.y = header.bottomY
-  state.y = drawTitleBar(doc, font, state.y, 'TAX INVOICE', [
+  const nonGst = inv.billType === 'non_gst'
+  const titleLabels = [
     ['Invoice No.', inv.invoiceNo || '\u2014'],
     ['Date', formatDate(inv.date) || '\u2014'],
     ['Status', invoiceStatusLabel(inv.status || 'unpaid')],
-  ])
+  ]
+  if (nonGst) titleLabels.push(['Bill type', 'Non-GST'])
+  state.y = drawTitleBar(doc, font, state.y, nonGst ? 'INVOICE' : 'TAX INVOICE', titleLabels)
   state.y = drawDetailsCards(doc, font, state.y, details.left, details.right)
   drawTable(doc, font, state, rows, reservedEnd)
 

@@ -111,19 +111,21 @@ export default function InvoiceNewPage() {
   if (loading) {
     return <div className="mx-auto max-w-2xl"><LoadingCard label={t('records.loading')} /></div>
   }
-  if (error || !presetCustomer || !presetVehicle) {
+  // A customer-only shortcut still needs a vehicle choice from that customer.
+  const vehicleRequired = Boolean(vehicleIdParam || jobCardIdParam || estimateIdParam)
+  if (error || !presetCustomer || (vehicleRequired && !presetVehicle)) {
     return <div className="mx-auto max-w-2xl"><Link to="/invoices" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"><ArrowLeft className="h-4 w-4" />{t('records.back')}</Link><LoadError message={error || t('customers.notFound')} onRetry={() => setReloadKey((k) => k + 1)} /></div>
   }
   const initial = {
     ...EMPTY_INVOICE,
     customerId: presetCustomer.id,
     customerName: presetCustomer.name,
-    vehicleId: presetVehicle.id,
-    vehicleRegNo: presetVehicle.regNo,
+    vehicleId: presetVehicle ? presetVehicle.id : '',
+    vehicleRegNo: presetVehicle ? presetVehicle.regNo : '',
     odometer: presetOdometer,
     items: presetItems || EMPTY_INVOICE.items,
     terms: presetTerms,
     discount: presetDiscount,
   }
-  return <InvoiceForm initial={initial} presetCustomer={presetCustomer} presetVehicle={presetVehicle} lockCustomer lockVehicle />
+  return <InvoiceForm initial={initial} presetCustomer={presetCustomer} presetVehicle={presetVehicle} lockCustomer lockVehicle={Boolean(presetVehicle)} />
 }

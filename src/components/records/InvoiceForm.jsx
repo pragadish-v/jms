@@ -29,7 +29,8 @@ const SECONDARY =
 
 // Desktop item table: one grid template for the header and every item row.
 // # | Description | Category | Qty | Rate | Amount | GST % | No charge | Delete
-const ITEM_COLS = '2rem minmax(14rem, 1fr) 9rem 4.5rem 6.75rem 8.75rem 5rem 7rem 2.5rem'
+// Narrow enough to fit beside the sidebar on a 1280px laptop without sideways scroll.
+const ITEM_COLS = '1.5rem minmax(10rem, 1fr) 7rem 4rem 5.5rem 6.5rem 4.5rem 5rem 2.5rem'
 const ITEM_ROW = 'grid items-center gap-x-2'
 
 const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }
@@ -51,7 +52,11 @@ const EMPTY_INVOICE = {
 }
 
 export default function InvoiceForm({ initial, presetCustomer = null, presetVehicle = null, lockCustomer = false, lockVehicle = false }) {
-  const formId = 'invoice-new'
+  // Keep a saved draft with the customer/vehicle it was typed for, so a
+  // shortcut from another customer never picks up the wrong draft.
+  const formId = presetCustomer
+    ? `invoice-new:${presetCustomer.id}:${presetVehicle ? presetVehicle.id : 'any'}`
+    : 'invoice-new'
   const baseline = initial || EMPTY_INVOICE
   const { values, setValues, dirty, clear } = useFormDraft(formId, baseline)
   const [errors, setErrors] = useState({})
@@ -176,7 +181,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
       ? values.taxTreatment
       : defaultTreatment
   // Bill without GST stays disabled until the CA confirms when it applies.
-  const billType = values.billType === 'non_gst' ? 'non_gst' : 'gst'
+  const billType = 'gst'
   const gstRates = (settings && settings.tax && Array.isArray(settings.tax.rates)) ? settings.tax.rates : []
   const savedServices = (settings && Array.isArray(settings.services)) ? settings.services.filter((s) => s && s.active !== false) : []
 
@@ -413,8 +418,8 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
                 </div>
                 {errors[`items.${gi}.heading`] && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{t(errors[`items.${gi}.heading`])}</p>}
 
-                {/* Mobile (below 768px): stacked item cards */}
-                <div className="mt-3 space-y-3 md:hidden">
+                {/* Stacked item cards below 1280px, where the table would scroll sideways */}
+                <div className="mt-3 space-y-3 xl:hidden">
                   {(group.lines || []).map((line, li) => {
                     const computed = (totals.items[gi] && totals.items[gi].lines && totals.items[gi].lines[li]) || {}
                     const noCharge = isNoChargeLine(line)
@@ -515,9 +520,9 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
                   </button>
                 </div>
 
-                {/* Desktop (768px and up): shared grid table */}
-                <div className="mt-3 hidden overflow-x-auto md:block">
-                  <div className="min-w-[63.5rem]" role="table" aria-label={t('invoices.form.items')}>
+                {/* Laptop and desktop (1280px and up): shared grid table */}
+                <div className="mt-3 hidden overflow-x-auto xl:block">
+                  <div className="min-w-[52rem]" role="table" aria-label={t('invoices.form.items')}>
                     <div
                       role="row"
                       style={{ gridTemplateColumns: ITEM_COLS }}
@@ -627,7 +632,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
                   <button
                     type="button"
                     onClick={() => addLine(gi)}
-                    className="hidden min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-800 hover:bg-brand-50 md:inline-flex"
+                    className="hidden min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-800 hover:bg-brand-50 xl:inline-flex"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" /> {t('invoices.form.addLine')}
                   </button>

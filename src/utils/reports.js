@@ -434,6 +434,7 @@ export function buildReportXlsx(report) {
   rows.push([cell(t('reports.billType'), S.bold), cell(filterLabels.billType)])
   rows.push([cell(t('reports.paymentStatus'), S.bold), cell(filterLabels.status)])
   rows.push({ cells: [cell(t('reports.auditorNote'), S.wrap)], span: true })
+  rows.push({ cells: [cell(t('reports.filterNote'), S.wrap)], span: true })
   rows.push([])
 
   rows.push(banner(t('reports.summary')))
