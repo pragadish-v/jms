@@ -73,7 +73,7 @@ Root: `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.exampl
 | 9 | PDF, Print and WhatsApp sharing | Done |
 | 10 | Reports | Done |
 | 11 | Backup and Restore | Done |
-| 12 | PWA testing, rules review, CA review, deployment | Planned |
+| 12 | PWA testing, rules review, CA review, deployment | In progress: rules review, PWA check and deploy are done. CA review list is in PROJECT_BRIEF.md. Live browser and phone checks are pending. |
 
 ## Settings notes
 
