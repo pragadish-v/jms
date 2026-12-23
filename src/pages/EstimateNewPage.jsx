@@ -37,7 +37,7 @@ export default function EstimateNewPage() {
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    if (!customerIdParam && !vehicleIdParam) return undefined
+    if (!customerIdParam && !vehicleIdParam && !jobCardIdParam) return undefined
     let active = true
     setLoading(true)
     setError('')
@@ -73,9 +73,9 @@ export default function EstimateNewPage() {
     }
     void load()
     return () => { active = false }
-  }, [customerIdParam, vehicleIdParam, reloadKey])
+  }, [customerIdParam, vehicleIdParam, jobCardIdParam, reloadKey])
 
-  if (!customerIdParam && !vehicleIdParam) {
+  if (!customerIdParam && !vehicleIdParam && !jobCardIdParam) {
     return <EstimateForm initial={EMPTY_ESTIMATE} />
   }
   if (loading) {
@@ -92,5 +92,6 @@ export default function EstimateNewPage() {
     vehicleRegNo: presetVehicle ? presetVehicle.regNo : '',
     odometer: presetOdometer,
   }
-  return <EstimateForm initial={initial} presetCustomer={presetCustomer} presetVehicle={presetVehicle} lockCustomer={Boolean(presetCustomer && customerIdParam)} lockVehicle={Boolean(presetVehicle && vehicleIdParam)} />
+  const fromJob = Boolean(jobCardIdParam)
+  return <EstimateForm initial={initial} presetCustomer={presetCustomer} presetVehicle={presetVehicle} lockCustomer={Boolean(presetCustomer && (customerIdParam || fromJob))} lockVehicle={Boolean(presetVehicle && (vehicleIdParam || fromJob))} />
 }

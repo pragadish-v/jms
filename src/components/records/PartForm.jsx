@@ -36,6 +36,7 @@ export default function PartForm({ partId = '', initial }) {
     const value = event.target.value
     setValues((current) => ({ ...current, [key]: value }))
     setSaveError('')
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
   const save = async () => {

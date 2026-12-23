@@ -45,6 +45,7 @@ export default function VehicleForm({ vehicleId = '', initial, presetCustomer = 
     setValues((current) => ({ ...current, [key]: value }))
     setSaveError('')
     if (duplicateId) setDuplicateId('')
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
   const setCustomer = (customer) => {

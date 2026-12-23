@@ -123,6 +123,12 @@ export default function JobCardDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{t(`jobs.status.${jobCard.status}`)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/estimates/new?job=${jobCard.id}`} className={`${PRIMARY} flex-1 sm:flex-none`}>
+            {t('jobs.createEstimate')}
+          </Link>
+          <Link to={`/invoices/new?job=${jobCard.id}`} className={`${PRIMARY} flex-1 sm:flex-none`}>
+            {t('jobs.createBill')}
+          </Link>
           <Link to={`/jobs/${jobCard.id}/edit`} className={`${SECONDARY} flex-1 sm:flex-none`}>
             <Pencil className="h-4 w-4" aria-hidden="true" />
             {t('jobs.edit')}

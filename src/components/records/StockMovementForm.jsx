@@ -35,6 +35,7 @@ export default function StockMovementForm({ partId, onSaved, onCancel }) {
     const value = event.target.value
     setValues((current) => ({ ...current, [key]: value }))
     setSaveError('')
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
   const save = async () => {

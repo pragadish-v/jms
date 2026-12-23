@@ -29,7 +29,7 @@ const SECONDARY =
 
 // Desktop item table: one grid template for the header and every item row.
 // # | Description | Category | Qty | Rate | Amount | GST % | No charge | Delete
-const ITEM_COLS = '2rem minmax(14rem, 1fr) 9rem 4.5rem 6.75rem 8.75rem 5rem 7rem 2.5rem'
+const ITEM_COLS = '1.5rem minmax(10rem, 1fr) 7rem 4rem 5.5rem 6.5rem 4.5rem 5rem 2.5rem'
 const ITEM_ROW = 'grid items-center gap-x-2'
 
 const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }
@@ -378,8 +378,8 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                 </div>
                 {errors[`items.${gi}.heading`] && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{t(errors[`items.${gi}.heading`])}</p>}
 
-                {/* Mobile (below 768px): stacked item cards */}
-                <div className="mt-3 space-y-3 md:hidden">
+                {/* Stacked item cards below 1280px, where the table would scroll sideways */}
+                <div className="mt-3 space-y-3 xl:hidden">
                   {(group.lines || []).map((line, li) => {
                     const computed = (totals.items[gi] && totals.items[gi].lines && totals.items[gi].lines[li]) || {}
                     const noCharge = isNoChargeLine(line)
@@ -480,9 +480,9 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                   </button>
                 </div>
 
-                {/* Desktop (768px and up): shared grid table */}
-                <div className="mt-3 hidden overflow-x-auto md:block">
-                  <div className="min-w-[63.5rem]" role="table" aria-label={t('estimates.form.items')}>
+                {/* Laptop and desktop (1280px and up): shared grid table */}
+                <div className="mt-3 hidden overflow-x-auto xl:block">
+                  <div className="min-w-[52rem]" role="table" aria-label={t('estimates.form.items')}>
                     <div
                       role="row"
                       style={{ gridTemplateColumns: ITEM_COLS }}
@@ -592,7 +592,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                   <button
                     type="button"
                     onClick={() => addLine(gi)}
-                    className="hidden min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-800 hover:bg-brand-50 md:inline-flex"
+                    className="hidden min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-brand-800 hover:bg-brand-50 xl:inline-flex"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" /> {t('estimates.form.addLine')}
                   </button>

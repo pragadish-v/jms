@@ -248,9 +248,12 @@ export default function CustomerDetailPage() {
                   <li key={estimate.id} className="px-4 py-3 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-900">
+                        <Link
+                          to={`/estimates/${estimate.id}`}
+                          className="block truncate text-sm font-medium text-brand-800 hover:underline"
+                        >
                           {estimate.estimateNo || t('records.noNumber')}
-                        </p>
+                        </Link>
                         <p className="text-xs text-slate-500">
                           {formatDate(docDateValue(estimate))}
                         </p>
@@ -277,9 +280,12 @@ export default function CustomerDetailPage() {
                 <li key={invoice.id} className="px-4 py-3 sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
+                      <Link
+                        to={`/invoices/${invoice.id}`}
+                        className="block truncate text-sm font-medium text-brand-800 hover:underline"
+                      >
                         {invoice.invoiceNo || t('records.noNumber')}
-                      </p>
+                      </Link>
                       <p className="text-xs text-slate-500">
                         {formatDate(docDateValue(invoice))}
                       </p>
@@ -313,7 +319,7 @@ export default function CustomerDetailPage() {
                       </p>
                       <p className="text-xs text-slate-500">
                         {formatDate(docDateValue(payment))}
-                        {payment.method ? ` · ${payment.method}` : ''}
+                        {payment.method ? ` · ${t(`invoices.payment.method.${payment.method}`)}` : ''}
                       </p>
                     </div>
                     <p className="text-sm font-medium text-slate-900">

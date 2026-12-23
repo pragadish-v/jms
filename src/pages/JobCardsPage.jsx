@@ -84,11 +84,11 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         {hasNotes(job.serviceNotes) ? (
           <p className="line-clamp-2 text-xs leading-5 text-slate-600">{job.serviceNotes}</p>
         ) : (
-          <p className="text-xs italic text-slate-400">No service notes added</p>
+          <p className="text-xs italic text-slate-400">{t('jobs.noServiceNotes')}</p>
         )}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-slate-500">
           {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
         </span>
@@ -100,10 +100,10 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
             {t('jobs.edit')}
           </Link>
           <Link
-            to="/estimates/new"
+            to={`/estimates/new?job=${job.id}`}
             className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
           >
-            Create Estimate
+            {t('jobs.createEstimate')}
           </Link>
           {digits ? (
             <>

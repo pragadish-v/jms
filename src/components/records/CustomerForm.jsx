@@ -40,6 +40,7 @@ export default function CustomerForm({ customerId = '', initial }) {
     setValues((current) => ({ ...current, [key]: value }))
     setSaveError('')
     if (duplicateId) setDuplicateId('')
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
   const save = async () => {

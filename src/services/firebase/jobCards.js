@@ -66,6 +66,9 @@ export async function createJobCard(input, userEmail) {
   let jobCardNo = ''
   let customerName = data.customerName
   let vehicleRegNo = data.vehicleRegNo
+  let customerPhone = ''
+  let vehicleMake = ''
+  let vehicleModel = ''
 
   await runTransaction(db, async (transaction) => {
     // Reads first.
@@ -83,6 +86,9 @@ export async function createJobCard(input, userEmail) {
     }
     customerName = customer.name || data.customerName
     vehicleRegNo = vehicle.regNo || data.vehicleRegNo
+    customerPhone = customer.mobile || ''
+    vehicleMake = vehicle.make || ''
+    vehicleModel = vehicle.model || ''
 
     const settings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
     const nextSerial = counterSnap.exists() ? Number(counterSnap.data().value || 0) + 1 : 1
@@ -98,7 +104,10 @@ export async function createJobCard(input, userEmail) {
       ...data,
       customerName,
       customerNameLower: normalizeName(customerName).toLowerCase(),
+      customerPhone,
       vehicleRegNo,
+      vehicleMake,
+      vehicleModel,
       jobCardNo,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -120,7 +129,7 @@ export async function createJobCard(input, userEmail) {
     }
   })
 
-  return { id: jobCardRef.id, jobCardNo, ...data, customerName, vehicleRegNo }
+  return { id: jobCardRef.id, jobCardNo, ...data, customerName, customerPhone, vehicleRegNo, vehicleMake, vehicleModel }
 }
 
 export async function updateJobCard(jobCardId, patch, userEmail) {
@@ -158,6 +167,9 @@ export async function updateJobCard(jobCardId, patch, userEmail) {
 
     const customerName = customer.name || data.customerName
     const vehicleRegNo = vehicle.regNo || data.vehicleRegNo
+    const customerPhone = customer.mobile || ''
+    const vehicleMake = vehicle.make || ''
+    const vehicleModel = vehicle.model || ''
 
     // Writes after.
     // Write the full record so strict rules are satisfied even for a status change.
@@ -166,8 +178,11 @@ export async function updateJobCard(jobCardId, patch, userEmail) {
       customerId: data.customerId,
       customerName,
       customerNameLower: normalizeName(customerName).toLowerCase(),
+      customerPhone,
       vehicleId: data.vehicleId,
       vehicleRegNo,
+      vehicleMake,
+      vehicleModel,
       complaint: data.complaint,
       odometer: data.odometer,
       fuelLevel: data.fuelLevel,

@@ -211,7 +211,8 @@ service cloud.firestore {
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
           'jobCardNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'complaint', 'odometer', 'fuelLevel',
+          'customerPhone', 'vehicleId', 'vehicleRegNo', 'vehicleMake', 'vehicleModel',
+          'complaint', 'odometer', 'fuelLevel',
           'status', 'inspectionNotes', 'serviceNotes',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
@@ -220,6 +221,9 @@ service cloud.firestore {
           'vehicleId', 'vehicleRegNo', 'complaint', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
+        && (!request.resource.data.keys().hasAny(['customerPhone']) || isOptionalText(request.resource.data.customerPhone, 20))
+        && (!request.resource.data.keys().hasAny(['vehicleMake']) || isOptionalText(request.resource.data.vehicleMake, 80))
+        && (!request.resource.data.keys().hasAny(['vehicleModel']) || isOptionalText(request.resource.data.vehicleModel, 80))
         && isText(request.resource.data.jobCardNo, 40)
         && request.resource.data.customerId is string
         && request.resource.data.customerId.size() > 0
@@ -252,10 +256,14 @@ service cloud.firestore {
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
           'jobCardNo', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'complaint', 'odometer', 'fuelLevel',
+          'customerPhone', 'vehicleId', 'vehicleRegNo', 'vehicleMake', 'vehicleModel',
+          'complaint', 'odometer', 'fuelLevel',
           'status', 'inspectionNotes', 'serviceNotes',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
+        && (!request.resource.data.keys().hasAny(['customerPhone']) || isOptionalText(request.resource.data.customerPhone, 20))
+        && (!request.resource.data.keys().hasAny(['vehicleMake']) || isOptionalText(request.resource.data.vehicleMake, 80))
+        && (!request.resource.data.keys().hasAny(['vehicleModel']) || isOptionalText(request.resource.data.vehicleModel, 80))
         && isText(request.resource.data.jobCardNo, 40)
         && request.resource.data.customerId is string
         && request.resource.data.customerId.size() > 0
