@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ReceiptIndianRupee, FileMinus, Download, Share2, FileText, MessageCircle } from 'lucide-react'
+import { ArrowLeft, ReceiptIndianRupee, FileMinus, Download, Share2, FileText, MessageCircle, Printer } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
@@ -82,6 +82,7 @@ export default function InvoiceDetailPage() {
   const [paying, setPaying] = useState(false)
   const [downloadingInvoice, setDownloadingInvoice] = useState(false)
   const [sharingInvoice, setSharingInvoice] = useState(false)
+  const [printingInvoice, setPrintingInvoice] = useState(false)
   const [receiptBusy, setReceiptBusy] = useState('')
 
   const [credit, setCredit] = useState({ amount: '', date: TODAY, reason: '' })
@@ -139,7 +140,7 @@ export default function InvoiceDetailPage() {
   }
 
   const downloadInvoicePdf = async () => {
-    if (!invoice || downloadingInvoice) return
+    if (!invoice || downloadingInvoice || sharingInvoice || printingInvoice) return
     setDownloadingInvoice(true)
     try {
       saveFile(await buildInvoiceFile())
@@ -151,8 +152,49 @@ export default function InvoiceDetailPage() {
     }
   }
 
+  const printInvoicePdf = async () => {
+    if (!invoice || printingInvoice || sharingInvoice || downloadingInvoice) return
+    setPrintingInvoice(true)
+    try {
+      const file = await buildInvoiceFile()
+      const url = URL.createObjectURL(file)
+      const frame = document.createElement('iframe')
+      frame.setAttribute('aria-hidden', 'true')
+      frame.style.position = 'fixed'
+      frame.style.width = '0'
+      frame.style.height = '0'
+      frame.style.border = '0'
+      frame.style.visibility = 'hidden'
+      frame.onload = () => {
+        try {
+          const win = frame.contentWindow
+          if (win) {
+            win.focus()
+            win.print()
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (err) {
+          console.error('Invoice print failed:', err)
+          window.open(url, '_blank', 'noopener,noreferrer')
+        }
+        window.setTimeout(() => {
+          frame.remove()
+          URL.revokeObjectURL(url)
+        }, 60000)
+      }
+      frame.src = url
+      document.body.appendChild(frame)
+    } catch (err) {
+      console.error('Invoice PDF failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.printFailed'))
+    } finally {
+      setPrintingInvoice(false)
+    }
+  }
+
   const shareInvoicePdf = async () => {
-    if (!invoice || sharingInvoice || downloadingInvoice) return
+    if (!invoice || sharingInvoice || downloadingInvoice || printingInvoice) return
     setSharingInvoice(true)
     try {
       const file = await buildInvoiceFile()
@@ -317,10 +359,13 @@ export default function InvoiceDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void shareInvoicePdf()} disabled={sharingInvoice || downloadingInvoice} className={PRIMARY}>
+          <button type="button" onClick={() => void shareInvoicePdf()} disabled={sharingInvoice || downloadingInvoice || printingInvoice} className={PRIMARY}>
             <Share2 className="h-4 w-4" /> {sharingInvoice ? t('records.loading') : t('invoices.sharePdf')}
           </button>
-          <button type="button" onClick={() => void downloadInvoicePdf()} disabled={downloadingInvoice || sharingInvoice} className={SECONDARY}>
+          <button type="button" onClick={() => void printInvoicePdf()} disabled={printingInvoice || sharingInvoice || downloadingInvoice} className={SECONDARY}>
+            <Printer className="h-4 w-4" /> {printingInvoice ? t('records.loading') : t('invoices.print')}
+          </button>
+          <button type="button" onClick={() => void downloadInvoicePdf()} disabled={downloadingInvoice || sharingInvoice || printingInvoice} className={SECONDARY}>
             <Download className="h-4 w-4" /> {downloadingInvoice ? t('records.loading') : t('invoices.downloadPdf')}
           </button>
         </div>

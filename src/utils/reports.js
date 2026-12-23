@@ -9,6 +9,8 @@ import { t } from '../i18n/index.js'
 
 export const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'thisFY', 'custom']
 export const METHOD_ORDER = ['cash', 'upi', 'card', 'bank', 'cheque', 'other']
+export const REPORT_BILL_TYPES = ['', 'gst', 'non_gst']
+export const REPORT_PAYMENT_STATUSES = ['', 'unpaid', 'partial', 'paid']
 
 const r2 = (value) => Math.round((Number(value) || 0) * 100) / 100
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
@@ -321,6 +323,46 @@ export function summarizeBillTypes(invoices = []) {
   return [rows.gst, rows.non_gst]
 }
 
+// Report filters for bill type (GST / non-GST) and payment status.
+export function normalizeReportFilters({ billType = '', status = '' } = {}) {
+  return {
+    billType: REPORT_BILL_TYPES.includes(billType) ? billType : '',
+    status: REPORT_PAYMENT_STATUSES.includes(status) ? status : '',
+  }
+}
+
+// Saved invoice status, with a fallback for old invoices that have no status.
+export function invoiceReportStatus(invoice) {
+  const saved = String((invoice && invoice.status) || '').trim()
+  if (saved && REPORT_PAYMENT_STATUSES.includes(saved)) return saved
+  const balance = num(invoice && invoice.balance)
+  const paid = num(invoice && invoice.paidAmount)
+  if (balance <= 0) return 'paid'
+  if (paid > 0) return 'partial'
+  return 'unpaid'
+}
+
+// Keep only invoices that match the chosen bill type and payment status.
+export function filterInvoicesForReport(invoices = [], filters = {}) {
+  const { billType, status } = normalizeReportFilters(filters)
+  return (Array.isArray(invoices) ? invoices : []).filter((invoice) => {
+    if (!invoice) return false
+    const type = invoice.billType === 'non_gst' ? 'non_gst' : 'gst'
+    if (billType && type !== billType) return false
+    if (status && invoiceReportStatus(invoice) !== status) return false
+    return true
+  })
+}
+
+// Labels shown in the report screen, PDF and Excel for the active filters.
+export function reportFilterLabels(billType = '', status = '') {
+  const filters = normalizeReportFilters({ billType, status })
+  return {
+    billType: filters.billType ? billTypeLabel(filters.billType) : t('reports.filter.allBills'),
+    status: filters.status ? invoiceStatusLabel(filters.status) : t('reports.filter.allStatuses'),
+  }
+}
+
 // Build the full report from raw records. Paid, received and credited values
 // are filtered to the date range. Outstanding uses all open invoices.
 // When showCreditNotes is false, credit notes are left out of the report and
@@ -328,9 +370,11 @@ export function summarizeBillTypes(invoices = []) {
 export function buildReport(
   { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [], customers = [] } = {},
   { from = '', to = '' } = {},
-  { showCreditNotes = true } = {},
+  { showCreditNotes = true, billType = '', status = '' } = {},
 ) {
+  const filters = normalizeReportFilters({ billType, status })
   const rangeInvoices = filterByDate(invoices, from, to)
+  const filteredInvoices = filterInvoicesForReport(rangeInvoices, filters)
   const rangePayments = filterByDate(payments, from, to)
   const rangeCredits = showCreditNotes !== false ? filterByDate(creditNotes, from, to) : []
   const gstinById = {}
@@ -340,15 +384,17 @@ export function buildReport(
   return {
     from,
     to,
+    billType: filters.billType,
+    status: filters.status,
     showCreditNotes: showCreditNotes !== false,
     revenue: summarizeRevenue({
-      invoices: rangeInvoices,
+      invoices: filteredInvoices,
       payments: rangePayments,
       creditNotes: rangeCredits,
     }),
-    invoiceDetails: summarizeInvoiceDetails(rangeInvoices, gstinById),
-    billTypes: summarizeBillTypes(rangeInvoices),
-    tax: summarizeTax(rangeInvoices),
+    invoiceDetails: summarizeInvoiceDetails(filteredInvoices, gstinById),
+    billTypes: summarizeBillTypes(filteredInvoices),
+    tax: summarizeTax(filteredInvoices),
     creditNoteList: showCreditNotes !== false ? summarizeCreditNoteList(rangeCredits) : [],
     methods: summarizeByMethod(rangePayments),
     outstanding: summarizeOutstanding(outstanding),
@@ -384,6 +430,10 @@ export function buildReportXlsx(report) {
   rows.push([cell(t('reports.period'), S.bold), cell(`${data.from} to ${data.to}`)])
   if (data.generatedAt) rows.push([cell(t('reports.generated'), S.bold), cell(data.generatedAt)])
   if (data.generatedBy) rows.push([cell(t('reports.generatedBy'), S.bold), cell(data.generatedBy)])
+  const filterLabels = reportFilterLabels(data.billType, data.status)
+  rows.push([cell(t('reports.billType'), S.bold), cell(filterLabels.billType)])
+  rows.push([cell(t('reports.paymentStatus'), S.bold), cell(filterLabels.status)])
+  rows.push({ cells: [cell(t('reports.auditorNote'), S.wrap)], span: true })
   rows.push([])
 
   rows.push(banner(t('reports.summary')))

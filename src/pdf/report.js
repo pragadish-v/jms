@@ -14,7 +14,7 @@ import {
   drawPin,
 } from './estimate.js'
 import { formatDate, formatIndianNumber } from '../utils/format.js'
-import { countText, paymentMethodLabel, reportAmountText } from '../utils/reports.js'
+import { countText, paymentMethodLabel, reportAmountText, reportFilterLabels } from '../utils/reports.js'
 import { t } from '../i18n/index.js'
 
 const PAGE_W = 210
@@ -158,11 +158,24 @@ export async function generateReportPdf(report, settings) {
   const header = await drawHeader(doc, settings, 'invoice')
   let y = header.bottomY
 
-  y = drawTitleBar(doc, font, y, t('reports.pdfTitle'), [
+  const filterLabels = reportFilterLabels(data.billType, data.status)
+  const labelRows = [
     [t('reports.from'), fromText],
     [t('reports.to'), toText],
     [t('reports.generated'), data.generatedAt || '\u2014'],
-  ]) + 1
+  ]
+  if (data.billType) labelRows.push([t('reports.billType'), filterLabels.billType])
+  if (data.status) labelRows.push([t('reports.paymentStatus'), filterLabels.status])
+  y = drawTitleBar(doc, font, y, t('reports.pdfTitle'), labelRows) + 1
+
+  // Clear note so the file is not treated as a GST return or filing.
+  doc.setFont(font, 'normal')
+  doc.setFontSize(7.4)
+  doc.setTextColor(...MUTED)
+  const noteLines = doc.splitTextToSize(t('reports.auditorNote'), CONTENT_W)
+  doc.text(noteLines, M, y + 2.2)
+  doc.setTextColor(0, 0, 0)
+  y += noteLines.length * 3.4 + 3
 
   const ensureSpace = (needed) => {
     if (y + needed > SAFE_BOTTOM) {

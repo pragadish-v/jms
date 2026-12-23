@@ -266,6 +266,73 @@ test('buildReportXlsx adds invoice details, tax summary and credit notes section
   assert.match(sheet, /reports\.taxSummary|Tax summary/)
 })
 
+test('buildReport filters invoices by bill type and payment status', () => {
+  const raw = {
+    invoices: [
+      {
+        id: 'g1', date: '2026-12-05', billType: 'gst', status: 'unpaid', taxTreatment: 'cgst_sgst',
+        gstByRate: [{ percent: 18, amount: 180 }], grandTotal: 1180, totalGst: 180,
+        paidAmount: 0, balance: 1180,
+      },
+      {
+        id: 'g2', date: '2026-12-06', billType: 'gst', status: 'partial', taxTreatment: 'cgst_sgst',
+        gstByRate: [{ percent: 18, amount: 180 }], grandTotal: 1180, totalGst: 180,
+        paidAmount: 400, balance: 780,
+      },
+      { id: 'n1', date: '2026-12-07', billType: 'non_gst', status: 'paid', grandTotal: 500, totalGst: 0, paidAmount: 500, balance: 0 },
+    ],
+    payments: [{ date: '2026-12-08', method: 'cash', amount: 900 }],
+    creditNotes: [{ date: '2026-12-09', amount: 50 }],
+  }
+  const range = { from: '2026-12-01', to: '2026-12-31' }
+
+  const nonGst = buildReport(raw, range, { billType: 'non_gst' })
+  assert.equal(nonGst.billType, 'non_gst')
+  assert.equal(nonGst.revenue.invoiceCount, 1)
+  assert.equal(nonGst.revenue.invoiced, 500)
+  assert.equal(nonGst.invoiceDetails.length, 1)
+  assert.equal(nonGst.invoiceDetails[0].id, 'n1')
+  assert.equal(nonGst.tax.rows.length, 0)
+  assert.equal(nonGst.revenue.received, 900)
+  assert.equal(nonGst.creditNoteList.length, 1)
+
+  const unpaid = buildReport(raw, range, { status: 'unpaid' })
+  assert.equal(unpaid.status, 'unpaid')
+  assert.equal(unpaid.revenue.invoiceCount, 1)
+  assert.equal(unpaid.invoiceDetails[0].id, 'g1')
+  assert.equal(unpaid.revenue.invoiced, 1180)
+
+  const gstPartial = buildReport(raw, range, { billType: 'gst', status: 'partial' })
+  assert.equal(gstPartial.invoiceDetails.length, 1)
+  assert.equal(gstPartial.invoiceDetails[0].id, 'g2')
+  assert.equal(gstPartial.tax.totals.cgst, 90)
+
+  // Unknown filter values fall back to showing all records.
+  const all = buildReport(raw, range, { billType: 'bad', status: 'bad' })
+  assert.equal(all.billType, '')
+  assert.equal(all.status, '')
+  assert.equal(all.invoiceDetails.length, 3)
+})
+
+test('buildReportXlsx writes the active filters and the auditor note', () => {
+  const report = buildReport(
+    {
+      invoices: [
+        { id: 'g1', date: '2026-12-05', billType: 'gst', status: 'partial', grandTotal: 1180, totalGst: 180 },
+      ],
+    },
+    { from: '2026-12-01', to: '2026-12-31' },
+    { billType: 'gst', status: 'partial' },
+  )
+  const sheet = new TextDecoder().decode(unzipSync(buildReportXlsx(report))['xl/worksheets/sheet1.xml'])
+  assert.match(sheet, /Bill type/)
+  assert.match(sheet, /Payment status/)
+  assert.match(sheet, /GST bill/)
+  assert.match(sheet, /Partly paid/)
+  assert.match(sheet, /not a GST return/)
+  assert.match(sheet, /Pending CA approval|pending CA approval/)
+})
+
 test('countText uses the singular form for one item', () => {
   assert.equal(countText('reports.invoiceCount', 1), '1 invoice')
   assert.equal(countText('reports.invoiceCount', 2), '2 invoices')

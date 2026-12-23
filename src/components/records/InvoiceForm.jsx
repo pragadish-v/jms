@@ -655,6 +655,8 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
             </div>
             <div className="flex justify-between gap-4"><span>{t('invoices.form.roundOff')}</span><span className="tabular-nums">{totals.roundOff.toFixed(2)}</span></div>
             <div className="flex justify-between gap-4 text-base font-bold text-slate-900"><span>{t('invoices.form.grandTotal')}</span><span className="tabular-nums">{totals.grandTotal.toFixed(2)}</span></div>
+            <div className="flex justify-between gap-4 text-slate-700"><span>{t('invoices.paid')}</span><span className="tabular-nums">0.00</span></div>
+            <div className="flex justify-between gap-4 font-semibold text-slate-900"><span>{t('invoices.balance')}</span><span className="tabular-nums">{totals.grandTotal.toFixed(2)}</span></div>
             {settings && settings.policies && settings.policies.showCategorySubtotals && (
               <>
                 <div className="mt-1 border-t border-slate-200 pt-1 text-sm font-semibold text-slate-900"><span>Of which:</span></div>

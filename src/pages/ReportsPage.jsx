@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download, FileSpreadsheet } from 'lucide-react'
+import { Download, FileSpreadsheet, Share2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
@@ -64,6 +64,8 @@ export default function ReportsPage() {
   const { settings } = useSettings()
   const [preset, setPreset] = useState('thisMonth')
   const [range, setRange] = useState(() => rangeForPreset('thisMonth'))
+  const [billTypeFilter, setBillTypeFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [raw, setRaw] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -104,7 +106,9 @@ export default function ReportsPage() {
   const showCreditNotes = !(
     settings && settings.tax && settings.tax.showCreditNotesSeparately === false
   )
-  const report = raw && valid ? buildReport(raw, range, { showCreditNotes }) : null
+  const report = raw && valid
+    ? buildReport(raw, range, { showCreditNotes, billType: billTypeFilter, status: statusFilter })
+    : null
   const creditNotesShown = !report || report.showCreditNotes
 
   const choosePreset = (value) => {
@@ -112,23 +116,59 @@ export default function ReportsPage() {
     if (value !== 'custom') setRange(rangeForPreset(value))
   }
 
+  const makeExcelFile = () => {
+    const bytes = buildReportXlsx({
+      ...report,
+      generatedAt: formatDateTime(new Date()),
+      generatedBy: email,
+      businessName,
+    })
+    const filename = reportFilename(range.from, range.to, 'xlsx')
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    return { blob, filename, file: new File([blob], filename, { type: blob.type }) }
+  }
+
   const exportExcel = () => {
     if (!report || exporting) return
     setExporting('xlsx')
     try {
-      const bytes = buildReportXlsx({
-        ...report,
-        generatedAt: formatDateTime(new Date()),
-        generatedBy: email,
-        businessName,
-      })
-      const blob = new Blob([bytes], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      })
-      saveBlob(blob, reportFilename(range.from, range.to, 'xlsx'))
+      const { blob, filename } = makeExcelFile()
+      saveBlob(blob, filename)
       showToast(t('reports.excelDone'))
     } catch (err) {
       console.error('Excel export failed:', err)
+      showToast(t('reports.exportFailed'))
+    } finally {
+      setExporting('')
+    }
+  }
+
+  // Share the Excel file directly on phones that support file share.
+  // Elsewhere (or if sharing fails), download it instead.
+  const shareExcel = async () => {
+    if (!report || exporting) return
+    setExporting('share')
+    try {
+      const { file, blob, filename } = makeExcelFile()
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({ files: [file], title: filename })
+          showToast(t('reports.excelShared'))
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+        }
+      }
+      saveBlob(blob, filename)
+      showToast(t('reports.excelDone'))
+    } catch (err) {
+      console.error('Excel share failed:', err)
       showToast(t('reports.exportFailed'))
     } finally {
       setExporting('')
@@ -176,6 +216,9 @@ export default function ReportsPage() {
           </button>
           <button type="button" onClick={exportExcel} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
             <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> {exporting === 'xlsx' ? t('records.loading') : t('reports.exportExcel')}
+          </button>
+          <button type="button" onClick={() => void shareExcel()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
+            <Share2 className="h-4 w-4" aria-hidden="true" /> {exporting === 'share' ? t('records.loading') : t('reports.shareExcel')}
           </button>
         </div>
       </div>
@@ -230,6 +273,34 @@ export default function ReportsPage() {
         {!valid && (
           <p className="mt-3 text-sm font-medium text-red-700" role="alert">{t('reports.invalidRange')}</p>
         )}
+        <div className="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2">
+          <FormField label={t('reports.billType')} htmlFor="report-bill-type">
+            <select
+              id="report-bill-type"
+              value={billTypeFilter}
+              onChange={(event) => setBillTypeFilter(event.target.value)}
+              className={inputClass(false)}
+            >
+              <option value="">{t('reports.filter.allBills')}</option>
+              <option value="gst">{t('reports.billType.gst')}</option>
+              <option value="non_gst">{t('reports.billType.non_gst')}</option>
+            </select>
+          </FormField>
+          <FormField label={t('reports.paymentStatus')} htmlFor="report-payment-status">
+            <select
+              id="report-payment-status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className={inputClass(false)}
+            >
+              <option value="">{t('reports.filter.allStatuses')}</option>
+              <option value="unpaid">{t('invoices.status.unpaid')}</option>
+              <option value="partial">{t('invoices.status.partial')}</option>
+              <option value="paid">{t('invoices.status.paid')}</option>
+            </select>
+          </FormField>
+        </div>
+        <div className="mt-3"><InfoNote>{t('reports.filterNote')}</InfoNote></div>
       </div>
 
       {!valid ? null : loading ? (
@@ -503,7 +574,8 @@ export default function ReportsPage() {
             )}
           </div>
 
-          <div className="mt-4">
+          <div className="mt-4 space-y-3">
+            <InfoNote>{t('reports.auditorNote')}</InfoNote>
             <InfoNote>{t('reports.note')}</InfoNote>
           </div>
         </>
