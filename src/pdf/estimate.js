@@ -42,7 +42,7 @@ function round2(value) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
 }
 
-const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries', tinkering: 'Tinkering', painting: 'Painting' }
+const CATEGORY_LABELS = { spares: 'Spare Parts', labour: 'Labour', machineries: 'Machinery', tinkering: 'Tinkering', painting: 'Painting' }
 
 function categoryLabel(value) {
   const key = String(value || '').toLowerCase()
@@ -696,9 +696,9 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   const categoryItems = (() => {
     const showAll = Boolean(policies.showCategorySubtotals)
     const items = [
-      ['Spares', round2(estimate.sparesSubtotal)],
+      ['Spare Parts', round2(estimate.sparesSubtotal)],
       ['Labour', round2(estimate.labourSubtotal)],
-      ['Machineries', round2(estimate.machineriesSubtotal)],
+      ['Machinery', round2(estimate.machineriesSubtotal)],
     ]
     const tink = round2(estimate.tinkeringSubtotal)
     const paint = round2(estimate.paintingSubtotal)
@@ -760,7 +760,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     doc.setTextColor(...NAVY)
     doc.setFont(font, 'normal')
     doc.setFontSize(10)
-    strong(doc, 'Pay by UPI', x + 28, y + 9)
+    strong(doc, 'Pay Using UPI', x + 28, y + 9)
     doc.setFontSize(7.4)
     doc.setTextColor(...MUTED)
     doc.text('Scan the QR code to pay', x + 28, y + 14)
@@ -927,7 +927,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     const sloganW = CONTENT_W - leftSlot - rightSlot
     let cx = M
     if (leftPresent) {
-      drawQrCard(cx, y, cardW, cardH, reviewImage, 'Rate Us on Google')
+      drawQrCard(cx, y, cardW, cardH, reviewImage, 'Give Us a Review')
       cx += cardW + gap
     }
     if (slogan && sloganW > 20) {
@@ -966,7 +966,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     }
     cx += sloganW + gap
     if (rightPresent) {
-      drawQrCard(cx, y, cardW, cardH, mapsImage, 'Find Us on Maps')
+      drawQrCard(cx, y, cardW, cardH, mapsImage, 'Find Our Location')
     }
     return cardH
   }

@@ -66,9 +66,9 @@ export default {
   'sync.hint.saving': 'Saving to the cloud...',
   'sync.hint.offline': 'No internet. You cannot save now. Connect and try again.',
 
-  'qr.upi': 'Pay by UPI',
-  'qr.review': 'Rate us on Google',
-  'qr.maps': 'Find us on Maps',
+  'qr.upi': 'Pay Using UPI',
+  'qr.review': 'Give Us a Review',
+  'qr.maps': 'Find Our Location',
   'qr.generating': 'Making QR...',
 
   'page.dashboard.desc': 'Search first, then today\'s summary, this month\'s totals, outstanding invoices, low stock and quick actions.',
@@ -484,7 +484,7 @@ export default {
   'settings.policies.estimateValidityDays': 'Default estimate validity (days)',
   'settings.policies.estimateValidityDaysHint': 'Days an estimate stays valid. Default 7.',
   'settings.policies.showCategorySubtotals': 'Show category subtotals',
-  'settings.policies.showCategorySubtotalsHint': 'Show Spares, Labour, Machineries, Tinkering and Painting subtotals on estimates and invoices.',
+  'settings.policies.showCategorySubtotalsHint': 'Show Spare Parts, Labour, Machinery, Tinkering and Painting subtotals on estimates and invoices.',
   'settings.policies.quotationFooter': 'Quotation footer',
   'settings.policies.paymentReceiptFooter': 'Payment receipt footer',
   'settings.policies.fieldHint': 'Leave empty if not needed.',
@@ -516,9 +516,9 @@ export default {
   'settings.services.confirmRemoveTitle': 'Remove service?',
   'settings.services.confirmRemoveText': 'This service is removed from the saved list. Existing estimates and invoices do not change.',
   'settings.services.removeConfirm': 'Remove',
-  'settings.services.categoryValue.spares': 'Spare parts',
+  'settings.services.categoryValue.spares': 'Spare Parts',
   'settings.services.categoryValue.labour': 'Labour',
-  'settings.services.categoryValue.machineries': 'Machineries',
+  'settings.services.categoryValue.machineries': 'Machinery',
   'settings.services.categoryValue.tinkering': 'Tinkering',
   'settings.services.categoryValue.painting': 'Painting',
 

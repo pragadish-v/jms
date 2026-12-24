@@ -46,7 +46,7 @@ const GREEN = [22, 122, 88]
 const COL = [9, 68, 22, 15, 24, 27, 21]
 const rupee = '\u20B9'
 
-const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries', tinkering: 'Tinkering', painting: 'Painting' }
+const CATEGORY_LABELS = { spares: 'Spare Parts', labour: 'Labour', machineries: 'Machinery', tinkering: 'Tinkering', painting: 'Painting' }
 
 function numberText(value) {
   const n = Number(value)
@@ -312,7 +312,7 @@ function drawTableSlice(doc, font, slice, y) {
       fontSize: 8.5,
       cellPadding: { top: 1.0, right: 1.6, bottom: 1.0, left: 1.6 },
       lineColor: [148, 163, 184],
-      lineWidth: 0.25,
+      lineWidth: 0.35,
       textColor: DARK,
       overflow: 'linebreak',
       valign: 'middle',
@@ -500,7 +500,7 @@ function drawUpiCard(doc, font, x, y, width, height, upiImage, upiId) {
   doc.setTextColor(...NAVY)
   doc.setFont(font, 'normal')
   doc.setFontSize(10)
-  strong(doc, 'Pay by UPI', x + 28, y + 9)
+  strong(doc, 'Pay Using UPI', x + 28, y + 9)
   doc.setFontSize(7.4)
   doc.setTextColor(...MUTED)
   doc.text('Scan the QR code to pay', x + 28, y + 14)
@@ -544,7 +544,7 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
   const sloganW = CONTENT_W - leftSlot - rightSlot
   let cx = M
   if (reviewImage) {
-    drawQrCard(doc, font, cx, y, cardW, cardH, reviewImage, 'Rate Us on Google')
+    drawQrCard(doc, font, cx, y, cardW, cardH, reviewImage, 'Give Us a Review')
     cx += cardW + gap
   }
   if (slogan && sloganW > 20) {
@@ -583,7 +583,7 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
   }
   cx += sloganW + gap
   if (mapsImage) {
-    drawQrCard(doc, font, cx, y, cardW, cardH, mapsImage, 'Find Us on Maps')
+    drawQrCard(doc, font, cx, y, cardW, cardH, mapsImage, 'Find Our Location')
   }
   return cardH
 }
@@ -596,9 +596,9 @@ function categoryItems(doc, font, source, policies) {
   const tink = round2(source.tinkeringSubtotal)
   const paint = round2(source.paintingSubtotal)
   const items = [
-    ['Spares', spares],
+    ['Spare Parts', spares],
     ['Labour', labour],
-    ['Machineries', mach],
+    ['Machinery', mach],
   ]
   if (showAll || tink !== 0) items.push(['Tinkering', tink])
   if (showAll || paint !== 0) items.push(['Painting', paint])
@@ -664,11 +664,11 @@ function drawFooters(doc, font, businessName, docNo) {
   for (let i = 1; i <= total; i += 1) {
     doc.setPage(i)
     doc.setDrawColor(...LINE)
-    doc.setLineWidth(0.3)
+    doc.setLineWidth(0.35)
     doc.line(M, FOOTER_LINE_Y, PAGE_W - M, FOOTER_LINE_Y)
     doc.setFont(font, 'normal')
     doc.setFontSize(7.6)
-    doc.setTextColor(...MUTED)
+    doc.setTextColor(...SLATE)
     doc.text(`${docNo}  \u00b7  ${businessName}`, M, FOOTER_TEXT_Y)
     doc.text(`Page ${i} of ${total}`, PAGE_W - M, FOOTER_TEXT_Y, { align: 'right' })
     doc.setTextColor(0, 0, 0)
