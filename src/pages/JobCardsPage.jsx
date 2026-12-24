@@ -47,7 +47,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/jobs/${job.id}`}
-          className="min-w-0 text-base font-bold tracking-tight text-brand-800 hover:underline"
+          className="inline-flex min-h-11 min-w-0 items-center text-base font-bold tracking-tight text-brand-800 hover:underline"
         >
           {job.jobCardNo || t('records.noNumber')}
         </Link>
@@ -55,7 +55,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
           value={job.status}
           disabled={isBusy}
           onChange={(event) => void onChangeStatus(job, event.target.value)}
-          className={`shrink-0 rounded-full border-0 px-2.5 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60`}
+          className={`min-h-10 shrink-0 rounded-full border-0 px-3 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60`}
           aria-label={t('jobs.changeStatus')}
         >
           {JOB_CARD_STATUSES.map((statusOption) => (
@@ -95,13 +95,13 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         <div className="flex items-center gap-1.5">
           <Link
             to={`/jobs/${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
           >
             {t('jobs.edit')}
           </Link>
           <Link
             to={`/estimates/new?job=${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
           >
             {t('jobs.createEstimate')}
           </Link>
@@ -252,7 +252,7 @@ export default function JobCardsPage() {
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
             aria-label="Clear search"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -290,7 +290,7 @@ export default function JobCardsPage() {
                     key={status}
                     type="button"
                     onClick={() => setSelectedStatus(status)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 transition whitespace-nowrap ${
+                    className={`inline-flex min-h-10 shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 transition whitespace-nowrap ${
                       active
                         ? 'bg-brand-800 text-white ring-brand-800'
                         : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'

@@ -115,7 +115,7 @@ export default function CustomerPicker({ id = 'customer-picker', selected, onCha
       )}
       <p className="mt-2 text-xs text-slate-500">
         {t('vehicles.form.customerAddHint')}{' '}
-        <Link to="/customers/new" className="font-medium text-brand-700 underline">
+        <Link to="/customers/new" className="py-1.5 font-medium text-brand-700 underline">
           {t('customers.new')}
         </Link>
       </p>

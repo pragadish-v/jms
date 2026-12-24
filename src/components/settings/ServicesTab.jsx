@@ -293,7 +293,7 @@ export default function ServicesTab() {
           <div className="space-y-4">
             {packages.map((pkg, packageIndex) => (
               <div key={pkg.id} className="rounded-2xl border border-slate-200 bg-white p-4">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <div className="sm:col-span-2">
                     <FormField label={t('settings.services.packagesName')} htmlFor={`pkg-name-${pkg.id}`} error={fieldError(errors, `packages.${packageIndex}.name`)} required>
                       <TextInput id={`pkg-name-${pkg.id}`} value={pkg.name} onChange={(e) => updatePackage(packageIndex, { name: e.target.value })} error={errors[`packages.${packageIndex}.name`]} maxLength={80} />
@@ -329,7 +329,7 @@ export default function ServicesTab() {
 
                       <div className="mt-3 space-y-3">
                         {group.lines.map((line, lineIndex) => (
-                          <div key={lineIndex} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-6">
+                          <div key={lineIndex} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 2xl:grid-cols-6">
                             <div className="sm:col-span-2">
                               <FormField label={t('settings.services.name')} htmlFor={`pkg-line-desc-${pkg.id}-${groupIndex}-${lineIndex}`} error={fieldError(errors, `packages.${packageIndex}.groups.${groupIndex}.lines.${lineIndex}.description`)}>
                                 <TextInput id={`pkg-line-desc-${pkg.id}-${groupIndex}-${lineIndex}`} value={line.description} onChange={(e) => updatePackageLine(packageIndex, groupIndex, lineIndex, { description: e.target.value })} error={errors[`packages.${packageIndex}.groups.${groupIndex}.lines.${lineIndex}.description`]} maxLength={200} />
@@ -348,7 +348,7 @@ export default function ServicesTab() {
                                 {rateOptions(line.taxPercent).map((rate) => <option key={`${rate.percent}-${rate.label}`} value={String(rate.percent)}>{rate.label}</option>)}
                               </select>
                             </FormField>
-                            <div className="flex items-end justify-end">
+                            <div className="flex items-end justify-end sm:col-span-2 2xl:col-span-1">
                               <button type="button" onClick={() => removePackageLine(packageIndex, groupIndex, lineIndex)} className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600" aria-label={t('settings.services.remove')}>
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -409,27 +409,31 @@ export default function ServicesTab() {
             {filteredCatalog.slice(0, catalogVisible).map((entry) => {
               const index = catalog.indexOf(entry)
               return (
-                <div key={entry.id} className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-6">
-                  <div className="sm:col-span-2">
-                    <FormField label={t('settings.services.name')} htmlFor={`cat-name-${entry.id}`} error={fieldError(errors, `catalog.${index}.name`)}>
-                      <TextInput id={`cat-name-${entry.id}`} value={entry.name} onChange={(e) => updateCatalog(index, { name: e.target.value })} error={errors[`catalog.${index}.name`]} maxLength={80} />
+                <div key={entry.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-6">
+                    <div className="sm:col-span-2">
+                      <FormField label={t('settings.services.name')} htmlFor={`cat-name-${entry.id}`} error={fieldError(errors, `catalog.${index}.name`)}>
+                        <TextInput id={`cat-name-${entry.id}`} value={entry.name} onChange={(e) => updateCatalog(index, { name: e.target.value })} error={errors[`catalog.${index}.name`]} maxLength={80} />
+                      </FormField>
+                    </div>
+                    <FormField label={t('settings.services.catalogGroup')} htmlFor={`cat-group-${entry.id}`}>
+                      <select id={`cat-group-${entry.id}`} value={entry.group} onChange={(e) => updateCatalog(index, { group: e.target.value })} className={inputClass(false)}>
+                        {CATALOG_GROUP_IDS.map((g) => <option key={g} value={g}>{t(`catalog.group.${g}`)}</option>)}
+                      </select>
                     </FormField>
+                    <FormField label={t('settings.services.category')} htmlFor={`cat-cat-${entry.id}`}>
+                      <select id={`cat-cat-${entry.id}`} value={entry.category} onChange={(e) => updateCatalog(index, { category: e.target.value })} className={inputClass(false)}>
+                        {SERVICE_CATEGORIES.map((c) => <option key={c} value={c}>{t(`settings.services.categoryValue.${c}`)}</option>)}
+                      </select>
+                    </FormField>
+                    <div className="sm:col-span-2 2xl:col-span-1">
+                      <FormField label={t('settings.services.price')} htmlFor={`cat-price-${entry.id}`} error={fieldError(errors, `catalog.${index}.defaultPrice`)}>
+                        <TextInput id={`cat-price-${entry.id}`} type="number" inputMode="decimal" min="0" step="0.01" value={entry.defaultPrice} onChange={(e) => updateCatalog(index, { defaultPrice: e.target.value })} error={errors[`catalog.${index}.defaultPrice`]} />
+                      </FormField>
+                    </div>
                   </div>
-                  <FormField label={t('settings.services.catalogGroup')} htmlFor={`cat-group-${entry.id}`}>
-                    <select id={`cat-group-${entry.id}`} value={entry.group} onChange={(e) => updateCatalog(index, { group: e.target.value })} className={inputClass(false)}>
-                      {CATALOG_GROUP_IDS.map((g) => <option key={g} value={g}>{t(`catalog.group.${g}`)}</option>)}
-                    </select>
-                  </FormField>
-                  <FormField label={t('settings.services.category')} htmlFor={`cat-cat-${entry.id}`}>
-                    <select id={`cat-cat-${entry.id}`} value={entry.category} onChange={(e) => updateCatalog(index, { category: e.target.value })} className={inputClass(false)}>
-                      {SERVICE_CATEGORIES.map((c) => <option key={c} value={c}>{t(`settings.services.categoryValue.${c}`)}</option>)}
-                    </select>
-                  </FormField>
-                  <FormField label={t('settings.services.price')} htmlFor={`cat-price-${entry.id}`} error={fieldError(errors, `catalog.${index}.defaultPrice`)}>
-                    <TextInput id={`cat-price-${entry.id}`} type="number" inputMode="decimal" min="0" step="0.01" value={entry.defaultPrice} onChange={(e) => updateCatalog(index, { defaultPrice: e.target.value })} error={errors[`catalog.${index}.defaultPrice`]} />
-                  </FormField>
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
+                  <div className="mt-2 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-2">
+                    <div className="w-24">
                       <FormField label={t('settings.services.tax')} htmlFor={`cat-tax-${entry.id}`}>
                         <select id={`cat-tax-${entry.id}`} value={String(entry.taxPercent)} onChange={(e) => updateCatalog(index, { taxPercent: e.target.value })} className={inputClass(false)}>
                           {rateOptions(entry.taxPercent).map((rate) => <option key={`${rate.percent}-${rate.label}`} value={String(rate.percent)}>{rate.label}</option>)}
@@ -469,8 +473,8 @@ export default function ServicesTab() {
               const options = rateOptions(service.taxPercent)
               return (
                 <div key={service.id} className={`rounded-2xl border p-4 ${service.active ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="sm:col-span-2 lg:col-span-1">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="sm:col-span-2 xl:col-span-1">
                       <FormField label={t('settings.services.name')} htmlFor={`service-name-${service.id}`} error={fieldError(errors, `${index}.name`)} required>
                         <TextInput id={`service-name-${service.id}`} value={service.name} onChange={(e) => updateService(index, { name: e.target.value })} error={errors[`${index}.name`]} maxLength={80} />
                       </FormField>

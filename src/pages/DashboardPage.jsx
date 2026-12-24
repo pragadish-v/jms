@@ -417,7 +417,7 @@ export default function DashboardPage() {
           <Card
             title={t('reports.outstandingTitle')}
             action={
-              <Link to="/invoices" className="text-sm font-medium text-brand-800 hover:underline">
+              <Link to="/invoices" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-800 hover:underline">
                 {t('dashboard.viewAllInvoices')}
               </Link>
             }
@@ -466,7 +466,7 @@ export default function DashboardPage() {
           <Card
             title={t('dashboard.lowStockTitle')}
             action={
-              <Link to="/parts" className="text-sm font-medium text-brand-800 hover:underline">
+              <Link to="/parts" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-800 hover:underline">
                 {t('dashboard.viewAllParts')}
               </Link>
             }
@@ -507,7 +507,7 @@ export default function DashboardPage() {
           <Card
             title={t('dashboard.recent')}
             action={
-              <Link to="/invoices" className="text-sm font-medium text-brand-800 hover:underline">
+              <Link to="/invoices" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-800 hover:underline">
                 {t('dashboard.viewAllInvoices')}
               </Link>
             }

@@ -93,7 +93,7 @@ export default function SettingsPage() {
           )}
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <div className="-mx-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:overflow-visible lg:px-0">
+            <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:overflow-visible lg:px-0">
               <div
                 role="tablist"
                 aria-label={t('settings.title')}

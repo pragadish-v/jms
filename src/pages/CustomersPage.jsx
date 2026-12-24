@@ -106,13 +106,13 @@ export default function CustomersPage() {
   return (
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             {t('customers.title')}
           </h1>
           <p className="mt-1 text-sm text-slate-600">{t('customers.subtitle')}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to="/customers/new" className={`${PRIMARY} flex-1 sm:flex-none`}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t('customers.new')}

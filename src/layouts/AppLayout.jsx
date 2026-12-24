@@ -75,12 +75,12 @@ export default function AppLayout() {
   )
 
   return (
-    <div className="min-h-screen bg-slate-50 md:flex">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white md:sticky md:top-0 md:flex md:h-screen">
+    <div className="min-h-screen bg-slate-50 lg:flex">
+      {/* Desktop sidebar (large screens only, so tablets keep the phone-style bars) */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
         <div className="flex items-center gap-3 px-5 py-5">
           {logo ? (
-            <img src={logo} alt="" className="h-11 w-auto max-w-[7.5rem] shrink-0 object-contain" />
+            <img src={logo} alt="" className="h-11 w-auto max-w-[5rem] shrink-0 object-contain" />
           ) : (
             <span
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-800 text-[10px] font-bold tracking-wide text-white select-none"
@@ -90,7 +90,7 @@ export default function AppLayout() {
             </span>
           )}
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{businessName}</p>
+            <p className="text-[13px] font-semibold leading-tight text-slate-900">{businessName}</p>
             <p className="truncate text-xs text-slate-500">{t('app.tagline')}</p>
           </div>
         </div>
@@ -115,7 +115,7 @@ export default function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 md:hidden">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
           {logo ? (
             <img src={logo} alt="" className="h-9 w-auto max-w-[6.5rem] shrink-0 object-contain" />
           ) : (
@@ -132,14 +132,14 @@ export default function AppLayout() {
           <SyncBadge className="ml-auto" />
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-36 md:px-8 md:py-8 md:pb-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-36 lg:px-8 lg:py-8 lg:pb-8">
           <Outlet />
         </main>
       </div>
 
       {/* Mobile bottom navigation */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
         aria-label="Main"
       >
         <div className="flex items-stretch">
@@ -178,7 +178,7 @@ export default function AppLayout() {
       {/* Mobile "More" sheet */}
       {moreOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end bg-slate-900/40 md:hidden"
+          className="fixed inset-0 z-40 flex items-end bg-slate-900/40 lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label={t('nav.more')}
