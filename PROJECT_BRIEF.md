@@ -614,3 +614,5 @@ Both agents must read this file before starting work and update it after finishi
 - 2026-12-24 (Buffy): Deployed commit `e3593b04` (refactor: remove CA confirmation workflow from Invoice & Tax settings). Command: `firebase deploy --only hosting,firestore:rules,firestore:indexes`. Live check: `/` returns 200 and live bundle `index-BTdjD0Nw.js` matches the local build. Tests before deploy: `npm test` 181 pass, `npm run build` pass.
 
 - 2026-12-24 (Buffy): Deployed commit `5579a48c` (stage1+stage2: 7mm margins, 186mm table width, unified 3-zone footer). Command: `firebase deploy --only hosting,firestore:rules,firestore:indexes`. Live check: `/` returns 200 and live bundle `index-BY1oZlqF.js` matches the local build. Tests before deploy: `npm test` 181 pass, `npm run build` pass.
+
+- 2026-12-24 (Buffy): Deployed commit `6d64c446` (full billing PDF redesign: 7mm margins, category columns, unified footer, HSN/SAC, default GST % per category). Live bundle `index-DdKzQo4l.js`. Tests 181 pass, build pass.
