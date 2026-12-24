@@ -21,10 +21,11 @@ const NAVY = [17, 39, 90]
 const BLUE = [37, 99, 235]
 const LIGHT_BLUE = [219, 234, 254]
 const PALE = [238, 244, 252]
-const LINE = [203, 213, 225]
-const SLATE = [51, 65, 85]
-const MUTED = [100, 116, 139]
-const DARK = [15, 23, 42]
+const LINE = [30, 41, 59]
+const SLATE = [30, 41, 59]
+const MUTED = [51, 65, 85]
+const DARK = [0, 0, 0]
+let DENSITY = 'normal'
 const GREEN = [22, 122, 88]
 
 const COL = [9, 68, 22, 15, 24, 27, 21] // # Description Category Qty Rate Amount GST = 186
@@ -252,18 +253,18 @@ export async function drawHeader(doc, settings, documentType) {
   const PT = 0.3527777778
 
   // Logo slot (left).
-  const logoBox = { id: 'logo', x: 12, y: 10, w: 36, h: 22, truncated: false }
+  const logoBox = { id: 'logo', x: 12, y: 8, w: 30, h: 16, truncated: false }
   addBox(logoBox)
   const logoAspect = logo ? await imageAspect(logo) : 1
   if (logo) {
-    let w = 36
-    let h = 22
-    if (logoAspect > 1) h = 36 / logoAspect
-    else w = 22 * logoAspect
+    let w = 30
+    let h = 16
+    if (logoAspect > 1) h = 30 / logoAspect
+    else w = 16 * logoAspect
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
-      doc.addImage(logo, fmt, 12 + (36 - w) / 2, 10 + (22 - h) / 2, w, h)
+      doc.addImage(logo, fmt, 12 + (30 - w) / 2, 8 + (16 - h) / 2, w, h)
     } catch {
       // Ignore a broken logo.
     }
@@ -272,22 +273,22 @@ export async function drawHeader(doc, settings, documentType) {
   // Vertical navy bar between the logo and the name.
   doc.setDrawColor(...NAVY)
   doc.setLineWidth(0.8)
-  doc.line(54.4, 9.5, 54.4, 35.5)
-  addBox({ id: 'divider', x: 54, y: 9.5, w: 0.8, h: 26, truncated: false })
+  doc.line(48, 7.5, 48, 23.5)
+  addBox({ id: 'divider', x: 47.6, y: 7.5, w: 0.8, h: 16, truncated: false })
 
-  const textX = 60.5
-  const textMaxW = 80.5
+  const textX = 53
+  const textMaxW = 82
 
   // Business name.
   doc.setTextColor(...NAVY)
   doc.setFont(font, 'normal')
-  doc.setFontSize(24)
+  doc.setFontSize(18)
   const rawName = String(profile.businessName || 'JMS CAR SERVICE').trim()
   const nameText = fitOneLine(doc, rawName, textMaxW)
   const nameTruncated = nameText.endsWith('...') || (rawName.length > 0 && nameText.replace(/\.\.\.$/, '').trim().length < rawName.length)
   const nameW = Math.min(doc.getTextWidth(nameText), textMaxW)
-  addBox({ id: 'businessName', x: textX, y: 20 - 24 * PT * 0.8, w: nameW, h: 24 * PT * 1.1, truncated: nameTruncated })
-  strong(doc, nameText, textX, 20)
+  addBox({ id: 'businessName', x: textX, y: 13 - 18 * PT * 0.8, w: nameW, h: 18 * PT * 1.0, truncated: nameTruncated })
+  strong(doc, nameText, textX, 13)
 
   // Contact rows under the name: address, phone, email.
   doc.setFont(font, 'normal')
@@ -297,9 +298,9 @@ export async function drawHeader(doc, settings, documentType) {
   const iconX = textX + 1.5
   const rowTextX = textX + 5.5
   const rowMaxW = textMaxW - 5.5
-  const rowLineH = 3.9
-  let rowY = 25.4
-  let lastBaseline = 20
+  const rowLineH = 3.4
+  let rowY = 17.5
+  let lastBaseline = 13
 
   if (profile.address) {
     const addrLines = wrapLines(doc, String(profile.address).trim(), rowMaxW, 2)
@@ -315,7 +316,7 @@ export async function drawHeader(doc, settings, documentType) {
       truncated: addrTrunc,
     })
     lastBaseline = rowY + (addrLines.length - 1) * rowLineH
-    rowY += (addrLines.length - 1) * rowLineH + 6.0
+    rowY += (addrLines.length - 1) * rowLineH + 4.2
   }
 
   if (profile.phone) {
@@ -324,7 +325,7 @@ export async function drawHeader(doc, settings, documentType) {
     doc.text(phoneText, rowTextX, rowY)
     addBox({ id: 'contactRow2Text', x: rowTextX, y: rowY - 9.2 * PT * 0.8, w: doc.getTextWidth(phoneText), h: 9.2 * PT * 1.1, truncated: false })
     lastBaseline = rowY
-    rowY += 6.0
+    rowY += 4.2
   }
 
   if (profile.email) {
@@ -341,7 +342,7 @@ export async function drawHeader(doc, settings, documentType) {
       truncated: emailTrunc,
     })
     lastBaseline = rowY + (emailLines.length - 1) * rowLineH
-    rowY += (emailLines.length - 1) * rowLineH + 6.0
+    rowY += (emailLines.length - 1) * rowLineH + 4.2
   }
 
   // Optional extra header line under the contact rows.
@@ -363,19 +364,19 @@ export async function drawHeader(doc, settings, documentType) {
       truncated: false,
     })
     lastBaseline = rowY + (extraLines.length - 1) * extraLineH
-    rowY += (extraLines.length - 1) * extraLineH + 6.0
+    rowY += (extraLines.length - 1) * extraLineH + 4.2
   }
 
   // GSTIN card on the right: navy GSTIN pill, number, rule, registered name.
-  const cardX = 144
-  const cardW = 54
-  const cardY = 8.5
+  const cardX = 140
+  const cardW = 58
+  const cardY = 7
   let cardBottom = 0
   if (showGstin) {
     const cardCentre = cardX + cardW / 2
     const regLines = regName ? wrapLines(doc, regName, cardW - 8, 2) : []
     const regTrunc = regLines.some((l) => String(l).endsWith('...'))
-    const cardH = regLines.length > 0 ? 27.6 + (regLines.length - 1) * 4.0 : 19.5
+    const cardH = regLines.length > 0 ? 22 + (regLines.length - 1) * 3.4 : 16
     doc.setFillColor(233, 241, 254)
     doc.setDrawColor(...LIGHT_BLUE)
     doc.setLineWidth(0.25)
@@ -398,7 +399,7 @@ export async function drawHeader(doc, settings, documentType) {
     doc.setFontSize(12.5)
     const gstText = fitOneLine(doc, gstinText, cardW - 8)
     const gstW = doc.getTextWidth(gstText)
-    const gstBaseline = cardY + 13.4
+    const gstBaseline = cardY + 13
     strong(doc, gstText, cardCentre - gstW / 2, gstBaseline)
     addBox({ id: 'gstin', x: cardCentre - gstW / 2, y: gstBaseline - 12.5 * PT * 0.8, w: gstW, h: 12.5 * PT * 1.1, truncated: false })
 
@@ -412,13 +413,13 @@ export async function drawHeader(doc, settings, documentType) {
       doc.setTextColor(...MUTED)
       const regLabel = 'Reg. name:'
       const regLabelW = doc.getTextWidth(regLabel)
-      doc.text(regLabel, cardCentre - regLabelW / 2, cardY + 20.9)
+      doc.text(regLabel, cardCentre - regLabelW / 2, cardY + 14.5)
 
       doc.setTextColor(...NAVY)
       doc.setFontSize(8.2)
-      const regFirst = cardY + 25.6
+      const regFirst = cardY + 17
       const regMaxW = cardW - 8
-      regLines.forEach((l, i) => strong(doc, l, cardCentre - doc.getTextWidth(l) / 2, regFirst + i * 4.0))
+      regLines.forEach((l, i) => strong(doc, l, cardCentre - doc.getTextWidth(l) / 2, regFirst + i * 3.4))
       addBox({
         id: 'registeredName',
         x: cardCentre - Math.min(regMaxW, Math.max(...regLines.map((l) => doc.getTextWidth(l)))) / 2,
@@ -432,7 +433,7 @@ export async function drawHeader(doc, settings, documentType) {
   }
 
   // Full-width navy rule under the header.
-  const ruleY = Math.max(lastBaseline + 3.9, cardBottom + 3.0)
+  const ruleY = Math.max(lastBaseline + 2.5, cardBottom + 2.0)
   doc.setDrawColor(...NAVY)
   doc.setLineWidth(0.5)
   doc.line(12, ruleY, 198, ruleY)
@@ -464,6 +465,7 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   const summary = buildPdfSummary(estimate, settings)
   const rows = buildPdfRows(estimate)
+  DENSITY = rows.length > 30 ? 'compact' : 'normal'
   const termsText = String(estimate.terms || policies.estimateFooter || policies.quotationFooter || '').trim()
 
   const customerName = (customer && customer.name) || estimate.customerName || ''
@@ -476,17 +478,21 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   const state = { y: 0 }
 
   function drawSlimHeader() {
-    doc.setFillColor(...NAVY)
-    doc.rect(0, 0, PAGE_W, 14, 'F')
+    doc.setFillColor(255, 255, 255)
+    doc.rect(0, 0, PAGE_W, 12, 'F')
+    doc.setDrawColor(...NAVY)
+    doc.setLineWidth(0.6)
+    doc.line(0, 12, PAGE_W, 12)
     doc.setFont(font, 'normal')
     doc.setFontSize(9)
-    doc.setTextColor(255, 255, 255)
-    strong(doc, businessName, M, 9)
+    doc.setTextColor(...NAVY)
+    strong(doc, businessName, M, 8)
     doc.setFontSize(8)
+    doc.setTextColor(...SLATE)
     const line = [estimate.estimateNo, customerName, vehicleReg].filter(Boolean).join('  ·  ')
-    doc.text(fitOneLine(doc, line, 90), PAGE_W - M, 9, { align: 'right' })
+    doc.text(fitOneLine(doc, line, 90), PAGE_W - M, 8, { align: 'right' })
     doc.setTextColor(0, 0, 0)
-    state.y = 20
+    state.y = 16
   }
 
   function drawTitleBar() {
@@ -496,28 +502,30 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
       ['Date', formatDate(estimate.date) || '\u2014'],
       ['Valid Till', formatDate(estimate.validTill) || '\u2014'],
     ]
-    const bandH = Math.max(16, 6.8 + labels.length * 4.4)
-    doc.setFillColor(...NAVY)
-    doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'F')
+    const bandH = Math.max(14, 6.0 + labels.length * 4.0)
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...NAVY)
+    doc.setLineWidth(1.2)
+    doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'FD')
 
     drawDocIcon(doc, M + 5, y + bandH / 2 - 3)
-    doc.setTextColor(255, 255, 255)
+    doc.setTextColor(...NAVY)
     doc.setFont(font, 'normal')
-    doc.setFontSize(16.5)
-    strong(doc, 'ESTIMATE / QUOTATION', M + 15, y + bandH / 2 + 2.6)
+    doc.setFontSize(15)
+    strong(doc, 'ESTIMATE / QUOTATION', M + 15, y + bandH / 2 + 2.2)
 
-    doc.setDrawColor(120, 145, 200)
-    doc.setLineWidth(0.4)
-    doc.line(M + 112, y + 4, M + 112, y + bandH - 4)
+    doc.setDrawColor(...NAVY)
+    doc.setLineWidth(0.6)
+    doc.line(M + 112, y + 3, M + 112, y + bandH - 3)
 
-    const rowStep = 4.4
-    let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.1
+    const rowStep = 4.0
+    let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.0
     doc.setFont(font, 'normal')
-    doc.setFontSize(8.2)
+    doc.setFontSize(8.0)
     labels.forEach(([label, value]) => {
-      doc.setTextColor(190, 208, 240)
+      doc.setTextColor(...MUTED)
       doc.text(label, M + 117, ly)
-      doc.setTextColor(255, 255, 255)
+      doc.setTextColor(...DARK)
       doc.text(fitOneLine(doc, String(value), 40), M + 147, ly)
       ly += rowStep
     })
@@ -606,26 +614,29 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   }
 
   function rowHeight(row) {
+    const compact = DENSITY === 'compact'
     doc.setFont(font, 'normal')
     if (row.type === 'group') {
-      doc.setFontSize(9)
+      doc.setFontSize(compact ? 8.2 : 9)
       const lines = doc.splitTextToSize(row.heading || ' ', COL[1] + COL[2] - 4).length
-      return Math.max(5.8, lines * 3.6 + 2.3)
+      return Math.max(compact ? 4.0 : 4.6, lines * (compact ? 3.0 : 3.2) + 1.6)
     }
-    doc.setFontSize(8.5)
+    doc.setFontSize(compact ? 7.2 : 8.0)
     const lines = doc.splitTextToSize(row.description || ' ', COL[1] - 3.2).length
-    return Math.max(5.8, lines * 3.6 + 2.3)
+    return Math.max(compact ? 3.6 : 4.2, lines * (compact ? 3.0 : 3.2) + 1.6)
   }
 
   function bodyFor(slice) {
+    const compact = DENSITY === 'compact'
+    const fs = compact ? 7.2 : 8.0
     return slice.map((row) => {
       if (row.type === 'group') {
         return [
-          { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold', halign: 'center' } },
-          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold' } },
+          { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'center' } },
+          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
-          { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: 9, fontStyle: 'bold', halign: 'right' } },
+          { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'right' } },
           { content: '', styles: { fillColor: LIGHT_BLUE } },
         ]
       }
@@ -643,23 +654,30 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   }
 
   function drawTableHeaderRow(y) {
-    doc.setFillColor(...NAVY)
-    doc.rect(M, y, CONTENT_W, 7.5, 'F')
+    const compact = DENSITY === 'compact'
+    const h = compact ? 6.0 : 6.6
+    doc.setFillColor(255, 255, 255)
+    doc.rect(M, y, CONTENT_W, h, 'F')
+    doc.setDrawColor(...NAVY)
+    doc.setLineWidth(0.6)
+    doc.rect(M, y, CONTENT_W, h, 'S')
     doc.setFont(font, 'bold')
-    doc.setFontSize(8.6)
-    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(compact ? 7.8 : 8.4)
+    doc.setTextColor(...NAVY)
     const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
     let x = M
     headers.forEach((label, i) => {
       const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
       const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
-      doc.text(label, tx, y + 5, { align })
+      doc.text(label, tx, y + h - 1.6, { align })
       x += COL[i]
     })
-    state.y = y + 7.5
+    doc.setTextColor(0, 0, 0)
+    state.y = y + h
   }
 
   function drawTableSlice(slice, y) {
+    const compact = DENSITY === 'compact'
     autoTable(doc, {
       startY: y,
       margin: { left: M, right: M, bottom: 0 },
@@ -668,10 +686,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
       body: bodyFor(slice),
       styles: {
         font,
-        fontSize: 8.5,
-        cellPadding: { top: 1.2, right: 1.6, bottom: 1.2, left: 1.6 },
-        lineColor: [241, 245, 249],
-        lineWidth: 0.15,
+        fontSize: compact ? 7.2 : 8.0,
+        cellPadding: { top: compact ? 0.6 : 0.9, right: 1.6, bottom: compact ? 0.6 : 0.9, left: 1.6 },
+        lineColor: LINE,
+        lineWidth: 0.25,
         textColor: DARK,
         overflow: 'linebreak',
         valign: 'middle',
@@ -714,7 +732,16 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     const heights = rows.map(rowHeight)
     let index = 0
     while (index < rows.length) {
-      const available = BOTTOM - reservedEnd - state.y
+      let available = BOTTOM - state.y
+      let usedAll = 0
+      let allFit = true
+      for (let k = index; k < rows.length; k += 1) {
+        usedAll += heights[k]
+        if (usedAll > available) { allFit = false; break }
+      }
+      if (allFit && usedAll + reservedEnd <= available) {
+        available = available - reservedEnd
+      }
       const slice = []
       let used = 0
       while (index < rows.length) {
@@ -724,7 +751,6 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
         index += 1
       }
       if (slice.length === 0 && index < rows.length) {
-        // force at least one row
         slice.push(rows[index])
         used += heights[index]
         index += 1
