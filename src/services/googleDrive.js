@@ -4,6 +4,7 @@
 
 import { GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth'
 import { auth } from './firebase/firebase.js'
+import { DRIVE_FILE_PREFIX } from '../utils/driveBackup.js'
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 
