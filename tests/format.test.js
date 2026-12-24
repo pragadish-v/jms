@@ -51,6 +51,9 @@ test('Mobile normalization and WhatsApp number', () => {
 
 test('Registration and name normalization', () => {
   assert.equal(normalizeRegNo('tn 09 ab-1234'), 'TN09AB1234')
+  assert.equal(normalizeRegNo('TN 09 DH 2007'), 'TN09DH2007')
+  assert.equal(normalizeRegNo('tn-09/dh.2007'), 'TN09DH2007')
+  assert.equal(normalizeRegNo(' tn_09 (dh) 2007 '), 'TN09DH2007')
   assert.equal(normalizeNameLower('  Ravi   Kumar '), 'ravi kumar')
 })
 

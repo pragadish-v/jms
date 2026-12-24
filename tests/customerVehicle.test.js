@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { normalizeRegNo } from '../src/utils/format.js'
 import {
   buildVehicleTimeline,
   customerLookupId,
@@ -14,6 +15,8 @@ import {
   parseVehicleSearch,
   planRegSuffixBackfill,
   prefixEnd,
+  planVehicleSearchBackfill,
+  regSearchTokens,
   regNoSuffix,
   regNoLast4,
   recordErrorMessage,
@@ -72,6 +75,9 @@ test('vehicle input is normalized: uppercase registration, lowercase make and mo
   })
   assert.equal(v.regNo, 'TN09AB1234')
   assert.equal(v.regNoLast4, '1234')
+  assert.ok(v.regSearchTokens.includes('TN09AB1234'))
+  assert.ok(v.regSearchTokens.includes('09AB'))
+  assert.equal(new Set(v.regSearchTokens).size, v.regSearchTokens.length)
   assert.equal(v.make, 'Maruti Suzuki')
   assert.equal(v.makeLower, 'maruti suzuki')
   assert.equal(v.model, 'SWIFT')
@@ -135,16 +141,93 @@ test('lookup IDs and prefix search ranges are deterministic', () => {
   assert.equal(prefixEnd(''), '\uf8ff')
 })
 
+test('registration search tokens cover every partial part of TN 09 DH 2007', () => {
+  const tokens = regSearchTokens('TN 09 DH 2007')
+  for (const part of ['TN09DH2007', 'TN09', '09DH', '09DH2007', 'DH2007', '2007', 'T', 'N09', 'DH20', '07']) {
+    assert.ok(tokens.includes(part), `missing token ${part}`)
+  }
+  assert.equal(tokens.length, new Set(tokens).size)
+  assert.deepEqual(regSearchTokens('tn-09/dh.2007'), regSearchTokens('TN09DH2007'))
+  assert.deepEqual(regSearchTokens(''), [])
+  assert.ok(regSearchTokens('TN09DH2007').length >= 50)
+  assert.ok(regSearchTokens('TN09DH2007').length <= (10 * 11) / 2)
+})
+
+test('every example input normalizes to a token of TN 09 DH 2007', () => {
+  const tokens = new Set(regSearchTokens('TN 09 DH 2007'))
+  for (const input of [
+    'TN09DH2007',
+    'TN 09 DH 2007',
+    'tn 09 dh 2007',
+    'TN09 DH2007',
+    '09DH2007',
+    'DH2007',
+    '2007',
+    'TN09',
+    'TN 09 DH',
+  ]) {
+    assert.ok(tokens.has(normalizeRegNo(input)), input)
+  }
+})
+
+test('multiple vehicles match one partial registration token', () => {
+  const vehicles = ['TN 09 DH 2007', 'TN 09 DH 2007', 'MH 12 AB 2007', 'TN 09 AB 1234'].map((regNo, index) => ({
+    id: `v${index}`,
+    regNo: normalizeRegNo(regNo),
+    regSearchTokens: regSearchTokens(regNo),
+  }))
+  const byPart = (term) => vehicles.filter((v) => v.regSearchTokens.includes(normalizeRegNo(term)))
+  assert.deepEqual(byPart('DH2007').map((v) => v.id), ['v0', 'v1'])
+  assert.deepEqual(byPart('2007').map((v) => v.id), ['v0', 'v1', 'v2'])
+  assert.deepEqual(byPart('TN09').map((v) => v.id), ['v0', 'v1', 'v3'])
+  assert.deepEqual(byPart('09DH2007').map((v) => v.id), ['v0', 'v1'])
+})
+
 test('last four search keeps leading zeros and ignores names', () => {
   assert.equal(regNoLast4('KL01AB0042'), '0042')
   assert.equal(regNoLast4('TN 09 AB 0042'), '0042')
   assert.equal(regNoLast4('AB12'), 'AB12')
   assert.equal(regNoLast4('AB1'), null)
   assert.equal(regNoLast4(''), null)
-  assert.deepEqual(parseVehiclePageSearch('0042'), { field: 'regNoLast4', value: '0042' })
-  assert.deepEqual(parseVehiclePageSearch('TN09AB0042'), { field: 'regNo', value: 'TN09AB0042' })
+  assert.deepEqual(parseVehiclePageSearch('0042'), {
+    token: '0042',
+    prefix: { field: 'regNoLast4', value: '0042', exact: true },
+  })
+  assert.deepEqual(parseVehiclePageSearch('2007'), {
+    token: '2007',
+    prefix: { field: 'regNoLast4', value: '2007', exact: true },
+  })
+  assert.deepEqual(parseVehiclePageSearch('200'), { token: '200', prefix: null })
+  assert.deepEqual(parseVehiclePageSearch('TN 09 DH'), {
+    token: 'TN09DH',
+    prefix: { field: 'regNo', value: 'TN09DH', exact: false },
+  })
+  assert.deepEqual(parseVehiclePageSearch('TN09AB0042'), {
+    token: 'TN09AB0042',
+    prefix: { field: 'regNo', value: 'TN09AB0042', exact: false },
+  })
   assert.equal(parseVehiclePageSearch('Ravi'), null)
   assert.equal(parseVehiclePageSearch('9876543210'), null)
+})
+
+test('search backfill plans both suffix and tokens and leaves valid rows alone', () => {
+  const tokens = regSearchTokens('KL01AB0042')
+  const plan = planVehicleSearchBackfill([
+    { id: 'v1', regNo: 'KL01AB0042' },
+    { id: 'v2', regNo: 'KL01AB0042', regNoLast4: '0042', regSearchTokens: tokens },
+    { id: 'v3', regNo: 'TN 09 DH 2007', regNoLast4: '2007' },
+    { id: 'v4', regNo: '' },
+    { id: 'v5', regNo: 'AB1' },
+  ])
+  assert.equal(plan.total, 5)
+  assert.deepEqual(plan.ok.map((row) => row.id), ['v2'])
+  assert.deepEqual(plan.updates.map((row) => row.id), ['v1', 'v3'])
+  assert.deepEqual(plan.updates[0].regNoLast4, '0042')
+  assert.ok(plan.updates[0].regSearchTokens.includes('DH2007') === false)
+  assert.deepEqual(plan.updates[1].regNoLast4, '2007')
+  assert.ok(plan.updates[1].regSearchTokens.includes('DH2007'))
+  assert.equal(plan.updates[1].regNo, 'TN09DH2007')
+  assert.deepEqual(plan.invalid.map((row) => [row.id, row.reason]), [['v4', 'missing'], ['v5', 'short']])
 })
 
 test('backfill plan lists updates and flags missing or short registrations', () => {
@@ -167,16 +250,19 @@ test('search parsing picks prefix fields without downloading a collection', () =
   assert.equal(parseVehicleSearch(''), null)
 
   const byReg = parseVehicleSearch('tn 09 ab')
-  assert.deepEqual(byReg[0], { field: 'regNo', value: 'TN09AB' })
-  assert.deepEqual(byReg[1], { field: 'makeLower', value: 'tn 09 ab' })
-  assert.deepEqual(byReg[2], { field: 'modelLower', value: 'tn 09 ab' })
+  assert.deepEqual(byReg[0], { field: 'regSearchTokens', value: 'TN09AB', array: true })
+  assert.deepEqual(byReg[1], { field: 'regNo', value: 'TN09AB' })
+  assert.deepEqual(byReg[2], { field: 'makeLower', value: 'tn 09 ab' })
+  assert.deepEqual(byReg[3], { field: 'modelLower', value: 'tn 09 ab' })
 
   const byModel = parseVehicleSearch('Swift')
-  assert.deepEqual(byModel[0], { field: 'regNo', value: 'SWIFT' })
-  assert.deepEqual(byModel[2], { field: 'modelLower', value: 'swift' })
+  assert.deepEqual(byModel[0], { field: 'regSearchTokens', value: 'SWIFT', array: true })
+  assert.deepEqual(byModel[1], { field: 'regNo', value: 'SWIFT' })
+  assert.deepEqual(byModel[3], { field: 'modelLower', value: 'swift' })
 
   const byLast4 = parseVehicleSearch('0042')
-  assert.deepEqual(byLast4[1], { field: 'regNoLast4', value: '0042' })
+  assert.deepEqual(byLast4[0], { field: 'regSearchTokens', value: '0042', array: true })
+  assert.deepEqual(byLast4[2], { field: 'regNoLast4', value: '0042' })
 })
 
 test('balances and outstanding totals come from invoice records', () => {

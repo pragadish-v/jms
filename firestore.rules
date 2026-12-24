@@ -130,20 +130,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Vehicle fields: regNo, make, makeLower, model, modelLower, year,
-    // customerId (owner), customerName (copy for lists), timestamps and emails.
+    // Vehicle fields: regNo, regNoLast4, regSearchTokens (all letter/number
+    // parts of regNo for substring search), make, makeLower, model, modelLower,
+    // year, customerId (owner), customerName (copy for lists), timestamps and emails.
     match /vehicles/{vehicleId} {
       allow read: if isAllowed();
       allow create: if isAllowed()
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
-          'regNo', 'regNoLast4', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'regNo', 'regNoLast4', 'regSearchTokens', 'make', 'makeLower', 'model', 'modelLower', 'year',
           'customerId', 'customerName',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.regNo is string
         && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
         && (!request.resource.data.keys().hasAny(['regNoLast4']) || request.resource.data.regNoLast4 == null || (request.resource.data.regNoLast4 is string && request.resource.data.regNoLast4.matches('^[A-Z0-9]{4}$')))
+        && (!request.resource.data.keys().hasAny(['regSearchTokens']) || (request.resource.data.regSearchTokens is list && request.resource.data.regSearchTokens.size() <= 210))
         && isText(request.resource.data.make, 80)
         && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
         && isText(request.resource.data.model, 80)
@@ -165,13 +167,14 @@ service cloud.firestore {
       allow update: if isAllowed()
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
-          'regNo', 'regNoLast4', 'make', 'makeLower', 'model', 'modelLower', 'year',
+          'regNo', 'regNoLast4', 'regSearchTokens', 'make', 'makeLower', 'model', 'modelLower', 'year',
           'customerId', 'customerName',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.regNo is string
         && request.resource.data.regNo.matches('^[A-Z0-9]{4,20}$')
         && (!request.resource.data.keys().hasAny(['regNoLast4']) || request.resource.data.regNoLast4 == null || (request.resource.data.regNoLast4 is string && request.resource.data.regNoLast4.matches('^[A-Z0-9]{4}$')))
+        && (!request.resource.data.keys().hasAny(['regSearchTokens']) || (request.resource.data.regSearchTokens is list && request.resource.data.regSearchTokens.size() <= 210))
         && isText(request.resource.data.make, 80)
         && isLowerOf(request.resource.data.makeLower, request.resource.data.make, 80)
         && isText(request.resource.data.model, 80)

@@ -5,6 +5,7 @@
 
 import {
   collection,
+  documentId,
   doc,
   getDoc,
   getDocs,
@@ -20,7 +21,6 @@ import { db } from './firebase.js'
 import {
   buildVehicleTimeline,
   normalizeVehicleInput,
-  parseRegSuffixSearch,
   parseVehiclePageSearch,
   parseVehicleSearch,
   prefixEnd,
@@ -183,27 +183,50 @@ export async function listVehicles({ pageSize = 20, cursor = null } = {}) {
   }
 }
 
-// Search by registration number, make or model prefix. When the term is
-// exactly 4 letters or numbers, also match regNoLast4 exactly (last 4 digits
-// of the registration number). Results are merged and limited to 20 vehicles.
+// Add the customer mobile to search result rows. One small query per 10
+// customer IDs (at most 2 queries for 20 results). No whole collection read.
+async function attachCustomerMobiles(items) {
+  if (!db || items.length === 0) return items
+  const ids = [...new Set(items.map((item) => item.customerId).filter(Boolean))]
+  const mobileById = {}
+  for (let index = 0; index < ids.length; index += 10) {
+    const chunk = ids.slice(index, index + 10)
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'customers'), where(documentId(), 'in', chunk)),
+      )
+      for (const customerDoc of snap.docs) {
+        mobileById[customerDoc.id] = (customerDoc.data() && customerDoc.data().mobile) || ''
+      }
+    } catch {
+      // Keep the vehicle rows even when the mobile lookup fails.
+    }
+  }
+  return items.map((item) => ({
+    ...item,
+    customerMobile: item.customerMobile || mobileById[item.customerId] || '',
+  }))
+}
+
+// Search by any part of the registration number, or by make or model prefix.
+// The normalized term is matched with array-contains on regSearchTokens, so
+// TN09, DH2007, 2007 and 09DH2007 all find TN09DH2007. Prefix queries stay as
+// a fallback for old vehicles without tokens. Results are merged and limited
+// to 20 vehicles, each with the customer mobile for display.
 export async function searchVehicles(term, { maxResults = 20 } = {}) {
   const parsed = parseVehicleSearch(term)
-  const suffix = parseRegSuffixSearch(term)
-  if (!parsed && !suffix) return []
-  const queries = (parsed || []).map(({ field, value }) =>
-    query(
-      vehiclesCol(),
-      where(field, '>=', value),
-      where(field, '<=', prefixEnd(value)),
-      orderBy(field),
-      limit(maxResults),
-    ),
+  if (!parsed) return []
+  const queries = parsed.map(({ field, value, array }) =>
+    array
+      ? query(vehiclesCol(), where(field, 'array-contains', value), limit(maxResults))
+      : query(
+          vehiclesCol(),
+          where(field, '>=', value),
+          where(field, '<=', prefixEnd(value)),
+          orderBy(field),
+          limit(maxResults),
+        ),
   )
-  if (suffix) {
-    queries.push(
-      query(vehiclesCol(), where('regNoLast4', '==', suffix), limit(maxResults)),
-    )
-  }
   const snaps = await Promise.allSettled(queries.map((q) => getDocs(q)))
   const seen = new Set()
   const out = []
@@ -214,32 +237,64 @@ export async function searchVehicles(term, { maxResults = 20 } = {}) {
       if (seen.has(vehicleDoc.id)) continue
       seen.add(vehicleDoc.id)
       out.push(toRecord(vehicleDoc))
-      if (out.length >= maxResults) return out
+      if (out.length >= maxResults) break
     }
+    if (out.length >= maxResults) break
   }
-  return out
+  return attachCustomerMobiles(out)
 }
 
-// One page of vehicles for Dashboard search. Four-character terms search the
-// last four characters (regNoLast4); longer terms search the regNo prefix.
-// Returns at most pageSize (20) records and a cursor for Load more.
+// One page of vehicles for Dashboard search. The normalized term uses an
+// indexed array-contains query (partial match at any position). On the first
+// page, a prefix query also adds old vehicles that have no tokens yet. Returns
+// at most pageSize (20) records and a cursor for Load more.
 export async function searchVehiclesPage(term, { pageSize = 20, cursor = null } = {}) {
   if (!db) return { items: [], cursor: null }
   const parsed = parseVehiclePageSearch(term)
   if (!parsed) return { items: [], cursor: null }
-  const base = query(
-    vehiclesCol(),
-    where(parsed.field, '>=', parsed.value),
-    where(parsed.field, '<=', prefixEnd(parsed.value)),
-    orderBy(parsed.field),
-  )
-  const page = cursor
-    ? query(base, startAfter(cursor), limit(pageSize))
-    : query(base, limit(pageSize))
-  const snap = await getDocs(page)
+  const tokenBase = query(vehiclesCol(), where('regSearchTokens', 'array-contains', parsed.token))
+  const tokenPage = cursor
+    ? query(tokenBase, startAfter(cursor), limit(pageSize))
+    : query(tokenBase, limit(pageSize))
+  const jobs = [getDocs(tokenPage)]
+  let prefixIndex = -1
+  if (!cursor && parsed.prefix) {
+    const prefixBase = parsed.prefix.exact
+      ? query(vehiclesCol(), where(parsed.prefix.field, '==', parsed.prefix.value))
+      : query(
+          vehiclesCol(),
+          where(parsed.prefix.field, '>=', parsed.prefix.value),
+          where(parsed.prefix.field, '<=', prefixEnd(parsed.prefix.value)),
+          orderBy(parsed.prefix.field),
+        )
+    prefixIndex = jobs.push(getDocs(query(prefixBase, limit(pageSize)))) - 1
+  }
+  const settled = await Promise.allSettled(jobs)
+  const tokenSnap = settled[0].status === 'fulfilled' ? settled[0].value : null
+  const prefixSnap =
+    prefixIndex >= 0 && settled[prefixIndex].status === 'fulfilled'
+      ? settled[prefixIndex].value
+      : null
+  const seen = new Set()
+  const records = []
+  const addDocs = (snap) => {
+    if (!snap) return
+    for (const vehicleDoc of snap.docs) {
+      if (records.length >= pageSize) break
+      if (seen.has(vehicleDoc.id)) continue
+      seen.add(vehicleDoc.id)
+      records.push(toRecord(vehicleDoc))
+    }
+  }
+  addDocs(tokenSnap)
+  addDocs(prefixSnap)
+  const cursorOut =
+    tokenSnap && tokenSnap.docs.length === pageSize
+      ? tokenSnap.docs[tokenSnap.docs.length - 1]
+      : null
   return {
-    items: snap.docs.map(toRecord),
-    cursor: snap.docs.length === pageSize ? snap.docs[snap.docs.length - 1] : null,
+    items: await attachCustomerMobiles(records),
+    cursor: cursorOut,
   }
 }
 

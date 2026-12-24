@@ -1,7 +1,9 @@
-// Backfill regNoLast4 on vehicles. Dry run by default; writes only with --apply.
+// Backfill regNoLast4 and regSearchTokens on vehicles. Dry run by default;
+// writes only with --apply.
 //
-// The app saves regNoLast4 on every new or edited vehicle. Old vehicles do not
-// have it yet, so last-4 search finds them only after this backfill.
+// The app saves both fields on every new or edited vehicle. Old vehicles do not
+// have them yet, so partial and last-4 search finds them only after this
+// backfill. Existing registration numbers are not changed.
 //
 // Setup: use the same Firebase web config as the app (VITE_FIREBASE_* values in
 // .env). Sign in with an allow-listed account. Do not save credentials in git.
@@ -29,7 +31,7 @@ import {
   startAfter,
   writeBatch,
 } from 'firebase/firestore'
-import { regNoSuffix } from '../src/utils/customerVehicle.js'
+import { planVehicleSearchBackfill } from '../src/utils/customerVehicle.js'
 
 const PAGE_SIZE = 50
 const WRITE_BATCH = 20
@@ -77,22 +79,6 @@ if (!email || !password) {
   process.exit(1)
 }
 
-// Returns null when the vehicle already has the right value.
-function planChange(vehicle) {
-  const expected = regNoSuffix(vehicle.regNo)
-  const has = Object.prototype.hasOwnProperty.call(vehicle, 'regNoLast4')
-  const current = has ? vehicle.regNoLast4 : undefined
-  if (has && current === expected) return null
-  return {
-    id: vehicle.id,
-    regNo: vehicle.regNo || '',
-    current: has ? String(current) : '(missing)',
-    value: expected,
-    expected: expected === null ? 'null' : expected,
-    shortRegNo: expected === null,
-  }
-}
-
 function readVehicle(docSnap) {
   return { id: docSnap.id, ...docSnap.data() }
 }
@@ -113,52 +99,49 @@ async function main() {
     // Read all vehicles first, so a read error changes nothing.
     const base = collection(db, 'vehicles')
     let cursor = null
-    let total = 0
-    let ok = 0
-    const changes = []
+    const vehicles = []
     for (;;) {
       const pageClauses = [orderBy(documentId())]
       if (cursor) pageClauses.push(startAfter(cursor))
       const snap = await getDocs(query(base, ...pageClauses, limit(PAGE_SIZE)))
-      for (const docSnap of snap.docs) {
-        total += 1
-        const change = planChange(readVehicle(docSnap))
-        if (change) changes.push(change)
-        else ok += 1
-      }
+      for (const docSnap of snap.docs) vehicles.push(readVehicle(docSnap))
       if (snap.docs.length < PAGE_SIZE) break
       cursor = snap.docs[snap.docs.length - 1]
     }
+    const plan = planVehicleSearchBackfill(vehicles)
+    const { updates, invalid, ok } = plan
 
     console.log(`Mode: ${APPLY ? 'APPLY (writes changes)' : 'DRY RUN (no writes)'}`)
-    console.log(`Vehicles read: ${total}. Already correct: ${ok}. To change: ${changes.length}.`)
-    for (const change of changes) {
+    console.log(`Vehicles read: ${plan.total}. Already correct: ${ok.length}. To change: ${updates.length}. Check manually: ${invalid.length}.`)
+    for (const item of updates) {
       console.log(
-        `- ${change.id} | ${change.regNo || '(no regNo)'} | regNoLast4: ${change.current} -> ${change.expected}${change.shortRegNo ? ' | short or missing regNo: check manually' : ''}`,
+        `- ${item.id} | ${item.regNo} | regNoLast4 ${item.changeLast4 ? 'set' : 'ok'} | regSearchTokens ${item.changeTokens ? `set (${item.regSearchTokens.length})` : 'ok'}`,
       )
+    }
+    for (const item of invalid) {
+      console.log(`- ${item.id} | ${item.regNo || '(no regNo)'} | ${item.reason} regNo: check manually`)
     }
 
     if (!APPLY) {
       console.log('Dry run only. Run again with --apply to write these changes.')
       return
     }
-    if (changes.length === 0) {
+    if (updates.length === 0) {
       console.log('Nothing to write.')
       return
     }
 
-    for (let i = 0; i < changes.length; i += WRITE_BATCH) {
-      const chunk = changes.slice(i, i + WRITE_BATCH)
+    for (let i = 0; i < updates.length; i += WRITE_BATCH) {
+      const chunk = updates.slice(i, i + WRITE_BATCH)
       const batch = writeBatch(db)
-      for (const change of chunk) {
-        batch.update(doc(db, 'vehicles', change.id), {
-          regNoLast4: change.value,
-          updatedAt: serverTimestamp(),
-          updatedBy: email,
-        })
+      for (const item of chunk) {
+        const fields = { updatedAt: serverTimestamp(), updatedBy: email }
+        if (item.changeLast4) fields.regNoLast4 = item.regNoLast4
+        if (item.changeTokens) fields.regSearchTokens = item.regSearchTokens
+        batch.update(doc(db, 'vehicles', item.id), fields)
       }
       await batch.commit()
-      console.log(`Wrote ${Math.min(i + WRITE_BATCH, changes.length)}/${changes.length} vehicles.`)
+      console.log(`Wrote ${Math.min(i + WRITE_BATCH, updates.length)}/${updates.length} vehicles.`)
     }
     console.log('Apply finished. Run the dry run again to confirm nothing is left.')
   } catch (err) {

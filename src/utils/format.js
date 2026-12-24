@@ -92,9 +92,10 @@ export function toWhatsAppNumber(value, countryCode = '91') {
   return mobile
 }
 
-// Registration numbers are stored uppercase without spaces or hyphens.
+// Registration numbers are stored uppercase with only letters and numbers.
+// Spaces, hyphens, dots, slashes and other formatting characters are removed.
 export function normalizeRegNo(value) {
-  return String(value ?? '').toUpperCase().replace(/[\s-]+/g, '')
+  return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
 // Names are also stored lowercase for prefix search.

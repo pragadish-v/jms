@@ -229,8 +229,9 @@ export default function CustomersPage() {
                           {item.regNo}
                         </span>
                         <span className="block truncate text-sm text-slate-600">
-                          {[item.make, item.model, item.year].filter(Boolean).join(' ')}
-                          {item.customerName ? ` · ${item.customerName}` : ''}
+                          {[[item.make, item.model, item.year].filter(Boolean).join(' '), item.customerName, item.customerMobile]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
                       </span>
                       <ChevronRight

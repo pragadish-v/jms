@@ -285,7 +285,9 @@ export default function DashboardPage() {
                     key={item.id}
                     to={item.customerId ? `/customers/${item.customerId}/activity?vehicle=${item.id}` : `/vehicles/${item.id}`}
                     title={item.regNo}
-                    sub={[item.customerName, item.make, item.model].filter(Boolean).join(' · ')}
+                    sub={[item.customerName, item.customerMobile, item.make, item.model]
+                      .filter(Boolean)
+                      .join(' · ')}
                   />
                 )}
               />

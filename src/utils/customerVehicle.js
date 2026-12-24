@@ -35,6 +35,21 @@ export function parseRegSuffixSearch(term) {
   return /^[A-Z0-9]{4}$/.test(text) ? text : null
 }
 
+// All contiguous letter/number parts of a normalized registration number.
+// Used by Firestore array-contains so any recognizable part (TN09, DH2007,
+// 2007, 09DH2007) finds the vehicle. Max 210 short strings for 20 characters.
+export function regSearchTokens(regNo) {
+  const reg = normalizeRegNo(regNo)
+  if (!reg) return []
+  const tokens = new Set()
+  for (let start = 0; start < reg.length; start += 1) {
+    for (let end = start + 1; end <= reg.length; end += 1) {
+      tokens.add(reg.slice(start, end))
+    }
+  }
+  return [...tokens]
+}
+
 // Deterministic lookup document IDs. One document per mobile number and per
 // registration number, created inside the same transaction as its record.
 export function customerLookupId(mobile) {
@@ -91,6 +106,7 @@ export function normalizeVehicleInput(input) {
   return {
     regNo,
     regNoLast4: regNoSuffix(regNo),
+    regSearchTokens: regSearchTokens(regNo),
     make,
     makeLower: normalizeNameLower(make),
     model,
@@ -134,14 +150,16 @@ export function parseCustomerSearch(term) {
   return { field: 'nameLower', value: normalizeNameLower(text) }
 }
 
-// Vehicle search: up to four prefix queries (registration number, last four
-// characters, make, model). A four-character term also searches regNoLast4.
+// Vehicle search: registration substring query plus prefix queries for
+// registration number, last four characters, make and model. Prefix queries
+// also find old vehicles that do not have regSearchTokens yet.
 export function parseVehicleSearch(term) {
   const text = normalizeName(term)
   if (!text) return null
   const queries = []
   const reg = normalizeRegNo(text)
   if (reg && reg.length <= 20 && /^[A-Z0-9]+$/.test(reg)) {
+    queries.push({ field: 'regSearchTokens', value: reg, array: true })
     queries.push({ field: 'regNo', value: reg })
     if (reg.length === 4) {
       queries.push({ field: 'regNoLast4', value: reg })
@@ -155,19 +173,65 @@ export function parseVehicleSearch(term) {
   return queries.length > 0 ? queries : null
 }
 
-// One query for Dashboard vehicle search with pagination. Four-character
-// terms search the last four characters (leading zeros kept). Longer
-// registration numbers search the regNo prefix. Names and mobiles do not
-// start a vehicle read.
+// Dashboard vehicle search: one substring token query (partial match at any
+// position) plus a prefix fallback for old vehicles without regSearchTokens.
+// Four-character terms also keep the last-four equality fallback. Names and
+// mobiles do not start a vehicle read.
 export function parseVehiclePageSearch(term) {
   const text = normalizeName(term)
   if (!text) return null
   const reg = normalizeRegNo(text)
   if (!reg || reg.length > 20 || !/^[A-Z0-9]+$/.test(reg)) return null
   if (!/[0-9]/.test(reg)) return null
-  if (reg.length === 4) return { field: 'regNoLast4', value: reg }
-  if (reg.length > 4 && /[A-Z]/.test(reg)) return { field: 'regNo', value: reg }
-  return null
+  if (reg.length > 4 && !/[A-Z]/.test(reg)) return null
+  if (reg.length === 4) {
+    return {
+      token: reg,
+      prefix: { field: 'regNoLast4', value: reg, exact: true },
+    }
+  }
+  if (reg.length > 4) {
+    return {
+      token: reg,
+      prefix: { field: 'regNo', value: reg, exact: false },
+    }
+  }
+  return { token: reg, prefix: null }
+}
+
+// Safe backfill plan for the registration search fields: preview only, no
+// writes. Lists vehicles that need regNoLast4 or regSearchTokens added.
+export function planVehicleSearchBackfill(vehicles = []) {
+  const updates = []
+  const invalid = []
+  const ok = []
+  const sameList = (a, b) =>
+    Array.isArray(a) && a.length === b.length && a.every((value, index) => value === b[index])
+  for (const vehicle of Array.isArray(vehicles) ? vehicles : []) {
+    const id = str(vehicle && vehicle.id).trim()
+    const regNo = normalizeRegNo(vehicle && vehicle.regNo)
+    if (!regNo || regNo.length < 4) {
+      invalid.push({ id, regNo, reason: !regNo ? 'missing' : 'short' })
+      continue
+    }
+    const last4 = regNo.slice(-4)
+    const tokens = regSearchTokens(regNo)
+    const needLast4 = vehicle.regNoLast4 !== last4
+    const needTokens = !sameList(vehicle.regSearchTokens, tokens)
+    if (!needLast4 && !needTokens) {
+      ok.push({ id, regNo })
+      continue
+    }
+    updates.push({
+      id,
+      regNo,
+      regNoLast4: last4,
+      regSearchTokens: tokens,
+      changeLast4: needLast4,
+      changeTokens: needTokens,
+    })
+  }
+  return { total: updates.length + invalid.length + ok.length, updates, invalid, ok }
 }
 
 // Safe backfill plan for existing vehicles: preview only, no writes.

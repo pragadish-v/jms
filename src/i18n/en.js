@@ -90,8 +90,8 @@ export default {
 
   // ----- Dashboard -----
   'dashboard.search': 'Search customer, vehicle, bill, estimate or job card number',
-  'dashboard.searchHint': 'Type a customer name, mobile, full vehicle number, the last four digits (for example 0042), an invoice number, an estimate number or a job card number.',
-  'dashboard.searchEmpty': 'No match. Try a customer name, mobile, full vehicle number, the last four digits (for example 0042), an invoice number, an estimate number or a job card number.',
+  'dashboard.searchHint': 'Type a customer name, mobile, any part of a vehicle number (for example TN09, DH2007, 2007 or 0042), an invoice number, an estimate number or a job card number.',
+  'dashboard.searchEmpty': 'No match. Try a customer name, mobile, any part of a vehicle number (for example TN09, DH2007, 2007 or 0042), an invoice number, an estimate number or a job card number.',
   'dashboard.searchFailed': 'Some search results could not be loaded. Check your connection and try again.',
   'dashboard.partialMatch': 'Partial match',
   'dashboard.customers': 'Customers',
@@ -717,7 +717,7 @@ export default {
   'customers.tab.customers': 'Customers',
   'customers.tab.vehicles': 'Vehicles',
   'customers.searchCustomers': 'Search by name or mobile number',
-  'customers.searchVehicles': 'Search by registration number, make or model',
+  'customers.searchVehicles': 'Search any part of the vehicle number, make or model',
   'customers.empty': 'No customers yet. Press "New Customer" to add the first one.',
   'customers.noResults': 'No customer matches your search.',
   'customers.vehiclesEmpty': 'No vehicles yet. Press "New Vehicle" to add the first one.',
@@ -760,7 +760,7 @@ export default {
   'vehicles.form.newTitle': 'New Vehicle',
   'vehicles.form.editTitle': 'Edit Vehicle',
   'vehicles.form.regNo': 'Registration number',
-  'vehicles.form.regNoHint': 'For example TN 09 AB 1234. Spaces and hyphens are removed.',
+  'vehicles.form.regNoHint': 'For example TN 09 AB 1234. Spaces, hyphens and other marks are removed.',
   'vehicles.form.make': 'Make',
   'vehicles.form.makeHint': 'For example Maruti Suzuki, Hyundai, Honda.',
   'vehicles.form.model': 'Model',
