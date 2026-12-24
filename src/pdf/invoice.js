@@ -44,7 +44,18 @@ const DARK = [0, 0, 0]
 const GREEN = [22, 122, 88]
 let DENSITY = 'normal'
 
-const COL = [9, 68, 22, 15, 24, 27, 21]
+let COL = [9, 68, 22, 15, 24, 27, 21]
+let LAYOUT = null
+function computeLayout(estimate) {
+  const billType = estimate && estimate.billType === 'non_gst' ? 'nongst' : 'gst'
+  const bodyshop = round2(estimate && estimate.tinkeringSubtotal) > 0 || round2(estimate && estimate.paintingSubtotal) > 0
+  if (bodyshop) {
+    if (billType === 'gst') return { cols: [7.5, 73, 13.5, 10.5, 18, 18, 18, 18.5, 19], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
+    return { cols: [8, 86, 11, 18, 18, 18, 18.5, 18.5], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
+  }
+  if (billType === 'gst') return { cols: [8, 82, 14, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
+  return { cols: [8, 96, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
+}
 const rupee = '\u20B9'
 
 const CATEGORY_LABELS = { spares: 'Spare Parts', labour: 'Labour', machineries: 'Machinery', tinkering: 'Tinkering', painting: 'Painting' }
@@ -153,23 +164,26 @@ function bodyFor(rows) {
     if (row.type === 'group') {
       return [
         { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'center' } },
-        { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
-        { content: '', styles: { fillColor: LIGHT_BLUE } },
-        { content: '', styles: { fillColor: LIGHT_BLUE } },
+        { content: row.heading, colSpan: COL.length - 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
         { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'right' } },
-        { content: '', styles: { fillColor: LIGHT_BLUE } },
       ]
     }
     const base = row.noCharge ? { textColor: MUTED, fontStyle: 'italic' } : {}
-    return [
-      { content: '', styles: base },
-      { content: row.description, styles: base },
-      { content: row.category, styles: { ...base, halign: 'center' } },
-      { content: row.qty, styles: { ...base, halign: 'right' } },
-      { content: row.rate, styles: { ...base, halign: 'right' } },
-      { content: row.amount, styles: { ...base, halign: 'right' } },
-      { content: row.gst, styles: { ...base, halign: 'right' } },
-    ]
+    const isGst = LAYOUT.headers.includes('HSN/SAC')
+    const arr = new Array(COL.length).fill(null).map(() => ({ content: '', styles: { ...base } }))
+    arr[0] = { content: '', styles: { ...base } }
+    arr[1] = { content: row.description, styles: { ...base } }
+    let idx = 2
+    if (isGst) { arr[idx] = { content: row.hsn || '', styles: { ...base, halign: 'center' } }; idx += 1 }
+    arr[idx] = { content: row.qty, styles: { ...base, halign: 'right' } }; idx += 1
+    const catValues = [row.spares, row.labour, row.machineries]
+    if (LAYOUT.bodyshop) catValues.push(row.tinkeringPaint)
+    for (let c = 0; c < catValues.length; c += 1) {
+      arr[idx + c] = { content: catValues[c], styles: { ...base, halign: 'right' } }
+    }
+    idx += catValues.length
+    arr[idx] = { content: row.amount, styles: { ...base, halign: 'right' } }
+    return arr
   })
 }
 
@@ -304,10 +318,10 @@ function drawTableHeaderRow(doc, font, y, nonGst = false) {
   doc.setFont(font, 'bold')
   doc.setFontSize(compact ? 7.8 : 8.4)
   doc.setTextColor(...NAVY)
-  const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, nonGst ? '' : 'GST (%)']
+  const headers = LAYOUT.headers
   let x = M
   headers.forEach((label, i) => {
-    const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
+    const align = i >= 2 && i !== 1 ? 'right' : i === 0 ? 'center' : 'left'
     const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
     doc.text(label, tx, y + h - 1.6, { align })
     x += COL[i]
@@ -334,15 +348,10 @@ function drawTableSlice(doc, font, slice, y) {
       overflow: 'linebreak',
       valign: 'middle',
     },
-    columnStyles: {
-      0: { cellWidth: COL[0], halign: 'center' },
-      1: { cellWidth: COL[1], halign: 'left', textColor: DARK },
-      2: { cellWidth: COL[2], halign: 'center' },
-      3: { cellWidth: COL[3], halign: 'right' },
-      4: { cellWidth: COL[4], halign: 'right' },
-      5: { cellWidth: COL[5], halign: 'right', fontStyle: 'bold', textColor: DARK },
-      6: { cellWidth: COL[6], halign: 'right' },
-    },
+    columnStyles: COL.reduce((acc, w, i) => {
+      acc[i] = { cellWidth: w, halign: i === 1 ? 'left' : i === 0 ? 'center' : 'right', textColor: i === 5 ? DARK : undefined, fontStyle: i === 5 ? 'bold' : undefined }
+      return acc
+    }, {}),
     rowPageBreak: 'avoid',
     showHead: 'never',
   })
@@ -804,6 +813,8 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   const details = detailsFor(inv, customer, vehicle)
   const rows = buildPdfRows(inv)
   DENSITY = rows.length > 30 ? 'compact' : 'normal'
+  LAYOUT = computeLayout(inv)
+  COL = LAYOUT.cols
   const summary = buildInvoicePdfSummary(inv)
   // Terms come from the invoice copy only. A saved invoice never picks up later
   // policy changes; new invoices copy the saved terms when they are created.

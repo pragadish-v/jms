@@ -28,7 +28,23 @@ const DARK = [0, 0, 0]
 let DENSITY = 'normal'
 const GREEN = [22, 122, 88]
 
-const COL = [9, 68, 22, 15, 24, 27, 21] // # Description Category Qty Rate Amount GST = 186
+let COL = [9, 68, 22, 15, 24, 27, 21]
+let LAYOUT = null
+
+function computeLayout(estimate) {
+  const billType = estimate && estimate.billType === 'non_gst' ? 'nongst' : 'gst'
+  const bodyshop = round2(estimate && estimate.tinkeringSubtotal) > 0 || round2(estimate && estimate.paintingSubtotal) > 0
+  if (bodyshop) {
+    if (billType === 'gst') {
+      return { cols: [7.5, 73, 13.5, 10.5, 18, 18, 18, 18.5, 19], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
+    }
+    return { cols: [8, 86, 11, 18, 18, 18, 18.5, 18.5], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
+  }
+  if (billType === 'gst') {
+    return { cols: [8, 82, 14, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
+  }
+  return { cols: [8, 96, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
+}
 
 const rupee = '\u20B9'
 
@@ -75,6 +91,11 @@ export function buildPdfRows(estimate) {
         rate: noCharge ? 'Incl.' : line.rate === '' || line.rate == null ? '' : numberText(line.rate),
         amount: noCharge ? 'Incl.' : line.amount == null || line.amount === '' ? '' : numberText(line.amount),
         gst: nonGst || noCharge || line.gstPercent == null ? '' : `${Number(line.gstPercent)}%`,
+        hsn: String(line && (line.hsnSac || line.hsn) || ''),
+        spares: noCharge ? 'Incl.' : (String(line.category || '').toLowerCase().includes('spar') ? (line.amount == null || line.amount === '' ? '' : numberText(line.amount)) : ''),
+        labour: noCharge ? 'Incl.' : (String(line.category || '').toLowerCase().includes('lab') ? (line.amount == null || line.amount === '' ? '' : numberText(line.amount)) : ''),
+        machineries: noCharge ? 'Incl.' : (String(line.category || '').toLowerCase().includes('mach') ? (line.amount == null || line.amount === '' ? '' : numberText(line.amount)) : ''),
+        tinkeringPaint: noCharge ? 'Incl.' : (String(line.category || '').toLowerCase().includes('tink') || String(line.category || '').toLowerCase().includes('paint') ? (line.amount == null || line.amount === '' ? '' : numberText(line.amount)) : ''),
         noCharge,
       })
     }
@@ -466,6 +487,8 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
   const summary = buildPdfSummary(estimate, settings)
   const rows = buildPdfRows(estimate)
   DENSITY = rows.length > 30 ? 'compact' : 'normal'
+  LAYOUT = computeLayout(estimate)
+  COL = LAYOUT.cols
   const termsText = String(estimate.terms || policies.estimateFooter || policies.quotationFooter || '').trim()
 
   const customerName = (customer && customer.name) || estimate.customerName || ''
@@ -628,28 +651,30 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   function bodyFor(slice) {
     const compact = DENSITY === 'compact'
-    const fs = compact ? 7.2 : 8.0
+    const isGst = LAYOUT.headers.includes('HSN/SAC')
     return slice.map((row) => {
       if (row.type === 'group') {
         return [
           { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'center' } },
-          { content: row.heading, colSpan: 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
-          { content: '', styles: { fillColor: LIGHT_BLUE } },
-          { content: '', styles: { fillColor: LIGHT_BLUE } },
+          { content: row.heading, colSpan: COL.length - 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
           { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'right' } },
-          { content: '', styles: { fillColor: LIGHT_BLUE } },
         ]
       }
       const base = row.noCharge ? { textColor: MUTED } : {}
-      return [
-        { content: '', styles: base },
-        { content: row.description, styles: base },
-        { content: row.category, styles: { ...base, halign: 'center' } },
-        { content: row.qty, styles: { ...base, halign: 'right' } },
-        { content: row.rate, styles: { ...base, halign: 'right' } },
-        { content: row.amount, styles: { ...base, halign: 'right' } },
-        { content: row.gst, styles: { ...base, halign: 'right' } },
-      ]
+      const arr = new Array(COL.length).fill(null).map(() => ({ content: '', styles: { ...base } }))
+      arr[0] = { content: '', styles: { ...base } }
+      arr[1] = { content: row.description, styles: { ...base } }
+      let idx = 2
+      if (isGst) { arr[idx] = { content: row.hsn || '', styles: { ...base, halign: 'center' } }; idx += 1 }
+      arr[idx] = { content: row.qty, styles: { ...base, halign: 'right' } }; idx += 1
+      const catValues = [row.spares, row.labour, row.machineries]
+      if (LAYOUT.bodyshop) catValues.push(row.tinkeringPaint)
+      for (let c = 0; c < catValues.length; c += 1) {
+        arr[idx + c] = { content: catValues[c], styles: { ...base, halign: 'right' } }
+      }
+      idx += catValues.length
+      arr[idx] = { content: row.amount, styles: { ...base, halign: 'right' } }
+      return arr
     })
   }
 
@@ -664,10 +689,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     doc.setFont(font, 'bold')
     doc.setFontSize(compact ? 7.8 : 8.4)
     doc.setTextColor(...NAVY)
-    const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
+    const headers = LAYOUT.headers
     let x = M
     headers.forEach((label, i) => {
-      const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
+      const align = i >= 2 && i !== 1 ? 'right' : i === 0 ? 'center' : 'left'
       const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
       doc.text(label, tx, y + h - 1.6, { align })
       x += COL[i]
@@ -694,15 +719,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
         overflow: 'linebreak',
         valign: 'middle',
       },
-      columnStyles: {
-        0: { cellWidth: COL[0], halign: 'center' },
-        1: { cellWidth: COL[1], halign: 'left' },
-        2: { cellWidth: COL[2], halign: 'center' },
-        3: { cellWidth: COL[3], halign: 'right' },
-        4: { cellWidth: COL[4], halign: 'right' },
-        5: { cellWidth: COL[5], halign: 'right' },
-        6: { cellWidth: COL[6], halign: 'right' },
-      },
+      columnStyles: COL.reduce((acc, w, i) => {
+        acc[i] = { cellWidth: w, halign: i === 1 ? 'left' : i === 0 ? 'center' : 'right' }
+        return acc
+      }, {}),
       rowPageBreak: 'avoid',
       showHead: 'never',
     })
