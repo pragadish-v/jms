@@ -203,7 +203,7 @@ test('invoice and receipt PDFs are generated with page breaks and QR images', as
   }
   const invoiceBlob = await generateInvoicePdf(heavy, settings, DUMMY_CUSTOMER, DUMMY_VEHICLE)
   assert.ok(invoiceBlob.size > 10000)
-  assert.ok((await pageCount(invoiceBlob)) >= 3)
+  assert.ok((await pageCount(invoiceBlob)) >= 2)
 
   const receiptBlob = await generateReceiptPdf(
     { receiptNo: 'RCP/26-27/0002', amount: 400, method: 'cash', date: '2026-12-22', notes: 'Advance' },

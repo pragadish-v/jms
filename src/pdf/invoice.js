@@ -28,18 +28,18 @@ const M = 12
 const CONTENT_W = PAGE_W - 2 * M
 
 const CONTACT_H = 14
-const CONTACT_Y = 265
-const FOOTER_LINE_Y = 283
-const FOOTER_TEXT_Y = 287
+const CONTACT_Y = 275
+const FOOTER_LINE_Y = 290
+const FOOTER_TEXT_Y = 294
 const BOTTOM = CONTACT_Y - 4
 
 const NAVY = [17, 39, 90]
 const BLUE = [37, 99, 235]
 const LIGHT_BLUE = [219, 234, 254]
 const PALE = [238, 244, 252]
-const LINE = [203, 213, 225]
-const SLATE = [51, 65, 85]
-const MUTED = [100, 116, 139]
+const LINE = [148, 163, 184]
+const SLATE = [30, 41, 59]
+const MUTED = [71, 85, 105]
 const DARK = [15, 23, 42]
 const GREEN = [22, 122, 88]
 
@@ -137,11 +137,11 @@ function rowHeight(doc, font, row) {
   if (row.type === 'group') {
     doc.setFontSize(9)
     const lines = doc.splitTextToSize(row.heading || ' ', COL[1] + COL[2] - 4).length
-    return Math.max(5.8, lines * 3.6 + 2.3)
+    return Math.max(5.2, lines * 3.5 + 2.0)
   }
   doc.setFontSize(8.5)
   const lines = doc.splitTextToSize(row.description || ' ', COL[1] - 3.2).length
-  return Math.max(5.8, lines * 3.6 + 2.3)
+  return Math.max(5.2, lines * 3.5 + 2.0)
 }
 
 function bodyFor(rows) {
@@ -156,7 +156,7 @@ function bodyFor(rows) {
         { content: '', styles: { fillColor: LIGHT_BLUE } },
       ]
     }
-    const base = row.noCharge ? { textColor: MUTED } : {}
+    const base = row.noCharge ? { textColor: MUTED, fontStyle: 'italic' } : {}
     return [
       { content: '', styles: base },
       { content: row.description, styles: base },
@@ -183,7 +183,7 @@ function drawSlimHeader(doc, font, businessName, lineText) {
 }
 
 function drawTitleBar(doc, font, y, title, labels) {
-  const bandH = Math.max(16, 6.8 + labels.length * 4.4)
+  const bandH = Math.max(14, 5.6 + labels.length * 4.2)
   doc.setFillColor(...NAVY)
   doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'F')
 
@@ -197,8 +197,8 @@ function drawTitleBar(doc, font, y, title, labels) {
   doc.setLineWidth(0.4)
   doc.line(M + 112, y + 4, M + 112, y + bandH - 4)
 
-  const rowStep = 4.4
-  let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.1
+  const rowStep = 4.2
+  let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.0
   doc.setFont(font, 'normal')
   doc.setFontSize(8.2)
   labels.forEach(([label, value]) => {
@@ -219,9 +219,9 @@ function drawDetailsCards(doc, font, y, left, right) {
   const labelX = 24
   const valueX = 27
   const valueW = cardW - valueX - 2
-  const lineH = 3.9
-  const firstY = 12.6
-  const rowStep = 5.0
+  const lineH = 3.7
+  const firstY = 11.8
+  const rowStep = 4.6
 
   doc.setFont(font, 'normal')
   doc.setFontSize(8.4)
@@ -239,7 +239,7 @@ function drawDetailsCards(doc, font, y, left, right) {
     return base
   }
   const lastBottom = (rows) => (rows.length ? baseOf(rows) + Math.max(0, rows[rows.length - 1].lines.length - 1) * lineH : firstY)
-  const h = Math.max(lastBottom(leftRows), lastBottom(rightRows)) + 2.4
+  const h = Math.max(lastBottom(leftRows), lastBottom(rightRows)) + 2.0
 
   const card = (x) => {
     doc.setFillColor(255, 255, 255)
@@ -285,7 +285,7 @@ function drawDetailsCards(doc, font, y, left, right) {
 
 function drawTableHeaderRow(doc, font, y, nonGst = false) {
   doc.setFillColor(...NAVY)
-  doc.rect(M, y, CONTENT_W, 7.5, 'F')
+  doc.rect(M, y, CONTENT_W, 7.0, 'F')
   doc.setFont(font, 'bold')
   doc.setFontSize(8.6)
   doc.setTextColor(255, 255, 255)
@@ -294,10 +294,10 @@ function drawTableHeaderRow(doc, font, y, nonGst = false) {
   headers.forEach((label, i) => {
     const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
     const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
-    doc.text(label, tx, y + 5, { align })
+    doc.text(label, tx, y + 4.6, { align })
     x += COL[i]
   })
-  return y + 7.5
+  return y + 7.0
 }
 
 function drawTableSlice(doc, font, slice, y) {
@@ -310,20 +310,20 @@ function drawTableSlice(doc, font, slice, y) {
     styles: {
       font,
       fontSize: 8.5,
-      cellPadding: { top: 1.2, right: 1.6, bottom: 1.2, left: 1.6 },
-      lineColor: [241, 245, 249],
-      lineWidth: 0.15,
-              textColor: DARK,
-        overflow: 'linebreak',
+      cellPadding: { top: 1.0, right: 1.6, bottom: 1.0, left: 1.6 },
+      lineColor: [148, 163, 184],
+      lineWidth: 0.25,
+      textColor: DARK,
+      overflow: 'linebreak',
       valign: 'middle',
     },
     columnStyles: {
       0: { cellWidth: COL[0], halign: 'center' },
-      1: { cellWidth: COL[1], halign: 'left' },
+      1: { cellWidth: COL[1], halign: 'left', textColor: DARK },
       2: { cellWidth: COL[2], halign: 'center' },
       3: { cellWidth: COL[3], halign: 'right' },
       4: { cellWidth: COL[4], halign: 'right' },
-      5: { cellWidth: COL[5], halign: 'right' },
+      5: { cellWidth: COL[5], halign: 'right', fontStyle: 'bold', textColor: DARK },
       6: { cellWidth: COL[6], halign: 'right' },
     },
     rowPageBreak: 'avoid',
@@ -362,8 +362,8 @@ function drawTable(doc, font, state, rows, reservedEnd) {
   state.y += 4
 }
 
-const ROW_H = 5.8
-const BAND_H = 8.0
+const ROW_H = 5.2
+const BAND_H = 7.2
 
 function drawSummaryPanel(doc, font, x, y, width, body, grand, extra) {
   const extraRows = Array.isArray(extra) ? extra : []
@@ -380,10 +380,10 @@ function drawSummaryPanel(doc, font, x, y, width, body, grand, extra) {
     doc.setTextColor(...DARK)
     doc.text(row.label, x + 3, ry)
     doc.setTextColor(...DARK)
-    doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
+    strong(doc, `${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
     doc.setFont(font, 'normal')
-    doc.setDrawColor(226, 232, 240)
-    doc.setLineWidth(0.2)
+    doc.setDrawColor(148, 163, 184)
+    doc.setLineWidth(0.25)
     doc.line(x + 1.5, ry + 2.1, x + width - 1.5, ry + 2.1)
     ry += ROW_H
   })
@@ -405,10 +405,10 @@ function drawSummaryPanel(doc, font, x, y, width, body, grand, extra) {
     doc.setTextColor(...DARK)
     doc.text(row.label, x + 3, ry)
     doc.setTextColor(...DARK)
-    doc.text(`${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
+    strong(doc, `${rupee} ${numberText(row.value)}`, x + width - 3, ry, { align: 'right' })
     doc.setFont(font, 'normal')
-    doc.setDrawColor(226, 232, 240)
-    doc.setLineWidth(0.2)
+    doc.setDrawColor(148, 163, 184)
+    doc.setLineWidth(0.25)
     doc.line(x + 1.5, ry + 2.1, x + width - 1.5, ry + 2.1)
     ry += ROW_H
   })
@@ -427,9 +427,9 @@ function drawCheckBadge(doc, x, y) {
 }
 
 const TERMS_SIZE = 7.8
-const TERMS_LINE_H = 3.4
+const TERMS_LINE_H = 3.2
 const TERMS_NUM_W = 5.4
-const TERMS_HEAD_H = 13.4
+const TERMS_HEAD_H = 10.4
 
 function termsLayout(doc, font, text, width, numbered = false) {
   const raw = String(text || '').replace(/\r\n?/g, '\n')
@@ -452,13 +452,13 @@ function termsLayout(doc, font, text, width, numbered = false) {
 function termsHeight(doc, font, text, width, numbered = false) {
   const lines = termsLayout(doc, font, text, width, numbered)
   if (lines.length === 0) return 0
-  return TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.6
+  return TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.0
 }
 
 function drawTerms(doc, font, x, y, width, text, title, numbered = false) {
   const lines = termsLayout(doc, font, text, width, numbered)
   if (lines.length === 0) return 0
-  const height = TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.6
+  const height = TERMS_HEAD_H + (lines.length - 1) * TERMS_LINE_H + 2.0
   doc.setFillColor(255, 255, 255)
   doc.setDrawColor(...LINE)
   doc.setLineWidth(0.35)
@@ -469,7 +469,7 @@ function drawTerms(doc, font, x, y, width, text, title, numbered = false) {
   doc.setFontSize(9)
   strong(doc, title || 'Terms & Conditions', x + 9, y + 6.9)
 
-  doc.setTextColor(...SLATE)
+  doc.setTextColor(...DARK)
   doc.setFont(font, 'normal')
   doc.setFontSize(TERMS_SIZE)
   let ty = y + TERMS_HEAD_H
@@ -482,7 +482,7 @@ function drawTerms(doc, font, x, y, width, text, title, numbered = false) {
   return height
 }
 
-const UPI_H = 26
+const UPI_H = 24
 const SUMMARY_W = 96
 
 function drawUpiCard(doc, font, x, y, width, height, upiImage, upiId) {
@@ -492,7 +492,7 @@ function drawUpiCard(doc, font, x, y, width, height, upiImage, upiId) {
   doc.roundedRect(x, y, width, height, 2, 2, 'FD')
   if (upiImage) {
     try {
-      doc.addImage(upiImage, 'PNG', x + 3, y + 3, 22, 22)
+      doc.addImage(upiImage, 'PNG', x + 3, y + 2, 20, 20)
     } catch {
       // Ignore a failed QR image.
     }
@@ -537,7 +537,7 @@ function drawQrCard(doc, font, x, y, width, height, image, title) {
 
 function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
   const cardW = 42
-  const cardH = 27
+  const cardH = 24
   const gap = 4
   const leftSlot = reviewImage ? cardW + gap : 0
   const rightSlot = mapsImage ? cardW + gap : 0
@@ -615,7 +615,7 @@ function drawOfWhichStrip(doc, font, x, y, width, source, policies) {
   const { items, visible } = categoryItems(doc, font, source || {}, policies)
   if (!visible) return 0
   const twoRows = items.length > 3
-  const h = twoRows ? 14 : 9
+  const h = twoRows ? 12 : 8
   doc.setFillColor(241, 245, 249)
   doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
   doc.setFont(font, 'bold')
@@ -780,7 +780,14 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   }
 
   const summaryH = summary.body.length * ROW_H + BAND_H + summary.extra.length * ROW_H
-  const reservedEnd = summaryH + 12
+  const showUpi = Boolean(upiImage)
+  const showStrip = Boolean(reviewImage || mapsImage || slogan)
+  const showOfWhich = ofWhichVisible(inv, policies)
+  const termsH = termsHeight(doc, font, termsText, CONTENT_W, true)
+  const ofWhichH = showOfWhich ? (categoryItems(null, null, inv, policies).items.length > 3 ? 12 : 8) : 0
+  const stripH = showStrip ? 24 : 0
+  const endBlockH = summaryH + (showOfWhich ? 3 + ofWhichH : 0) + (termsH > 0 ? 3 + termsH : 0) + (showStrip ? 3 + stripH : 0) + 6
+  const reservedEnd = Math.min(120, Math.max(summaryH + 12, endBlockH))
 
   const header = await drawHeader(doc, settings, nonGst ? 'nongst-invoice' : 'invoice')
   state.y = header.bottomY
@@ -796,10 +803,6 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
 
   // End block: UPI beside summary, then "Of which", terms and the QR strip.
   const leftColW = CONTENT_W - SUMMARY_W - 6
-  const termsH = termsHeight(doc, font, termsText, CONTENT_W, true)
-  const showUpi = Boolean(upiImage)
-  const showStrip = Boolean(reviewImage || mapsImage || slogan)
-  const showOfWhich = ofWhichVisible(inv, policies)
   const rowAH = Math.max(showUpi ? UPI_H : 0, summaryH)
   let y = state.y
   const ensure = (needed) => {
@@ -814,23 +817,23 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
   y += rowAH
   if (showOfWhich) {
-    const stripH = categoryItems(null, null, inv, policies).items.length > 3 ? 14 : 9
-    ensure(3 + stripH)
-    y += 3
+    const stripH = categoryItems(null, null, inv, policies).items.length > 3 ? 12 : 8
+    ensure(2.5 + stripH)
+    y += 2.5
     drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
     y += stripH
   }
   if (termsH > 0) {
-    ensure(4 + termsH)
-    y += 4
+    ensure(3 + termsH)
+    y += 3
     drawTerms(doc, font, M, y, CONTENT_W, termsText, 'Terms & Conditions', true)
     y += termsH
   }
   if (showStrip) {
-    ensure(4 + 27)
-    y += 4
+    ensure(3 + 24)
+    y += 3
     drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
-    y += 27
+    y += 24
   }
   state.y = y
 
@@ -945,10 +948,10 @@ export async function generateReceiptPdf(paymentRecord, invoice, settings, custo
     y += noteH
   }
   if (showStrip) {
-    ensure(4 + 27)
-    y += 4
+    ensure(3 + 24)
+    y += 3
     drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
-    y += 27
+    y += 24
   }
   state.y = y
 
