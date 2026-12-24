@@ -4,7 +4,9 @@ import { Download, FileSpreadsheet, Share2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
 import { useSettings } from '../contexts/SettingsContext.jsx'
-import { loadReportData, REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
+import { loadReportData, readDated, REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
+import { getCustomer } from '../services/firebase/customers.js'
+import { getVehicle } from '../services/firebase/vehicles.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import {
   REPORT_PRESETS,
@@ -33,6 +35,18 @@ const PRESET_LABELS = {
   lastMonth: 'reports.preset.lastMonth',
   thisFY: 'reports.preset.thisFY',
   custom: 'reports.preset.custom',
+}
+
+function lastDayOfMonth(year, month) {
+  return new Date(year, month, 0).getDate()
+}
+
+function gstMonthRange(fyStart, month) {
+  const calendarYear = month >= 4 ? fyStart : fyStart + 1
+  const mm = String(month).padStart(2, '0')
+  const from = `${calendarYear}-${mm}-01`
+  const to = `${calendarYear}-${mm}-${String(lastDayOfMonth(calendarYear, month)).padStart(2, '0')}`
+  return { from, to }
 }
 
 function saveBlob(blob, filename) {
@@ -71,6 +85,10 @@ export default function ReportsPage() {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [exporting, setExporting] = useState('')
+  const [gstModalOpen, setGstModalOpen] = useState(false)
+  const [gstMonth, setGstMonth] = useState(() => new Date().getMonth() + 1)
+  const [gstFyStart, setGstFyStart] = useState(() => (new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1))
+  const [gstDownloading, setGstDownloading] = useState(false)
   // One Excel button. On phones that can share files it opens the share sheet
   // (WhatsApp, mail, Drive). On computers it downloads the file.
   const [canShareFiles] = useState(() => {
@@ -183,6 +201,44 @@ export default function ReportsPage() {
     }
   }
 
+  const downloadGstBills = async () => {
+    if (gstDownloading) return
+    setGstDownloading(true)
+    try {
+      const { from, to } = gstMonthRange(gstFyStart, gstMonth)
+      const result = await readDated('invoices', from, to)
+      const gstInvoices = (result.items || []).filter((inv) => inv.billType === 'gst')
+      if (gstInvoices.length === 0) {
+        showToast(t('reports.gstBillsEmpty'))
+        return
+      }
+      const { zipSync } = await import('fflate')
+      const { generateInvoicePdf } = await import('../pdf/invoice.js')
+      const files = {}
+      for (const inv of gstInvoices) {
+        const [customer, vehicle] = await Promise.all([
+          inv.customerId ? getCustomer(inv.customerId).catch(() => null) : Promise.resolve(null),
+          inv.vehicleId ? getVehicle(inv.vehicleId).catch(() => null) : Promise.resolve(null),
+        ])
+        const blob = await generateInvoicePdf(inv, settings, customer, vehicle)
+        const buf = await blob.arrayBuffer()
+        const safeNo = String(inv.invoiceNo || inv.id || 'invoice').replace(/[^A-Za-z0-9_-]/g, '_')
+        files[`${safeNo}.pdf`] = new Uint8Array(buf)
+      }
+      const zipped = zipSync(files, { level: 6 })
+      const zipBlob = new Blob([zipped], { type: 'application/zip' })
+      const filename = `gst-bills-${from}-to-${to}.zip`
+      saveBlob(zipBlob, filename)
+      showToast(t('reports.gstBillsDone', { count: gstInvoices.length }))
+    } catch (err) {
+      console.error('GST bills download failed:', err)
+      showToast(t('reports.exportFailed'))
+    } finally {
+      setGstDownloading(false)
+      setGstModalOpen(false)
+    }
+  }
+
   const revenue = report ? report.revenue : null
   const methods = report ? report.methods : []
   const outstanding = report ? report.outstanding : null
@@ -200,7 +256,10 @@ export default function ReportsPage() {
           <p className="mt-1 text-sm text-slate-600">{t('page.reports.desc')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={PRIMARY}>
+          <button type="button" onClick={() => setGstModalOpen(true)} disabled={gstDownloading} className={PRIMARY}>
+            <Download className="h-4 w-4" aria-hidden="true" /> {gstDownloading ? t('records.loading') : t('reports.downloadGstBills')}
+          </button>
+          <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
             <Download className="h-4 w-4" aria-hidden="true" /> {exporting === 'pdf' ? t('records.loading') : t('reports.downloadPdf')}
           </button>
           <button type="button" onClick={() => void exportExcel()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
@@ -536,6 +595,59 @@ export default function ReportsPage() {
           </div>
         </>
       ) : null}
+
+      {gstModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h2 className="text-lg font-semibold text-slate-900">{t('reports.downloadGstBills')}</h2>
+            <p className="mt-1 text-sm text-slate-600">{t('reports.gstBillsHelp')}</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium text-slate-700">
+                {t('reports.month')}
+                <select
+                  value={gstMonth}
+                  onChange={(e) => setGstMonth(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {[4,5,6,7,8,9,10,11,12,1,2,3].map((m) => (
+                    <option key={m} value={m}>{t(`reports.monthName.${m}`)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-medium text-slate-700">
+                {t('reports.financialYear')}
+                <select
+                  value={gstFyStart}
+                  onChange={(e) => setGstFyStart(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {[gstFyStart - 2, gstFyStart - 1, gstFyStart, gstFyStart + 1].map((y) => (
+                    <option key={y} value={y}>{y}-{String(y + 1).slice(-2)}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setGstModalOpen(false)}
+                disabled={gstDownloading}
+                className="inline-flex min-h-10 items-center rounded-xl px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+              >
+                {t('records.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadGstBills()}
+                disabled={gstDownloading}
+                className="inline-flex min-h-10 items-center rounded-xl bg-brand-800 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                {gstDownloading ? t('records.loading') : t('reports.downloadGstBills')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
