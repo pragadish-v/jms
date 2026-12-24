@@ -21,7 +21,6 @@ export const NUMBERING_PREFIX_FIELDS = [
 ]
 
 export const TAX_TREATMENTS = ['cgst_sgst', 'igst']
-export const CA_STATUSES = ['pending', 'confirmed']
 export const QUOTATION_NUMBERING_MODES = ['shared', 'separate']
 
 export const FINANCIAL_YEAR_START_MONTH = 4 // April, fixed by the specification
@@ -117,9 +116,6 @@ export function createDefaultSettings() {
       nonGstReceiptEnabled: false,
       defaultTreatment: 'cgst_sgst',
       showCreditNotesSeparately: true,
-      caStatus: 'pending',
-      caConfirmedOn: '',
-      caNotes: '',
       cancellationInstructions: '',
     },
     numbering: {

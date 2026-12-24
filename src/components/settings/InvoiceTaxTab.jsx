@@ -25,8 +25,6 @@ import {
 } from './Fields.jsx'
 import { t } from '../../i18n/index.js'
 
-const CA_SENSITIVE_FIELDS = ['rates', 'defaultRateId', 'defaultTreatment', 'cancellationInstructions']
-
 function newRateId() {
   return `rate_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
@@ -50,8 +48,6 @@ function normalizeDraft(draft) {
       })),
       hsnGoods: String(tax.hsnGoods ?? '').trim(),
       sacServices: String(tax.sacServices ?? '').trim(),
-      caConfirmedOn: String(tax.caConfirmedOn ?? '').trim(),
-      caNotes: String(tax.caNotes ?? '').trim(),
       cancellationInstructions: String(tax.cancellationInstructions ?? '').trim(),
     },
     numbering: {
@@ -70,20 +66,6 @@ function normalizeDraft(draft) {
       jobCardStart: toNumberOrNaN(numbering.jobCardStart),
     },
   }
-}
-
-function StatusBadge({ pending }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
-        pending
-          ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-200'
-          : 'bg-brand-50 text-brand-900 ring-1 ring-brand-100'
-      }`}
-    >
-      {pending ? t('settings.tax.caPendingBadge') : t('settings.tax.caConfirmedBadge')}
-    </span>
-  )
 }
 
 function PreviewRow({ label, value, strong = false }) {
@@ -145,21 +127,7 @@ export default function InvoiceTaxTab() {
   const digitsLocked = Object.values(locks).some(Boolean)
   const modeLocked = quotationModeLocked(counters, quotationMode)
   const preview = buildSettingsInvoicePreview({ tax, numbering, fyShort: fy, counters })
-  const caPending = tax.caStatus !== 'confirmed'
-
-  const setTax = (patch) => {
-    setDraft((d) => {
-      const next = { ...d.tax, ...patch }
-      const touchesCa = Object.keys(patch).some((key) => CA_SENSITIVE_FIELDS.includes(key))
-      // A confirmed value stops being confirmed when its tax or cancellation
-      // content changes, so it is marked pending CA review again.
-      if (touchesCa && !('caStatus' in patch) && d.tax.caStatus === 'confirmed') {
-        next.caStatus = 'pending'
-        next.caConfirmedOn = ''
-      }
-      return { ...d, tax: next }
-    })
-  }
+  const setTax = (patch) => setDraft((d) => ({ ...d, tax: { ...d.tax, ...patch } }))
   const setNumbering = (patch) => setDraft((d) => ({ ...d, numbering: { ...d.numbering, ...patch } }))
 
   const addRate = () => {
@@ -178,14 +146,6 @@ export default function InvoiceTaxTab() {
     setTax({
       rates,
       defaultRateId: tax.defaultRateId === id ? rates[0].id : tax.defaultRateId,
-    })
-  }
-
-  const setCaStatus = (value) => {
-    const today = new Date().toISOString().slice(0, 10)
-    setTax({
-      caStatus: value,
-      caConfirmedOn: value === 'confirmed' ? tax.caConfirmedOn || today : tax.caConfirmedOn,
     })
   }
 
@@ -208,7 +168,6 @@ export default function InvoiceTaxTab() {
       <section>
         <div className="flex flex-wrap items-center gap-2">
           <SectionTitle>{t('settings.tax.ratesTitle')}</SectionTitle>
-          <StatusBadge pending={caPending} />
         </div>
         <p className="mt-1 text-sm text-slate-600">{t('settings.tax.ratesHint')}</p>
 
@@ -332,66 +291,6 @@ export default function InvoiceTaxTab() {
         </div>
       </section>
 
-      <section className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-        <div className="flex flex-wrap items-center gap-2">
-          <SectionTitle>{t('settings.tax.caTitle')}</SectionTitle>
-          <StatusBadge pending={caPending} />
-        </div>
-        <p className="mt-1 text-sm text-slate-600">{t('settings.tax.caHint')}</p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <FormField
-            label={t('settings.tax.caStatus')}
-            htmlFor="tax-caStatus"
-            error={fieldError(errors, 'tax.caStatus')}
-          >
-            <select
-              id="tax-caStatus"
-              value={tax.caStatus === 'confirmed' ? 'confirmed' : 'pending'}
-              onChange={(event) => setCaStatus(event.target.value)}
-              className={inputClass(Boolean(errors['tax.caStatus']))}
-            >
-              <option value="pending">{t('settings.tax.caStatus.pending')}</option>
-              <option value="confirmed">{t('settings.tax.caStatus.confirmed')}</option>
-            </select>
-          </FormField>
-          <FormField
-            label={t('settings.tax.caDate')}
-            htmlFor="tax-caDate"
-            error={fieldError(errors, 'tax.caConfirmedOn')}
-          >
-            <TextInput
-              id="tax-caDate"
-              type="date"
-              value={tax.caConfirmedOn || ''}
-              disabled={tax.caStatus !== 'confirmed'}
-              onChange={(event) => setTax({ caConfirmedOn: event.target.value })}
-              error={errors['tax.caConfirmedOn']}
-              className="disabled:bg-slate-100 disabled:text-slate-500"
-            />
-          </FormField>
-        </div>
-        <div className="mt-3">
-          <FormField
-            label={t('settings.tax.caNotes')}
-            htmlFor="tax-caNotes"
-            hint={t('settings.tax.caNotesHint')}
-            error={fieldError(errors, 'tax.caNotes')}
-          >
-            <TextArea
-              id="tax-caNotes"
-              value={tax.caNotes || ''}
-              onChange={(event) => setTax({ caNotes: event.target.value })}
-              rows={2}
-              maxLength={1000}
-            />
-          </FormField>
-        </div>
-        <div className="mt-3">
-          <InfoNote tone={caPending ? 'amber' : 'blue'}>
-            {caPending ? t('settings.tax.caPendingNote') : t('settings.tax.caConfirmedNote')}
-          </InfoNote>
-        </div>
-      </section>
 
       <section className="mt-6">
         <SectionTitle>{t('settings.tax.codesTitle')}</SectionTitle>
@@ -961,7 +860,6 @@ export default function InvoiceTaxTab() {
       <section className="mt-6 border-t border-slate-200 pt-6">
         <div className="flex flex-wrap items-center gap-2">
           <SectionTitle>{t('settings.tax.creditNotesTitle')}</SectionTitle>
-          <StatusBadge pending={caPending} />
         </div>
         <div className="mt-3 space-y-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
           <Toggle
@@ -986,9 +884,6 @@ export default function InvoiceTaxTab() {
               maxLength={4000}
             />
           </FormField>
-          <InfoNote tone={caPending ? 'amber' : 'blue'}>
-            {caPending ? t('settings.tax.caPendingNote') : t('settings.tax.caConfirmedNote')}
-          </InfoNote>
         </div>
       </section>
 

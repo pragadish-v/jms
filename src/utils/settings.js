@@ -2,7 +2,6 @@
 // build document numbers and WhatsApp messages. Pure functions, unit-tested.
 
 import {
-  CA_STATUSES,
   DOCUMENT_TYPES,
   PLACEHOLDER_KEYS,
   NUMBERING_PREFIX_FIELDS,
@@ -122,7 +121,6 @@ export function normalizeSettings(stored) {
       defaultTreatment: TAX_TREATMENTS.includes(storedTax.defaultTreatment)
         ? storedTax.defaultTreatment
         : base.tax.defaultTreatment,
-      caStatus: CA_STATUSES.includes(storedTax.caStatus) ? storedTax.caStatus : 'pending',
       nonGstReceiptEnabled: storedTax.nonGstReceiptEnabled === true,
       showCreditNotesSeparately:
         typeof storedTax.showCreditNotesSeparately === 'boolean'
@@ -200,13 +198,6 @@ export function validateLinks(links) {
   return errors
 }
 
-function isIsoDate(value) {
-  const text = str(value).trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
-  const date = new Date(`${text}T00:00:00`)
-  return !Number.isNaN(date.getTime())
-}
-
 export function validateTax(tax) {
   const errors = {}
   const t = tax || {}
@@ -226,14 +217,6 @@ export function validateTax(tax) {
   if (!TAX_TREATMENTS.includes(t.defaultTreatment)) {
     errors['tax.defaultTreatment'] = 'settings.invalid.treatment'
   }
-  const caStatus = t.caStatus || 'pending'
-  if (!CA_STATUSES.includes(caStatus)) {
-    errors['tax.caStatus'] = 'settings.invalid.caStatus'
-  }
-  if (caStatus === 'confirmed' && !isIsoDate(t.caConfirmedOn)) {
-    errors['tax.caConfirmedOn'] = 'settings.invalid.caDate'
-  }
-  if (str(t.caNotes).trim().length > 1000) errors['tax.caNotes'] = 'records.invalid.tooLong'
   if (str(t.cancellationInstructions).trim().length > 4000) {
     errors['tax.cancellationInstructions'] = 'records.invalid.tooLong'
   }

@@ -22,8 +22,6 @@ test('new configurable billing defaults are present and safe', () => {
   const s = createDefaultSettings()
   assert.equal(s.tax.defaultTreatment, 'cgst_sgst')
   assert.equal(s.tax.showCreditNotesSeparately, true)
-  assert.equal(s.tax.caStatus, 'pending')
-  assert.equal(s.tax.caConfirmedOn, '')
   assert.equal(s.numbering.estimateStart, 1)
   assert.equal(s.numbering.jobCardStart, 1)
   assert.equal(s.numbering.receiptStart, 1)
@@ -55,7 +53,6 @@ test('normalizeSettings adds new fields to old saved settings and keeps saved va
   })
   assert.equal(s.tax.roundOff, false)
   assert.equal(s.tax.defaultTreatment, 'cgst_sgst')
-  assert.equal(s.tax.caStatus, 'pending')
   assert.equal(s.tax.nonGstReceiptEnabled, true)
   assert.equal(s.tax.showCreditNotesSeparately, true)
   assert.equal(s.numbering.invoicePrefix, 'ABC')
@@ -71,47 +68,21 @@ test('normalizeSettings adds new fields to old saved settings and keeps saved va
   assert.equal(s.policies.paymentTerms, '')
 })
 
-test('validateTax checks treatment and CA confirmation', () => {
+test('validateTax checks treatment', () => {
   const tax = createDefaultSettings().tax
   assert.deepEqual(validateTax(tax), {})
   assert.equal(validateTax({ ...tax, defaultTreatment: 'vat' })['tax.defaultTreatment'], 'settings.invalid.treatment')
-  assert.equal(validateTax({ ...tax, caStatus: 'waiting' })['tax.caStatus'], 'settings.invalid.caStatus')
-  assert.equal(
-    validateTax({ ...tax, caStatus: 'confirmed', caConfirmedOn: '' })['tax.caConfirmedOn'],
-    'settings.invalid.caDate',
-  )
-  assert.equal(
-    validateTax({ ...tax, caStatus: 'confirmed', caConfirmedOn: '2026-12-22' })['tax.caConfirmedOn'],
-    undefined,
-  )
   assert.equal(
     validateTax({ ...tax, cancellationInstructions: 'x'.repeat(4001) })['tax.cancellationInstructions'],
     'records.invalid.tooLong',
   )
-  assert.equal(validateTax({ ...tax, caNotes: 'x'.repeat(1001) })['tax.caNotes'], 'records.invalid.tooLong')
 })
 
 test('the non-GST option can be saved without a CA gate', () => {
   const tax = createDefaultSettings().tax
   assert.deepEqual(validateTax({ ...tax, nonGstReceiptEnabled: true }), {})
-  assert.deepEqual(
-    validateTax({
-      ...tax,
-      nonGstReceiptEnabled: true,
-      caStatus: 'confirmed',
-      caConfirmedOn: '2026-12-24',
-    }),
-    {},
-  )
-  assert.deepEqual(
-    validateTax({
-      ...tax,
-      nonGstReceiptEnabled: false,
-      caStatus: 'confirmed',
-      caConfirmedOn: '2026-12-24',
-    }),
-    {},
-  )
+  assert.deepEqual(validateTax({ ...tax, nonGstReceiptEnabled: true }), {})
+  assert.deepEqual(validateTax({ ...tax, nonGstReceiptEnabled: false }), {})
 })
 
 test('validateNumbering checks starting numbers and the non-GST series only when enabled', () => {
