@@ -60,6 +60,16 @@ function saveBlob(blob, filename) {
   URL.revokeObjectURL(url)
 }
 
+function canShareFileType(mime, filename) {
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function' || typeof File !== 'function') return false
+    const probe = new File(['x'], filename, { type: mime })
+    return navigator.canShare({ files: [probe] })
+  } catch {
+    return false
+  }
+}
+
 function SummaryCard({ label, value, hint }) {
   return (
     <div className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200">
@@ -89,6 +99,8 @@ export default function ReportsPage() {
   const [gstMonth, setGstMonth] = useState(() => new Date().getMonth() + 1)
   const [gstFyStart, setGstFyStart] = useState(() => (new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1))
   const [gstDownloading, setGstDownloading] = useState(false)
+  const [gstSharing, setGstSharing] = useState(false)
+  const [shareReportModalOpen, setShareReportModalOpen] = useState(false)
   // One Excel button. On phones that can share files it opens the share sheet
   // (WhatsApp, mail, Drive). On computers it downloads the file.
   const [canShareFiles] = useState(() => {
@@ -100,6 +112,8 @@ export default function ReportsPage() {
       return false
     }
   })
+  const canSharePdf = canShareFileType('application/pdf', 'probe.pdf')
+  const canShareZip = canShareFileType('application/zip', 'probe.zip')
   const runId = useRef(0)
   const valid = rangeIsValid(range.from, range.to)
 
@@ -159,12 +173,12 @@ export default function ReportsPage() {
     return { blob, filename, file: new File([blob], filename, { type: blob.type }) }
   }
 
-  const exportExcel = async () => {
+  const exportExcel = async (share = false) => {
     if (!report || exporting) return
-    setExporting('xlsx')
+    setExporting(share ? 'share-xlsx' : 'xlsx')
     try {
       const { file, blob, filename } = makeExcelFile()
-      if (canShareFiles && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      if (share && canShareFiles && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
           await navigator.share({ files: [file], title: filename })
           showToast(t('reports.excelShared'))
@@ -174,7 +188,8 @@ export default function ReportsPage() {
         }
       }
       saveBlob(blob, filename)
-      showToast(t('reports.excelDone'))
+      if (share && !canShareFiles) showToast(t('reports.shareUnsupported'))
+      else showToast(t('reports.excelDone'))
     } catch (err) {
       console.error('Excel export failed:', err)
       showToast(t('reports.exportFailed'))
@@ -183,16 +198,29 @@ export default function ReportsPage() {
     }
   }
 
-  const exportPdf = async () => {
+  const exportPdf = async (share = false) => {
     if (!report || exporting) return
-    setExporting('pdf')
+    setExporting(share ? 'share-pdf' : 'pdf')
     try {
       const { generateReportPdf } = await import('../pdf/report.js')
       const blob = await generateReportPdf(
         { ...report, generatedAt: formatDateTime(new Date()), generatedBy: email },
         settings,
       )
-      saveBlob(blob, reportFilename(range.from, range.to, 'pdf'))
+      const filename = reportFilename(range.from, range.to, 'pdf')
+      const file = new File([blob], filename, { type: 'application/pdf' })
+      if (share && canSharePdf && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ files: [file], title: filename })
+          showToast(t('reports.pdfShared'))
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+        }
+      }
+      saveBlob(blob, filename)
+      if (share && !canSharePdf) showToast(t('reports.shareUnsupported'))
+      else showToast(t('reports.pdfDone'))
     } catch (err) {
       console.error('Report PDF failed:', err)
       showToast(t('reports.exportFailed'))
@@ -201,9 +229,10 @@ export default function ReportsPage() {
     }
   }
 
-  const downloadGstBills = async () => {
-    if (gstDownloading) return
-    setGstDownloading(true)
+  const downloadGstBills = async (share = false) => {
+    if (gstDownloading || gstSharing) return
+    if (share) setGstSharing(true)
+    else setGstDownloading(true)
     try {
       const { from, to } = gstMonthRange(gstFyStart, gstMonth)
       const result = await readDated('invoices', from, to)
@@ -228,13 +257,25 @@ export default function ReportsPage() {
       const zipped = zipSync(files, { level: 6 })
       const zipBlob = new Blob([zipped], { type: 'application/zip' })
       const filename = `gst-bills-${from}-to-${to}.zip`
+      const file = new File([zipBlob], filename, { type: 'application/zip' })
+      if (share && canShareZip && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ files: [file], title: filename })
+          showToast(t('reports.gstBillsShared'))
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+        }
+      }
       saveBlob(zipBlob, filename)
-      showToast(t('reports.gstBillsDone', { count: gstInvoices.length }))
+      if (share && !canShareZip) showToast(t('reports.shareUnsupported'))
+      else showToast(t('reports.gstBillsDone', { count: gstInvoices.length }))
     } catch (err) {
       console.error('GST bills download failed:', err)
       showToast(t('reports.exportFailed'))
     } finally {
       setGstDownloading(false)
+      setGstSharing(false)
       setGstModalOpen(false)
     }
   }
@@ -256,19 +297,11 @@ export default function ReportsPage() {
           <p className="mt-1 text-sm text-slate-600">{t('page.reports.desc')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setGstModalOpen(true)} disabled={gstDownloading} className={PRIMARY}>
-            <Download className="h-4 w-4" aria-hidden="true" /> {gstDownloading ? t('records.loading') : t('reports.downloadGstBills')}
+          <button type="button" onClick={() => setGstModalOpen(true)} disabled={gstDownloading || gstSharing} className={PRIMARY}>
+            <Download className="h-4 w-4" aria-hidden="true" /> {gstDownloading || gstSharing ? t('records.loading') : t('reports.gstReport')}
           </button>
-          <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
-            <Download className="h-4 w-4" aria-hidden="true" /> {exporting === 'pdf' ? t('records.loading') : t('reports.downloadPdf')}
-          </button>
-          <button type="button" onClick={() => void exportExcel()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
-            {canShareFiles ? (
-              <Share2 className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-            )}
-            {exporting === 'xlsx' ? t('records.loading') : t(canShareFiles ? 'reports.shareExcel' : 'reports.exportExcel')}
+          <button type="button" onClick={() => setShareReportModalOpen(true)} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
+            <Share2 className="h-4 w-4" aria-hidden="true" /> {exporting ? t('records.loading') : t('reports.shareReport')}
           </button>
         </div>
       </div>
@@ -631,18 +664,70 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => setGstModalOpen(false)}
-                disabled={gstDownloading}
+                disabled={gstDownloading || gstSharing}
                 className="inline-flex min-h-10 items-center rounded-xl px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
               >
                 {t('records.cancel')}
               </button>
               <button
                 type="button"
-                onClick={() => void downloadGstBills()}
-                disabled={gstDownloading}
+                onClick={() => void downloadGstBills(false)}
+                disabled={gstDownloading || gstSharing}
                 className="inline-flex min-h-10 items-center rounded-xl bg-brand-800 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
               >
-                {gstDownloading ? t('records.loading') : t('reports.downloadGstBills')}
+                {gstDownloading ? t('records.loading') : t('reports.download')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadGstBills(true)}
+                disabled={gstDownloading || gstSharing}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                {gstSharing ? t('records.loading') : t('reports.share')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shareReportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h2 className="text-lg font-semibold text-slate-900">{t('reports.shareReport')}</h2>
+            <p className="mt-1 text-sm text-slate-600">{t('page.reports.desc')}</p>
+            <div className="mt-4 grid gap-2">
+              <button
+                type="button"
+                onClick={() => void exportPdf(true)}
+                disabled={!report || loading || Boolean(exporting)}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-800 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                {exporting === 'share-pdf' ? t('records.loading') : t('reports.sharePdf')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportExcel(true)}
+                disabled={!report || loading || Boolean(exporting)}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {canShareFiles ? (
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                )}
+                {exporting === 'share-xlsx' ? t('records.loading') : t('reports.shareExcel')}
+              </button>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShareReportModalOpen(false)}
+                disabled={Boolean(exporting)}
+                className="inline-flex min-h-10 items-center rounded-xl px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+              >
+                {t('records.cancel')}
               </button>
             </div>
           </div>
