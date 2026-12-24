@@ -32,7 +32,9 @@ const SECONDARY =
 // this default heading is stored so the bill and PDF have a clean section name.
 const DEFAULT_HEADING = 'General Service'
 
-const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }
+const DEFAULT_GST_BY_CATEGORY = { spares: 28, labour: 18, machineries: 18, tinkering: 18, painting: 18 }
+const defaultGstPercent = (category) => DEFAULT_GST_BY_CATEGORY[String(category || '').toLowerCase()] ?? 18
+const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
 const EMPTY_GROUP = { heading: '', lines: [{ ...EMPTY_LINE }] }
 
 const EMPTY_INVOICE = {

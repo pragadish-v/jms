@@ -35,7 +35,9 @@ const SECONDARY =
 const ITEM_COLS = '1.5rem minmax(10rem, 1fr) 7rem 4rem 5.5rem 6.5rem 4.5rem 5rem 2.5rem'
 const ITEM_ROW = 'grid items-center gap-x-2'
 
-const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }
+const DEFAULT_GST_BY_CATEGORY = { spares: 28, labour: 18, machineries: 18, tinkering: 18, painting: 18 }
+const defaultGstPercent = (category) => DEFAULT_GST_BY_CATEGORY[String(category || '').toLowerCase()] ?? 18
+const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
 const EMPTY_GROUP = { heading: '', lines: [{ ...EMPTY_LINE }] }
 
 const EMPTY_ESTIMATE = {
@@ -247,7 +249,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
       id={id}
       aria-label={t('estimates.form.category')}
       value={line.category || 'labour'}
-      onChange={(event) => updateLine(gi, li, { category: event.target.value })}
+      onChange={(event) => updateLine(gi, li, { category: event.target.value, gstPercent: defaultGstPercent(event.target.value) })}
       className={inputClass(false)}
     >
       {ESTIMATE_CATEGORIES.map((c) => (
