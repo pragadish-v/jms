@@ -27,6 +27,7 @@ import PartsPage from './pages/PartsPage.jsx'
 import PartNewPage from './pages/PartNewPage.jsx'
 import PartDetailPage from './pages/PartDetailPage.jsx'
 import PartEditPage from './pages/PartEditPage.jsx'
+import ServicesPage from './pages/ServicesPage.jsx'
 import InvoicesPage from './pages/InvoicesPage.jsx'
 import InvoiceNewPage from './pages/InvoiceNewPage.jsx'
 import InvoiceDetailPage from './pages/InvoiceDetailPage.jsx'
@@ -66,6 +67,7 @@ export default function App() {
               <Route path="/parts/new" element={<PartNewPage />} />
               <Route path="/parts/:partId" element={<PartDetailPage />} />
               <Route path="/parts/:partId/edit" element={<PartEditPage />} />
+              <Route path="/services" element={<ServicesPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/invoices/new" element={<InvoiceNewPage />} />
               <Route path="/invoices/:invoiceId" element={<InvoiceDetailPage />} />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import {
   Building2,
   Database,
@@ -10,7 +10,6 @@ import {
   QrCode,
   ReceiptIndianRupee,
   RefreshCw,
-  Wrench,
 } from 'lucide-react'
 import { useSettings } from '../contexts/SettingsContext.jsx'
 import { t } from '../i18n/index.js'
@@ -20,7 +19,6 @@ import PaymentUpiTab from '../components/settings/PaymentUpiTab.jsx'
 import ReviewMapsTab from '../components/settings/ReviewMapsTab.jsx'
 import InvoiceTaxTab from '../components/settings/InvoiceTaxTab.jsx'
 import PoliciesTab from '../components/settings/PoliciesTab.jsx'
-import ServicesTab from '../components/settings/ServicesTab.jsx'
 import WhatsAppTab from '../components/settings/WhatsAppTab.jsx'
 import BackupTab from '../components/settings/BackupTab.jsx'
 
@@ -31,7 +29,6 @@ const TABS = [
   { id: 'links', icon: MapPin, labelKey: 'settings.tabs.links', Component: ReviewMapsTab },
   { id: 'tax', icon: ReceiptIndianRupee, labelKey: 'settings.tabs.tax', Component: InvoiceTaxTab },
   { id: 'policies', icon: FileText, labelKey: 'settings.tabs.policies', Component: PoliciesTab },
-  { id: 'services', icon: Wrench, labelKey: 'settings.tabs.services', Component: ServicesTab },
   { id: 'whatsapp', icon: MessageCircle, labelKey: 'settings.tabs.whatsapp', Component: WhatsAppTab },
   { id: 'backup', icon: Database, labelKey: 'settings.tabs.backup', Component: BackupTab },
 ]
@@ -43,10 +40,13 @@ export default function SettingsPage() {
   const initialTab = TABS.some((tab) => tab.id === requestedTab) ? requestedTab : 'profile'
   const [activeTab, setActiveTab] = useState(initialTab)
 
-  // Open the tab named in the link (for example /settings?tab=services from the menu).
+  // Open the tab named in the link.
   useEffect(() => {
     if (requestedTab && TABS.some((tab) => tab.id === requestedTab)) setActiveTab(requestedTab)
   }, [requestedTab])
+
+  // Services now have their own menu page. Keep old links working.
+  if (requestedTab === 'services') return <Navigate to="/services" replace />
 
   return (
     <div className="mx-auto max-w-6xl">

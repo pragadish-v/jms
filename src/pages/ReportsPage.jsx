@@ -71,6 +71,17 @@ export default function ReportsPage() {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [exporting, setExporting] = useState('')
+  // One Excel button. On phones that can share files it opens the share sheet
+  // (WhatsApp, mail, Drive). On computers it downloads the file.
+  const [canShareFiles] = useState(() => {
+    try {
+      if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function' || typeof File !== 'function') return false
+      const probe = new File(['x'], 'probe.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      return navigator.canShare({ files: [probe] })
+    } catch {
+      return false
+    }
+  })
   const runId = useRef(0)
   const valid = rangeIsValid(range.from, range.to)
 
@@ -130,33 +141,12 @@ export default function ReportsPage() {
     return { blob, filename, file: new File([blob], filename, { type: blob.type }) }
   }
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     if (!report || exporting) return
     setExporting('xlsx')
     try {
-      const { blob, filename } = makeExcelFile()
-      saveBlob(blob, filename)
-      showToast(t('reports.excelDone'))
-    } catch (err) {
-      console.error('Excel export failed:', err)
-      showToast(t('reports.exportFailed'))
-    } finally {
-      setExporting('')
-    }
-  }
-
-  // Share the Excel file directly on phones that support file share.
-  // Elsewhere (or if sharing fails), download it instead.
-  const shareExcel = async () => {
-    if (!report || exporting) return
-    setExporting('share')
-    try {
       const { file, blob, filename } = makeExcelFile()
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [file] })
-      ) {
+      if (canShareFiles && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
           await navigator.share({ files: [file], title: filename })
           showToast(t('reports.excelShared'))
@@ -168,7 +158,7 @@ export default function ReportsPage() {
       saveBlob(blob, filename)
       showToast(t('reports.excelDone'))
     } catch (err) {
-      console.error('Excel share failed:', err)
+      console.error('Excel export failed:', err)
       showToast(t('reports.exportFailed'))
     } finally {
       setExporting('')
@@ -214,11 +204,13 @@ export default function ReportsPage() {
           <button type="button" onClick={() => void exportPdf()} disabled={!report || loading || Boolean(exporting)} className={PRIMARY}>
             <Download className="h-4 w-4" aria-hidden="true" /> {exporting === 'pdf' ? t('records.loading') : t('reports.downloadPdf')}
           </button>
-          <button type="button" onClick={exportExcel} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
-            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> {exporting === 'xlsx' ? t('records.loading') : t('reports.exportExcel')}
-          </button>
-          <button type="button" onClick={() => void shareExcel()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
-            <Share2 className="h-4 w-4" aria-hidden="true" /> {exporting === 'share' ? t('records.loading') : t('reports.shareExcel')}
+          <button type="button" onClick={() => void exportExcel()} disabled={!report || loading || Boolean(exporting)} className={SECONDARY}>
+            {canShareFiles ? (
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+            )}
+            {exporting === 'xlsx' ? t('records.loading') : t(canShareFiles ? 'reports.shareExcel' : 'reports.exportExcel')}
           </button>
         </div>
       </div>

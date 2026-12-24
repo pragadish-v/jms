@@ -14,6 +14,7 @@ import {
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
 import { financialYearShort, normalizeName, normalizeRegNo } from '../../utils/format.js'
+import { findRecordsByVehicleTerm } from './vehicles.js'
 import { buildDocumentNumber, nextSerialFromCounter } from '../../utils/settings.js'
 import {
   JOB_CARD_STATUSES,
@@ -244,11 +245,16 @@ export async function searchJobCards(term, { maxResults = 20 } = {}) {
   queries.push({ field: 'jobCardNo', value: text.toUpperCase() })
   queries.push({ field: 'customerNameLower', value: lower })
   if (reg && /^[A-Z0-9]+$/.test(reg)) queries.push({ field: 'vehicleRegNo', value: reg })
-  const snaps = await Promise.allSettled(
-    queries.map(({ field, value }) =>
-      getDocs(query(jobCardsCol(), where(field, '>=', value), where(field, '<=', `${value}\uf8ff`), orderBy(field), limit(maxResults))),
+  const [snaps, vehicleRecords] = await Promise.all([
+    Promise.allSettled(
+      queries.map(({ field, value }) =>
+        getDocs(query(jobCardsCol(), where(field, '>=', value), where(field, '<=', `${value}\uf8ff`), orderBy(field), limit(maxResults))),
+      ),
     ),
-  )
+    // Full registration or its last 4 digits: find the vehicles first, then
+    // their job cards. This works for old records that have no search tokens.
+    findRecordsByVehicleTerm('jobCards', text, { maxResults }).catch(() => []),
+  ])
   const seen = new Set()
   const out = []
   for (const result of snaps) {
@@ -260,6 +266,12 @@ export async function searchJobCards(term, { maxResults = 20 } = {}) {
       out.push(toRecord(jobDoc))
       if (out.length >= maxResults) return out
     }
+  }
+  for (const record of vehicleRecords) {
+    if (seen.has(record.id)) continue
+    seen.add(record.id)
+    out.push(record)
+    if (out.length >= maxResults) break
   }
   return out
 }

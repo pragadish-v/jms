@@ -18,6 +18,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from './firebase.js'
+import { normalizeRegNo } from '../../utils/format.js'
 import {
   buildVehicleTimeline,
   normalizeVehicleInput,
@@ -242,6 +243,45 @@ export async function searchVehicles(term, { maxResults = 20 } = {}) {
     if (out.length >= maxResults) break
   }
   return attachCustomerMobiles(out)
+}
+
+// Find records in another collection (invoices, estimates, job cards) for the
+// vehicles that match a registration number or its last 4 digits. The vehicle
+// list already supports partial matches, so old records without extra search
+// fields are found too. Returns at most 8 vehicle batches of maxResults.
+export async function findRecordsByVehicleTerm(collectionName, term, { maxResults = 20 } = {}) {
+  if (!db || !collectionName) return []
+  const reg = normalizeRegNo(term)
+  if (!reg || reg.length < 3 || reg.length > 20 || !/^[A-Z0-9]+$/.test(reg) || !/[0-9]/.test(reg)) return []
+  let vehicles = []
+  try {
+    vehicles = await searchVehicles(reg, { maxResults: 8 })
+  } catch {
+    return []
+  }
+  if (!vehicles.length) return []
+  const snaps = await Promise.allSettled(
+    vehicles.slice(0, 8).map((vehicle) =>
+      getDocs(
+        query(
+          collection(db, collectionName),
+          where('vehicleId', '==', vehicle.id),
+          limit(maxResults),
+        ),
+      ),
+    ),
+  )
+  const seen = new Set()
+  const out = []
+  for (const result of snaps) {
+    if (result.status !== 'fulfilled') continue
+    for (const recordDoc of result.value.docs) {
+      if (seen.has(recordDoc.id)) continue
+      seen.add(recordDoc.id)
+      out.push(toRecord(recordDoc))
+    }
+  }
+  return out
 }
 
 // One page of vehicles for Dashboard search. The normalized term uses an

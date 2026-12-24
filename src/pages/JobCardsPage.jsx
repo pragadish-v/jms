@@ -4,10 +4,11 @@ import { ClipboardList, MessageCircle, Phone, Plus, Search, X } from 'lucide-rea
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
-import { listJobCards, updateJobCard } from '../services/firebase/jobCards.js'
+import useDebouncedValue from '../hooks/useDebouncedValue.js'
+import { listJobCards, searchJobCards, updateJobCard } from '../services/firebase/jobCards.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { JOB_CARD_STATUSES } from '../utils/jobCards.js'
-import { formatDate } from '../utils/format.js'
+import { formatDate, normalizeRegNo } from '../utils/format.js'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
 import { t } from '../i18n/index.js'
@@ -142,6 +143,10 @@ export default function JobCardsPage() {
   const [changingId, setChangingId] = useState('')
   const [selectedStatus, setSelectedStatus] = useState(JOB_CARD_STATUSES[0])
   const [searchQuery, setSearchQuery] = useState('')
+  const debouncedQuery = useDebouncedValue(searchQuery, 350)
+  const searchText = debouncedQuery.trim()
+  const [searchResults, setSearchResults] = useState([])
+  const [searching, setSearching] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -194,9 +199,37 @@ export default function JobCardsPage() {
     }
   }
 
+  // Search the full job card list on the server while typing. Result rows are
+  // merged with the cards already on screen, so the board updates at once.
+  useEffect(() => {
+    let active = true
+    if (!searchText) {
+      setSearchResults([])
+      setSearching(false)
+      return undefined
+    }
+    setSearching(true)
+    searchJobCards(searchText, { maxResults: 60 })
+      .then((list) => {
+        if (!active) return
+        setSearchResults(Array.isArray(list) ? list : [])
+        setSearching(false)
+      })
+      .catch((err) => {
+        if (!active) return
+        console.error('Job card search failed:', err)
+        setSearchResults([])
+        setSearching(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [searchText, reloadKey])
+
   const matchesSearch = (job) => {
-    const q = searchQuery.trim().toLowerCase()
-    if (!q) return true
+    const raw = searchQuery.trim()
+    if (!raw) return true
+    const q = raw.toLowerCase()
     const fields = [
       job.jobCardNo,
       job.customerName,
@@ -205,16 +238,31 @@ export default function JobCardsPage() {
       job.vehicleRegNo,
       job.customerPhone,
     ]
-    return fields.some((value) => value && String(value).toLowerCase().includes(q))
+    if (fields.some((value) => value && String(value).toLowerCase().includes(q))) return true
+    const qReg = normalizeRegNo(raw)
+    return Boolean(qReg) && /^[A-Z0-9]+$/.test(qReg) && normalizeRegNo(job.vehicleRegNo || '').includes(qReg)
   }
 
   const filteredColumns = useMemo(() => {
     const next = {}
     for (const status of JOB_CARD_STATUSES) {
-      next[status] = (columns[status] || []).filter(matchesSearch)
+      const seen = new Set()
+      const base = []
+      const add = (job) => {
+        if (!job || seen.has(job.id)) return
+        seen.add(job.id)
+        base.push(job)
+      }
+      if (searchText) {
+        ;(columns[status] || []).forEach(add)
+        ;(searchResults || []).filter((job) => job.status === status).forEach(add)
+      } else {
+        ;(columns[status] || []).forEach(add)
+      }
+      next[status] = base.filter(matchesSearch)
     }
     return next
-  }, [columns, searchQuery])
+  }, [columns, searchQuery, searchText, searchResults])
 
   if (loading) {
     return <LoadingCard label={t('records.loading')} />
@@ -264,6 +312,9 @@ export default function JobCardsPage() {
         <div className="mt-4">
           <LoadError message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </div>
+      )}
+      {searching && searchText && (
+        <p className="mt-2 text-xs text-slate-500" role="status">{t('records.loading')}</p>
       )}
 
       {total === 0 && !error ? (
