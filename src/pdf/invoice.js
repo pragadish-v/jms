@@ -335,7 +335,7 @@ function drawTableSlice(doc, font, slice, y) {
   autoTable(doc, {
     startY: y,
     margin: { left: M, right: M, bottom: 0 },
-    tableWidth: 186,
+    tableWidth: CONTENT_W,
     theme: 'grid',
     body: bodyFor(slice),
     styles: {
