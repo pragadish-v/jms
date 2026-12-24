@@ -512,33 +512,42 @@ function drawTerms(doc, font, x, y, width, text, title, numbered = false) {
 const UPI_H = 16
 const SUMMARY_W = 96
 
-function drawUpiCard(doc, font, x, y, width, height, upiImage, upiId) {
-  doc.setFillColor(...PALE)
-  doc.setDrawColor(...LIGHT_BLUE)
-  doc.setLineWidth(0.4)
+function drawUpiCard(doc, font, x, y, width, height, upiImage, upiId, payable) {
+  doc.setFillColor(255, 255, 255)
+  doc.setDrawColor(...NAVY)
+  doc.setLineWidth(0.65)
   doc.roundedRect(x, y, width, height, 2, 2, 'FD')
+  doc.setLineWidth(0.35)
+  doc.roundedRect(x + 1.2, y + 1.2, width - 2.4, height - 2.4, 1.6, 1.6, 'S')
   if (upiImage) {
     try {
-      doc.addImage(upiImage, 'PNG', x + 3, y + 2, 20, 20)
+      doc.addImage(upiImage, 'PNG', x + 3, y + 2, 18, 18)
     } catch {
       // Ignore a failed QR image.
     }
   }
   doc.setTextColor(...NAVY)
   doc.setFont(font, 'normal')
-  doc.setFontSize(10)
-  strong(doc, 'Pay Using UPI', x + 28, y + 9)
-  doc.setFontSize(7.4)
+  doc.setFontSize(9.5)
+  strong(doc, 'SCAN & PAY BY UPI', x + 24, y + 8)
+  doc.setFontSize(7.0)
   doc.setTextColor(...MUTED)
-  doc.text('Scan the QR code to pay', x + 28, y + 14)
+  doc.text('Scan the QR code to pay', x + 24, y + 12.5)
   doc.setFillColor(255, 255, 255)
-  doc.roundedRect(x + 28, y + 17, width - 31, 7.5, 3.6, 3.6, 'F')
+  doc.roundedRect(x + 24, y + 14.5, width - 27, 6.5, 3.2, 3.2, 'F')
   doc.setDrawColor(...LINE)
   doc.setLineWidth(0.3)
-  doc.roundedRect(x + 28, y + 17, width - 31, 7.5, 3.6, 3.6, 'S')
+  doc.roundedRect(x + 24, y + 14.5, width - 27, 6.5, 3.2, 3.2, 'S')
   doc.setTextColor(...NAVY)
-  doc.setFontSize(7.6)
-  doc.text(fitOneLine(doc, upiId || '', width - 35), x + 28 + (width - 31) / 2, y + 22, { align: 'center' })
+  doc.setFontSize(7.2)
+  doc.text(fitOneLine(doc, upiId || '', width - 30), x + 24 + (width - 27) / 2, y + 19, { align: 'center' })
+  if (payable !== null && payable !== undefined && payable !== '') {
+    doc.setFillColor(...NAVY)
+    doc.roundedRect(x + 24, y + height - 7, width - 27, 5.5, 2.7, 2.7, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(7.5)
+    strong(doc, `Payable: ${rupee} ${numberText(payable)}`, x + 24 + (width - 27) / 2, y + height - 3.2, { align: 'center' })
+  }
   doc.setTextColor(0, 0, 0)
 }
 
@@ -549,7 +558,7 @@ function drawQrCard(doc, font, x, y, width, height, image, title) {
   doc.roundedRect(x, y, width, height, 1.5, 1.5, 'S')
   if (image) {
     try {
-      const qrSize = 20
+      const qrSize = 18
       doc.addImage(image, 'PNG', x + (width - qrSize) / 2, y + 2.5, qrSize, qrSize)
     } catch {
       // Ignore a failed QR image.
@@ -843,7 +852,7 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
     }
   }
   ensure(rowAH)
-  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
+  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId, balance)
   drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
   y += rowAH
   if (showOfWhich) {
@@ -968,7 +977,7 @@ export async function generateReceiptPdf(paymentRecord, invoice, settings, custo
     }
   }
   ensure(rowAH)
-  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId)
+  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId, balance)
   drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summaryRows, grand, [])
   y += rowAH
   if (noteH > 0) {
