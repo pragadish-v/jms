@@ -24,12 +24,12 @@ import {
 } from './estimate.js'
 
 const PAGE_W = 210
-const M = 12
+const M = 7
 const CONTENT_W = PAGE_W - 2 * M
 
 const CONTACT_H = 14
-const CONTACT_Y = 275
-const FOOTER_LINE_Y = 290
+const CONTACT_Y = 289
+const FOOTER_LINE_Y = 291
 const FOOTER_TEXT_Y = 294
 const BOTTOM = CONTACT_Y - 4
 
@@ -321,7 +321,7 @@ function drawTableSlice(doc, font, slice, y) {
   autoTable(doc, {
     startY: y,
     margin: { left: M, right: M, bottom: 0 },
-    tableWidth: CONTENT_W,
+    tableWidth: 186,
     theme: 'grid',
     body: bodyFor(slice),
     styles: {
