@@ -136,7 +136,7 @@ export async function createInvoice(input, userEmail, settings) {
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
     // The live settings document is the authority for non-GST bills, so a
-    // stale client setting can never bypass the CA approval gate.
+    // stale client setting can never bypass the non-GST option.
     if (isNonGst && !isNonGstAllowed(resolvedSettings)) {
       throw fail('invalid-argument', { fields: { billType: 'invoices.invalid.billType' } })
     }
@@ -190,6 +190,8 @@ export async function createInvoice(input, userEmail, settings) {
       sparesSubtotal: totals.sparesSubtotal,
       labourSubtotal: totals.labourSubtotal,
       machineriesSubtotal: totals.machineriesSubtotal,
+      tinkeringSubtotal: totals.tinkeringSubtotal,
+      paintingSubtotal: totals.paintingSubtotal,
       terms: data.terms,
       taxTreatment,
       billType: data.billType === 'non_gst' ? 'non_gst' : 'gst',

@@ -177,7 +177,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
   }
 
   const nonGstAllowed = isNonGstAllowed(settings)
-  // Bill without GST stays disabled until the CA confirms and the option is on.
+  // Bill without GST can be chosen when the option is on in Settings.
   const billType = values.billType === 'non_gst' && nonGstAllowed ? 'non_gst' : 'gst'
   const normalized = normalizeInvoiceInput({ ...values, billType })
   const totals = computeInvoiceTotals(normalized, settings)
@@ -696,6 +696,8 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.spares')}</span><span className="tabular-nums">{totals.sparesSubtotal.toFixed(2)}</span></div>
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.labour')}</span><span className="tabular-nums">{totals.labourSubtotal.toFixed(2)}</span></div>
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.machineries')}</span><span className="tabular-nums">{totals.machineriesSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.tinkering')}</span><span className="tabular-nums">{totals.tinkeringSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.painting')}</span><span className="tabular-nums">{totals.paintingSubtotal.toFixed(2)}</span></div>
               </>
             )}
           </div>

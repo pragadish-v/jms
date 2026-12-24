@@ -46,7 +46,7 @@ const GREEN = [22, 122, 88]
 const COL = [9, 68, 22, 15, 24, 27, 21]
 const rupee = '\u20B9'
 
-const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries' }
+const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries', tinkering: 'Tinkering', painting: 'Painting' }
 
 function numberText(value) {
   const n = Number(value)
@@ -588,38 +588,52 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
   return cardH
 }
 
-function ofWhichVisible(invoice, policies) {
-  const spares = round2(invoice.sparesSubtotal)
-  const labour = round2(invoice.labourSubtotal)
-  const mach = round2(invoice.machineriesSubtotal)
-  return Boolean(policies && policies.showCategorySubtotals) || spares !== 0 || labour !== 0 || mach !== 0
+function categoryItems(doc, font, source, policies) {
+  const showAll = Boolean(policies && policies.showCategorySubtotals)
+  const spares = round2(source.sparesSubtotal)
+  const labour = round2(source.labourSubtotal)
+  const mach = round2(source.machineriesSubtotal)
+  const tink = round2(source.tinkeringSubtotal)
+  const paint = round2(source.paintingSubtotal)
+  const items = [
+    ['Spares', spares],
+    ['Labour', labour],
+    ['Machineries', mach],
+  ]
+  if (showAll || tink !== 0) items.push(['Tinkering', tink])
+  if (showAll || paint !== 0) items.push(['Painting', paint])
+  return { items, visible: showAll || items.some(([, value]) => value !== 0) }
 }
 
-function drawOfWhichStrip(doc, font, x, y, width, invoice, policies) {
-  const spares = round2(invoice.sparesSubtotal)
-  const labour = round2(invoice.labourSubtotal)
-  const mach = round2(invoice.machineriesSubtotal)
-  if (!ofWhichVisible(invoice, policies)) return 0
-  const h = 9
+function ofWhichVisible(invoice, policies) {
+  return categoryItems(null, null, invoice || {}, policies).visible
+}
+
+// One row for the three old categories, two rows when Tinkering/Painting are
+// shown too, so long labels never run off the page.
+function drawOfWhichStrip(doc, font, x, y, width, source, policies) {
+  const { items, visible } = categoryItems(doc, font, source || {}, policies)
+  if (!visible) return 0
+  const twoRows = items.length > 3
+  const h = twoRows ? 14 : 9
   doc.setFillColor(241, 245, 249)
   doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
   doc.setFont(font, 'bold')
   doc.setFontSize(9.5)
   doc.setTextColor(...DARK)
   doc.text('Of which:', x + 3, y + 5.6)
-  let cx = x + 24
-  const items = [
-    ['Spares', spares],
-    ['Labour', labour],
-    ['Machineries', mach],
-  ]
-  items.forEach(([label, value]) => {
-    doc.setFont(font, 'bold')
-    doc.setTextColor(...DARK)
-    doc.text(`${label}:`, cx, y + 5.6)
-    cx += doc.getTextWidth(`${label}:`) + 1.5
-    doc.text(`${rupee} ${numberText(value)}`, cx, y + 5.6)
-    cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
+  const rows = twoRows ? [items.slice(0, 3), items.slice(3)] : [items]
+  rows.forEach((row, ri) => {
+    const baseY = y + 5.6 + ri * 5.2
+    let cx = x + 24
+    row.forEach(([label, value]) => {
+      doc.setFont(font, 'bold')
+      doc.setTextColor(...DARK)
+      doc.text(`${label}:`, cx, baseY)
+      cx += doc.getTextWidth(`${label}:`) + 1.5
+      doc.text(`${rupee} ${numberText(value)}`, cx, baseY)
+      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
+    })
   })
   doc.setFont(font, 'normal')
   doc.setTextColor(0, 0, 0)
@@ -800,10 +814,11 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
   y += rowAH
   if (showOfWhich) {
-    ensure(3 + 9)
+    const stripH = categoryItems(null, null, inv, policies).items.length > 3 ? 14 : 9
+    ensure(3 + stripH)
     y += 3
     drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
-    y += 9
+    y += stripH
   }
   if (termsH > 0) {
     ensure(4 + termsH)

@@ -1,5 +1,5 @@
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo.js'
-import { cloneDefaultCatalog, cloneDefaultPackages } from '../utils/serviceCatalog.js'
+import { cloneDefaultCatalog, cloneDefaultPackages, SERVICE_CATEGORIES } from '../utils/serviceCatalog.js'
 
 // Initial values for settings/business.
 // The real values live in Firestore after the first Save. Nothing here is used
@@ -8,7 +8,7 @@ import { cloneDefaultCatalog, cloneDefaultPackages } from '../utils/serviceCatal
 export const DOCUMENT_TYPES = ['estimate', 'quotation', 'invoice', 'paymentReceipt', 'other']
 export const QR_KEYS = ['upi', 'review', 'maps']
 export const SECTION_KEYS = ['footer', 'warranty', 'returnPolicy', 'terms']
-export const SERVICE_CATEGORIES = ['spares', 'labour', 'machineries']
+export { SERVICE_CATEGORIES }
 export const WHATSAPP_KEYS = ['quotationReady', 'vehicleReady', 'paymentReminder', 'paymentReceipt']
 export const PLACEHOLDER_KEYS = ['customer', 'vehicle', 'amount', 'shop']
 export const NUMBERING_PREFIX_FIELDS = [

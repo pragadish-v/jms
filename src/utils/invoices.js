@@ -4,18 +4,19 @@
 import { normalizeName, normalizeNameLower, normalizeRegNo } from './format.js'
 import { t } from '../i18n/index.js'
 import { computeEstimateTotals } from './estimates.js'
+import { SERVICE_CATEGORIES } from './serviceCatalog.js'
 
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value))
 
 export const INVOICE_STATUSES = ['unpaid', 'partial', 'paid']
-export const INVOICE_CATEGORIES = ['spares', 'labour', 'machineries']
+export const INVOICE_CATEGORIES = SERVICE_CATEGORIES
 export const INVOICE_BILL_TYPES = ['gst', 'non_gst']
 
-// A bill without GST is allowed only when the shop has turned the option on
-// and the CA confirmation is marked Confirmed. Default settings block it.
+// A bill without GST is allowed when the shop has turned the option on in
+// Settings > Invoice & Tax. Default settings keep it off.
 export function isNonGstAllowed(settings) {
   const tax = settings && settings.tax ? settings.tax : settings
-  return Boolean(tax && tax.nonGstReceiptEnabled === true && tax.caStatus === 'confirmed')
+  return Boolean(tax && tax.nonGstReceiptEnabled === true)
 }
 
 // Exact keys stored on an invoice document. Keep this list in sync with
@@ -24,7 +25,7 @@ export const INVOICE_FIELDS = [
   'invoiceNo', 'customerId', 'customerName', 'customerNameLower', 'customerGstin',
   'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'taxTreatment', 'billType',
+  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'tinkeringSubtotal', 'paintingSubtotal', 'terms', 'taxTreatment', 'billType',
   'status', 'paidAmount', 'balance', 'version',
   'settingsVersionId',
   'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
@@ -137,7 +138,7 @@ export function validateInvoice(invoice, settings) {
   if (treatment && treatment !== 'cgst_sgst' && treatment !== 'igst') {
     errors.taxTreatment = 'invoices.invalid.taxTreatment'
   }
-  // Bill without GST stays blocked until the CA confirms and the option is on.
+  // A bill without GST needs the option turned on in Settings.
   const billType = str(i.billType || 'gst').trim() || 'gst'
   if (billType !== 'gst' && !(billType === 'non_gst' && isNonGstAllowed(settings))) {
     errors.billType = 'invoices.invalid.billType'

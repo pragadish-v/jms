@@ -457,9 +457,6 @@ export default function InvoiceTaxTab() {
             {fieldError(errors, 'tax.nonGstReceiptEnabled')}
           </p>
         )}
-        {tax.nonGstReceiptEnabled && tax.caStatus !== 'confirmed' && (
-          <InfoNote tone="amber">{t('settings.tax.nonGstNeedsCaNote')}</InfoNote>
-        )}
         {tax.nonGstReceiptEnabled && (
           <div className="space-y-3 border-t border-slate-200 pt-3">
             <p className="text-sm text-slate-600">{t('settings.tax.nonGstHelp')}</p>

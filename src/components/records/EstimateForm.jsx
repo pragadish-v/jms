@@ -658,6 +658,8 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.spares')}</span><span className="tabular-nums">{totals.sparesSubtotal.toFixed(2)}</span></div>
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.labour')}</span><span className="tabular-nums">{totals.labourSubtotal.toFixed(2)}</span></div>
                 <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.machineries')}</span><span className="tabular-nums">{totals.machineriesSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.tinkering')}</span><span className="tabular-nums">{totals.tinkeringSubtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between gap-4 pl-3 text-sm font-semibold text-slate-900"><span>{t('settings.services.categoryValue.painting')}</span><span className="tabular-nums">{totals.paintingSubtotal.toFixed(2)}</span></div>
               </>
             )}
           </div>

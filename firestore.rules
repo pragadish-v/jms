@@ -310,7 +310,8 @@ service cloud.firestore {
           'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
           'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
+          'tinkeringSubtotal', 'paintingSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isText(request.resource.data.estimateNo, 40)
@@ -336,6 +337,8 @@ service cloud.firestore {
         && request.resource.data.discount is number
         && request.resource.data.roundOff is number
         && request.resource.data.grandTotal is number
+        && (!request.resource.data.keys().hasAny(['tinkeringSubtotal']) || (request.resource.data.tinkeringSubtotal is number && request.resource.data.tinkeringSubtotal >= 0))
+        && (!request.resource.data.keys().hasAny(['paintingSubtotal']) || (request.resource.data.paintingSubtotal is number && request.resource.data.paintingSubtotal >= 0))
         && request.resource.data.status in ['draft', 'sent', 'approved', 'rejected']
         && request.resource.data.version is int
         && request.resource.data.version >= 1
@@ -351,7 +354,8 @@ service cloud.firestore {
           'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
           'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
+          'tinkeringSubtotal', 'paintingSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isText(request.resource.data.estimateNo, 40)
@@ -383,6 +387,8 @@ service cloud.firestore {
         && request.resource.data.discount is number
         && request.resource.data.roundOff is number
         && request.resource.data.grandTotal is number
+        && (!request.resource.data.keys().hasAny(['tinkeringSubtotal']) || (request.resource.data.tinkeringSubtotal is number && request.resource.data.tinkeringSubtotal >= 0))
+        && (!request.resource.data.keys().hasAny(['paintingSubtotal']) || (request.resource.data.paintingSubtotal is number && request.resource.data.paintingSubtotal >= 0))
         && request.resource.data.status in ['draft', 'sent', 'approved', 'rejected']
         && request.resource.data.version is int
         && request.resource.data.version >= 1
@@ -525,7 +531,8 @@ service cloud.firestore {
           'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
           'customerGstin', 'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
+          'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
+          'tinkeringSubtotal', 'paintingSubtotal', 'terms',
           'taxTreatment', 'billType', 'status', 'paidAmount', 'balance', 'version', 'settingsVersionId',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
@@ -565,6 +572,8 @@ service cloud.firestore {
         && data.sparesSubtotal is number && data.sparesSubtotal >= 0
         && data.labourSubtotal is number && data.labourSubtotal >= 0
         && data.machineriesSubtotal is number && data.machineriesSubtotal >= 0
+        && (!data.keys().hasAny(['tinkeringSubtotal']) || (data.tinkeringSubtotal is number && data.tinkeringSubtotal >= 0))
+        && (!data.keys().hasAny(['paintingSubtotal']) || (data.paintingSubtotal is number && data.paintingSubtotal >= 0))
         && isOptionalText(data.terms, 4000)
         && data.status == 'unpaid'
         && data.paidAmount is number && data.paidAmount == 0

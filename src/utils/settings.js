@@ -233,11 +233,6 @@ export function validateTax(tax) {
   if (caStatus === 'confirmed' && !isIsoDate(t.caConfirmedOn)) {
     errors['tax.caConfirmedOn'] = 'settings.invalid.caDate'
   }
-  // Non-GST bills need explicit CA confirmation. Do not allow the option to be
-  // saved on while the confirmation is still Pending.
-  if (t.nonGstReceiptEnabled === true && caStatus !== 'confirmed') {
-    errors['tax.nonGstReceiptEnabled'] = 'settings.invalid.nonGstNeedsCa'
-  }
   if (str(t.caNotes).trim().length > 1000) errors['tax.caNotes'] = 'records.invalid.tooLong'
   if (str(t.cancellationInstructions).trim().length > 4000) {
     errors['tax.cancellationInstructions'] = 'records.invalid.tooLong'

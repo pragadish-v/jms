@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  INVOICE_CATEGORIES,
   INVOICE_FIELDS,
   INVOICE_STATUSES,
   computeInvoiceTotals,
@@ -58,21 +59,37 @@ test('bill type defaults to GST and non-GST stays blocked', () => {
   assert.equal(validateInvoice(nonGst).billType, 'invoices.invalid.billType')
 })
 
-test('non-GST bills are allowed only with the option on and CA confirmation set to Confirmed', () => {
+test('non-GST bills are allowed when the option is on, with no CA gate', () => {
   const plain = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '18' }])
   const nonGst = normalizeInvoiceInput({ ...plain, billType: 'non_gst' })
-  const pending = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'pending' } }
-  const confirmedOnly = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: false, caStatus: 'confirmed' } }
-  const allowed = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'confirmed' } }
+  const off = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: false } }
+  const onPendingCa = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'pending' } }
 
   assert.equal(isNonGstAllowed(SETTINGS), false)
-  assert.equal(isNonGstAllowed(pending), false)
-  assert.equal(isNonGstAllowed(confirmedOnly), false)
-  assert.equal(isNonGstAllowed(allowed), true)
+  assert.equal(isNonGstAllowed(off), false)
+  assert.equal(isNonGstAllowed(onPendingCa), true)
   assert.equal(validateInvoice(nonGst).billType, 'invoices.invalid.billType')
-  assert.equal(validateInvoice(nonGst, pending).billType, 'invoices.invalid.billType')
-  assert.equal(validateInvoice(nonGst, confirmedOnly).billType, 'invoices.invalid.billType')
-  assert.deepEqual(validateInvoice(nonGst, allowed), {})
+  assert.equal(validateInvoice(nonGst, off).billType, 'invoices.invalid.billType')
+  assert.deepEqual(validateInvoice(nonGst, onPendingCa), {})
+})
+
+test('tinkering and painting are billing categories on invoices with their own subtotals', () => {
+  assert.ok(INVOICE_CATEGORIES.includes('tinkering'))
+  assert.ok(INVOICE_CATEGORIES.includes('painting'))
+  const invoice = makeInvoice([
+    { description: 'Dent work', category: 'tinkering', qty: '1', rate: '400', priceMode: 'priced', gstPercent: '18' },
+    { description: 'Paint RHS door', category: 'painting', qty: '1', rate: '600', priceMode: 'priced', gstPercent: '18' },
+  ])
+  assert.deepEqual(validateInvoice(invoice), {})
+  const totals = computeInvoiceTotals(invoice, SETTINGS)
+  assert.equal(totals.subtotal, 1000)
+  assert.equal(totals.tinkeringSubtotal, 400)
+  assert.equal(totals.paintingSubtotal, 600)
+  assert.equal(totals.sparesSubtotal, 0)
+  assert.equal(totals.labourSubtotal, 0)
+  assert.equal(totals.grandTotal, 1180)
+  assert.ok(INVOICE_FIELDS.includes('tinkeringSubtotal'))
+  assert.ok(INVOICE_FIELDS.includes('paintingSubtotal'))
 })
 
 test('0% GST remains a GST bill and a non-GST bill carries no GST on any line', () => {

@@ -106,6 +106,19 @@ test('priced lines add tax and No charge lines are left out of GST', () => {
   assert.equal(totals.labourSubtotal, 0)
 })
 
+test('tinkering and painting lines roll up into their own subtotals', () => {
+  const estimate = makeEstimate([
+    { description: 'Dent work', category: 'tinkering', qty: '1', rate: '750', gstPercent: '18', priceMode: 'priced' },
+    { description: 'Paint work', category: 'painting', qty: '1', rate: '1250', gstPercent: '18', priceMode: 'priced' },
+  ])
+  assert.deepEqual(validateEstimate(estimate), {})
+  const totals = computeEstimateTotals(estimate, SETTINGS)
+  assert.equal(totals.tinkeringSubtotal, 750)
+  assert.equal(totals.paintingSubtotal, 1250)
+  assert.equal(totals.subtotal, 2000)
+  assert.equal(totals.grandTotal, 2360)
+})
+
 test('ticking and unticking No charge keeps the typed rate and priceMode on save', () => {
   const priced = makeEstimate([{ description: 'Oil', qty: '2', rate: '450', gstPercent: '', priceMode: 'priced' }])
   const ticked = normalizeEstimateInput({

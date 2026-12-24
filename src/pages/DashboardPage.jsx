@@ -24,6 +24,7 @@ import { rangeForPreset } from '../utils/reports.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { formatCurrency, formatDate } from '../utils/format.js'
 import { invoiceStatusLabel } from '../utils/invoices.js'
+import { estimateDocumentTypeLabel } from '../utils/estimates.js'
 import { InfoNote, inputClass } from '../components/settings/Fields.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import { t } from '../i18n/index.js'
@@ -319,7 +320,7 @@ export default function DashboardPage() {
                     key={item.id}
                     to={`/estimates/${item.id}`}
                     title={item.estimateNo}
-                    sub={[item.customerName, item.vehicleRegNo, formatDate(item.date)].filter(Boolean).join(' · ')}
+                    sub={[estimateDocumentTypeLabel(item.documentType), item.customerName, item.vehicleRegNo, formatDate(item.date)].filter(Boolean).join(' · ')}
                     right={formatCurrency(item.grandTotal)}
                   />
                 )}

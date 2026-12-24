@@ -42,7 +42,7 @@ function round2(value) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
 }
 
-const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries' }
+const CATEGORY_LABELS = { spares: 'Spares', labour: 'Labour', machineries: 'Machineries', tinkering: 'Tinkering', painting: 'Painting' }
 
 function categoryLabel(value) {
   const key = String(value || '').toLowerCase()
@@ -693,10 +693,21 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   const summaryH = summary.filter((row) => !row.grand).length * 5.8 + 8.0
   const reservedEnd = summaryH + 8
-  const categoryStripVisible = Boolean(policies.showCategorySubtotals)
-    || round2(estimate.sparesSubtotal) !== 0
-    || round2(estimate.labourSubtotal) !== 0
-    || round2(estimate.machineriesSubtotal) !== 0
+  const categoryItems = (() => {
+    const showAll = Boolean(policies.showCategorySubtotals)
+    const items = [
+      ['Spares', round2(estimate.sparesSubtotal)],
+      ['Labour', round2(estimate.labourSubtotal)],
+      ['Machineries', round2(estimate.machineriesSubtotal)],
+    ]
+    const tink = round2(estimate.tinkeringSubtotal)
+    const paint = round2(estimate.paintingSubtotal)
+    if (showAll || tink !== 0) items.push(['Tinkering', tink])
+    if (showAll || paint !== 0) items.push(['Painting', paint])
+    return items
+  })()
+  const categoryStripVisible = categoryItems.some(([, value]) => value !== 0) || Boolean(policies.showCategorySubtotals)
+  const categoryStripH = categoryItems.length > 3 ? 14 : 9
 
   function drawTable() {
     drawTableHeaderRow(state.y)
@@ -879,29 +890,25 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
 
   function drawOfWhichStrip(x, y, width) {
     if (!categoryStripVisible) return 0
-    const spares = round2(estimate.sparesSubtotal)
-    const labour = round2(estimate.labourSubtotal)
-    const mach = round2(estimate.machineriesSubtotal)
-    const h = 9
+    const h = categoryStripH
     doc.setFillColor(241, 245, 249)
     doc.roundedRect(x, y, width, h, 1.5, 1.5, 'F')
     doc.setFont(font, 'bold')
     doc.setFontSize(9.5)
     doc.setTextColor(...DARK)
     doc.text('Of which:', x + 3, y + 5.6)
-    let cx = x + 24
-    const items = [
-      ['Spares', spares],
-      ['Labour', labour],
-      ['Machineries', mach],
-    ]
-    items.forEach(([label, value]) => {
-      doc.setFont(font, 'bold')
-      doc.setTextColor(...DARK)
-      doc.text(`${label}:`, cx, y + 5.6)
-      cx += doc.getTextWidth(`${label}:`) + 1.5
-      doc.text(`${rupee} ${numberText(value)}`, cx, y + 5.6)
-      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
+    const rows = categoryStripH > 9 ? [categoryItems.slice(0, 3), categoryItems.slice(3)] : [categoryItems]
+    rows.forEach((row, ri) => {
+      const baseY = y + 5.6 + ri * 5.2
+      let cx = x + 24
+      row.forEach(([label, value]) => {
+        doc.setFont(font, 'bold')
+        doc.setTextColor(...DARK)
+        doc.text(`${label}:`, cx, baseY)
+        cx += doc.getTextWidth(`${label}:`) + 1.5
+        doc.text(`${rupee} ${numberText(value)}`, cx, baseY)
+        cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
+      })
     })
     doc.setFont(font, 'normal')
     doc.setTextColor(0, 0, 0)
@@ -986,10 +993,10 @@ export async function generateEstimatePdf(estimate, settings, customer, vehicle)
     y += rowAH
 
     if (categoryStripVisible) {
-      ensure(3 + 9)
+      ensure(3 + categoryStripH)
       y += 3
       drawOfWhichStrip(M, y, CONTENT_W)
-      y += 9
+      y += categoryStripH
     }
     if (termsH > 0) {
       ensure(4 + termsH)

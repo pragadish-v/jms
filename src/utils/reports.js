@@ -300,6 +300,26 @@ export function summarizeCreditNoteList(creditNotes = []) {
     )
 }
 
+// Category subtotals across the filtered invoices, in the shared billing order.
+export function summarizeCategories(invoices = []) {
+  const order = ['spares', 'labour', 'machineries', 'tinkering', 'painting']
+  const field = {
+    spares: 'sparesSubtotal',
+    labour: 'labourSubtotal',
+    machineries: 'machineriesSubtotal',
+    tinkering: 'tinkeringSubtotal',
+    painting: 'paintingSubtotal',
+  }
+  const totals = {}
+  for (const category of order) totals[category] = 0
+  for (const invoice of Array.isArray(invoices) ? invoices : []) {
+    for (const category of order) {
+      totals[category] += num(invoice && invoice[field[category]])
+    }
+  }
+  return order.map((category) => ({ category, amount: r2(totals[category]) }))
+}
+
 export function billTypeLabel(type) {
   const key = `reports.billType.${type === 'non_gst' ? 'non_gst' : 'gst'}`
   const text = t(key)
@@ -394,6 +414,7 @@ export function buildReport(
     }),
     invoiceDetails: summarizeInvoiceDetails(filteredInvoices, gstinById),
     billTypes: summarizeBillTypes(filteredInvoices),
+    categories: summarizeCategories(filteredInvoices),
     tax: summarizeTax(filteredInvoices),
     creditNoteList: showCreditNotes !== false ? summarizeCreditNoteList(rangeCredits) : [],
     methods: summarizeByMethod(rangePayments),
@@ -465,6 +486,16 @@ export function buildReportXlsx(report) {
         money(row.invoiced),
         money(row.totalGst),
       ])
+    }
+    rows.push([])
+  }
+
+  const categories = (Array.isArray(data.categories) ? data.categories : []).filter((row) => row && row.amount !== 0)
+  if (categories.length > 0) {
+    rows.push(banner(t('reports.categories')))
+    rows.push(headRow([t('reports.category'), `${t('reports.amount')} (\u20B9)`]))
+    for (const row of categories) {
+      rows.push([cell(t(`settings.services.categoryValue.${row.category}`)), money(row.amount)])
     }
     rows.push([])
   }

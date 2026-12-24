@@ -4,7 +4,9 @@ import {
   DEFAULT_SERVICE_PACKAGES,
 } from '../config/serviceCatalog.js'
 
-export const SERVICE_CATEGORIES = ['spares', 'labour', 'machineries']
+// One shared billing category list for invoices, estimates, quotations,
+// the service catalogue and Settings > Services.
+export const SERVICE_CATEGORIES = ['spares', 'labour', 'machineries', 'tinkering', 'painting']
 
 export const CATALOG_GROUP_LABEL_KEYS = {
   engine: 'catalog.group.engine',

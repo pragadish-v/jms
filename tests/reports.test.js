@@ -327,10 +327,10 @@ test('buildReportXlsx writes the active filters and the auditor note', () => {
   const sheet = new TextDecoder().decode(unzipSync(buildReportXlsx(report))['xl/worksheets/sheet1.xml'])
   assert.match(sheet, /Bill type/)
   assert.match(sheet, /Payment status/)
-  assert.match(sheet, /GST bill/)
+  assert.match(sheet, />GST</)
   assert.match(sheet, /Partly paid/)
   assert.match(sheet, /not a GST return/)
-  assert.match(sheet, /Pending CA approval|pending CA approval/)
+  assert.match(sheet, /not a GST return/)
   assert.match(sheet, /Payments, credit notes, outstanding invoices and stock show the full period/)
 })
 
@@ -433,4 +433,25 @@ test('buildReportXlsx makes a valid zip with the report sections', async () => {
 test('reportFilename is safe for both formats', () => {
   assert.equal(reportFilename('2026-12-01', '2026-12-31', 'csv'), 'jms-report-2026-12-01-to-2026-12-31.csv')
   assert.equal(reportFilename('bad/name', 'x', 'pdf'), 'jms-report-badname-to-x.pdf')
+})
+
+test('report category totals include tinkering and painting for filtered invoices', () => {
+  const report = buildReport(
+    {
+      invoices: [
+        { date: '2026-12-05', billType: 'gst', grandTotal: 1180, sparesSubtotal: 0, labourSubtotal: 0, machineriesSubtotal: 0, tinkeringSubtotal: 400, paintingSubtotal: 600 },
+        { date: '2026-12-06', billType: 'non_gst', grandTotal: 500, sparesSubtotal: 500, labourSubtotal: 0, machineriesSubtotal: 0, tinkeringSubtotal: 0, paintingSubtotal: 0 },
+      ],
+    },
+    { from: '2026-12-01', to: '2026-12-31' },
+    { billType: 'gst' },
+  )
+  const byCategory = Object.fromEntries(report.categories.map((row) => [row.category, row.amount]))
+  assert.equal(byCategory.tinkering, 400)
+  assert.equal(byCategory.painting, 600)
+  assert.equal(byCategory.spares, 0)
+  const sheet = new TextDecoder().decode(unzipSync(buildReportXlsx(report))['xl/worksheets/sheet1.xml'])
+  assert.match(sheet, /Tinkering/)
+  assert.match(sheet, /Painting/)
+  assert.match(sheet, /Category totals/)
 })

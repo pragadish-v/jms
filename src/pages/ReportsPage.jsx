@@ -387,6 +387,21 @@ export default function ReportsPage() {
             </dl>
           </div>
 
+          {/* Category totals */}
+          {Array.isArray(report.categories) && report.categories.some((row) => row.amount !== 0) && (
+            <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.categories')}</h2>
+              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                {report.categories.filter((row) => row.amount !== 0).map((row) => (
+                  <div key={row.category} className="flex items-center justify-between gap-4">
+                    <dt className="text-sm text-slate-600">{t(`settings.services.categoryValue.${row.category}`)}</dt>
+                    <dd className="text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(row.amount)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
           {/* Tax summary by rate */}
           <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.taxSummary')}</h2>

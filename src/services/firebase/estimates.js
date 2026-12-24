@@ -46,7 +46,7 @@ const EDITABLE_FIELDS = [
   'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
   'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
-  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'status',
+  'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'tinkeringSubtotal', 'paintingSubtotal', 'terms', 'status',
 ]
 
 export async function createEstimate(input, userEmail, settings) {

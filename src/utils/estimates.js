@@ -2,12 +2,13 @@
 
 import { normalizeName, normalizeNameLower, normalizeRegNo } from './format.js'
 import { t } from '../i18n/index.js'
+import { SERVICE_CATEGORIES } from './serviceCatalog.js'
 
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value))
 
 export const ESTIMATE_STATUSES = ['draft', 'sent', 'approved', 'rejected']
 export const ESTIMATE_DOCUMENT_TYPES = ['estimate', 'quotation']
-export const ESTIMATE_CATEGORIES = ['spares', 'labour', 'machineries']
+export const ESTIMATE_CATEGORIES = SERVICE_CATEGORIES
 export const ESTIMATE_PRICE_MODES = ['priced', 'included']
 
 // A line is either 'priced' (rate required) or 'included' (No charge, amount 0).
@@ -146,6 +147,8 @@ export function computeEstimateTotals(estimate, settings) {
   let spares = 0
   let labour = 0
   let machineries = 0
+  let tinkering = 0
+  let painting = 0
   const gstMap = new Map()
 
   const computedGroups = groups.map((group) => {
@@ -169,6 +172,8 @@ export function computeEstimateTotals(estimate, settings) {
         if (line.category === 'spares') spares += amount
         else if (line.category === 'labour') labour += amount
         else if (line.category === 'machineries') machineries += amount
+        else if (line.category === 'tinkering') tinkering += amount
+        else if (line.category === 'painting') painting += amount
       }
       return { ...line, priceMode: included ? 'included' : 'priced', included, amount, gstPercent: safeGst }
     })
@@ -206,6 +211,8 @@ export function computeEstimateTotals(estimate, settings) {
     sparesSubtotal: Math.round(spares * 100) / 100,
     labourSubtotal: Math.round(labour * 100) / 100,
     machineriesSubtotal: Math.round(machineries * 100) / 100,
+    tinkeringSubtotal: Math.round(tinkering * 100) / 100,
+    paintingSubtotal: Math.round(painting * 100) / 100,
   }
 }
 
