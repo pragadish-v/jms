@@ -6,7 +6,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { makeQrDataUrl } from '../qr/generate.js'
 import { buildUpiUri, cleanQrUrl } from '../qr/links.js'
-import { formatDate, formatIndianNumber } from '../utils/format.js'
+import { formatDate, formatIndianNumber, amountInWords } from '../utils/format.js'
 import { invoiceStatusLabel } from '../utils/invoices.js'
 import { t } from '../i18n/index.js'
 import {
@@ -825,7 +825,7 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   const termsH = termsHeight(doc, font, termsText, CONTENT_W, true)
   const ofWhichH = showOfWhich ? (categoryItems(null, null, inv, policies).items.length > 3 ? 7 : 5) : 0
   const stripH = showStrip ? 14 : 0
-  const endBlockH = summaryH + (showOfWhich ? 3 + ofWhichH : 0) + (termsH > 0 ? 3 + termsH : 0) + (showStrip ? 3 + stripH : 0) + 4
+  const endBlockH = 46 + (showOfWhich ? 3 + ofWhichH : 0) + 4
   const reservedEnd = Math.min(120, Math.max(summaryH + 12, endBlockH))
 
   const header = await drawHeader(doc, settings, nonGst ? 'nongst-invoice' : 'invoice')
@@ -840,9 +840,15 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   state.y = drawDetailsCards(doc, font, state.y, details.left, details.right)
   drawTable(doc, font, state, rows, reservedEnd)
 
-  // End block: UPI beside summary, then "Of which", terms and the QR strip.
-  const leftColW = CONTENT_W - SUMMARY_W - 6
-  const rowAH = Math.max(showUpi ? UPI_H : 0, summaryH)
+  // Unified final footer: 3 zones across the page width.
+  const zone1W = 64
+  const zone2W = 68
+  const zone3W = 64
+  const zone1X = M
+  const zone2X = M + zone1W
+  const zone3X = M + zone1W + zone2W
+  const qrCardH = 24
+  const footerH = Math.max(termsH > 0 ? termsH : 0, qrCardH, summaryH)
   let y = state.y
   const ensure = (needed) => {
     if (y + needed > BOTTOM) {
@@ -851,29 +857,48 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
       y = state.y
     }
   }
-  ensure(rowAH)
-  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId, balance)
-  drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summary.body, summary.grand, summary.extra)
-  y += rowAH
   if (showOfWhich) {
     const stripH = categoryItems(null, null, inv, policies).items.length > 3 ? 7 : 5
     ensure(2.5 + stripH)
     y += 2.5
     drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
-    y += stripH
+    y += stripH + 2
   }
+  ensure(footerH + 2)
+  const footerY = y
+  // Zone 1: Terms & Conditions.
   if (termsH > 0) {
-    ensure(3 + termsH)
-    y += 3
-    drawTerms(doc, font, M, y, CONTENT_W, termsText, 'Terms & Conditions', true)
-    y += termsH
+    drawTerms(doc, font, zone1X, footerY, zone1W, termsText, 'Terms & Conditions', true)
   }
-  if (showStrip) {
-    ensure(3 + 14)
-    y += 3
-    drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
-    y += 14
+  // Zone 2: Payment & Review QR cards side by side.
+  if (showUpi) {
+    drawUpiCard(doc, font, zone2X, footerY, 42, UPI_H, upiImage, payment.upiId, balance)
   }
+  if (showStrip && reviewImage) {
+    drawQrCard(doc, font, zone2X + 44, footerY, 24, qrCardH, reviewImage, 'Rate Us on Google')
+  } else if (showStrip && mapsImage) {
+    drawQrCard(doc, font, zone2X + 44, footerY, 24, qrCardH, mapsImage, 'Find Our Location')
+  }
+  // Zone 3: Totals + amount in words + signature.
+  drawSummaryPanel(doc, font, zone3X, footerY, zone3W, summary.body, summary.grand, summary.extra)
+  let ty = footerY + summaryH + 2
+  if (inv.grandTotal) {
+    doc.setFont(font, 'italic')
+    doc.setFontSize(6.5)
+    doc.setTextColor(...MUTED)
+    doc.text(fitOneLine(doc, amountInWords(round2(inv.grandTotal)), zone3W), zone3X, ty)
+    doc.setTextColor(0, 0, 0)
+    ty += 4
+  }
+  doc.setDrawColor(...LINE)
+  doc.setLineWidth(0.3)
+  doc.line(zone3X + 6, ty + 6, zone3X + zone3W - 2, ty + 6)
+  doc.setFont(font, 'normal')
+  doc.setFontSize(6.5)
+  doc.setTextColor(...SLATE)
+  doc.text('For JMS CAR SERVICE - Authorized Signatory', zone3X + zone3W - 2, ty + 10, { align: 'right' })
+  doc.setTextColor(0, 0, 0)
+  y = footerY + footerH + 2
   state.y = y
 
   drawContactBar(doc, font, businessName, profile)
