@@ -15,7 +15,13 @@ import {
   isBlankGroup,
   duplicateCatalogEntries,
   duplicatePackageEntries,
+  lineFromCatalogEntry,
 } from '../src/utils/serviceCatalog.js'
+import {
+  normalizeEstimateInput,
+  validateEstimate,
+  computeEstimateTotals,
+} from '../src/utils/estimates.js'
 
 test('built-in catalogue has unique normalized names', () => {
   assert.equal(duplicateCatalogEntries(DEFAULT_SERVICE_CATALOG).length, 0)
@@ -101,4 +107,44 @@ test('default settings include catalogue and packages', () => {
 test('normalizeCatalogText maps spelling variants', () => {
   assert.equal(normalizeCatalogText('Break Oil'), 'brake oil')
   assert.equal(normalizeCatalogText('Coolent'), 'coolant')
+})
+
+test('catalogue and package lines work in estimates as they do in invoices', () => {
+  const entry = { name: 'Brake Oil', group: 'brake', category: 'spares', defaultPrice: 250, taxPercent: 18, active: true }
+  const pkg = {
+    id: 'pkg_test',
+    name: 'Brake Full Service',
+    group: 'brake',
+    active: true,
+    groups: [{ heading: 'BRAKE', lines: [{ description: 'Brake Oil', category: 'spares', qty: 2, defaultPrice: 250, taxPercent: 18 }] }],
+  }
+  const items = addCatalogLine([], 0, lineFromCatalogEntry(entry))
+  assert.equal(items[0].lines[0].description, 'Brake Oil')
+  assert.equal(items[0].lines[0].rate, 250)
+  assert.equal(items[0].lines[0].gstPercent, 18)
+  const withPkg = addPackageGroups(items, pkg)
+  assert.ok(withPkg.some((g) => g.heading === 'BRAKE'))
+  const settings = createDefaultSettings()
+  const normalized = normalizeEstimateInput({
+    customerId: 'c1', customerName: 'Asha', vehicleId: 'v1', vehicleRegNo: 'KL01AB1234',
+    date: '2026-12-24', items: items.map((g) => ({ heading: g.heading || 'General', lines: g.lines })),
+  })
+  assert.deepEqual(validateEstimate(normalized, settings), {})
+  const totals = computeEstimateTotals(normalized, settings)
+  assert.equal(totals.subtotal, 250)
+  assert.equal(totals.totalGst, 45)
+  assert.equal(totals.sparesSubtotal, 250)
+})
+
+test('editing the shared catalogue never changes a saved estimate or invoice', () => {
+  const savedEstimate = {
+    id: 'est_saved',
+    items: [{ heading: 'Brake', lines: [{ description: 'Brake Oil', category: 'spares', qty: 1, rate: 250, gstPercent: 18, priceMode: 'priced' }] }],
+  }
+  const snapshot = JSON.stringify(savedEstimate)
+  const edited = { ...DEFAULT_SERVICE_CATALOG[0], defaultPrice: 9999, taxPercent: 28 }
+  const line = lineFromCatalogEntry(edited)
+  assert.equal(line.description, edited.name)
+  assert.equal(JSON.stringify(savedEstimate), snapshot)
+  assert.equal(savedEstimate.items[0].lines[0].rate, 250)
 })

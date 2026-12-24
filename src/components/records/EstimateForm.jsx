@@ -17,8 +17,10 @@ import {
   normalizeEstimateInput,
   validateEstimate,
 } from '../../utils/estimates.js'
+import { addCatalogLine, addPackageGroups } from '../../utils/serviceCatalog.js'
 import { formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
+import ServiceCataloguePicker from './ServiceCataloguePicker.jsx'
 import { FormField, InfoNote, TextArea, TextInput, fieldError, inputClass } from '../settings/Fields.jsx'
 import { t } from '../../i18n/index.js'
 
@@ -55,6 +57,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
   const baseline = initial || EMPTY_ESTIMATE
   const { values, setValues, dirty, clear } = useFormDraft(formId, baseline)
   const [errors, setErrors] = useState({})
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const [vehicles, setVehicles] = useState([])
@@ -352,7 +355,18 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
             <button type="button" onClick={addGroup} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-brand-800 hover:bg-brand-50">
               <Plus className="h-4 w-4" aria-hidden="true" /> {t('estimates.form.addGroup')}
             </button>
+            <button type="button" onClick={() => setCatalogOpen((v) => !v)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
+              <Plus className="h-4 w-4" aria-hidden="true" /> {t('invoices.form.catalogButton')}
+            </button>
           </div>
+          {catalogOpen && (
+            <ServiceCataloguePicker
+              items={values.items || []}
+              onAddLine={(targetIndex, line) => setValues((c) => ({ ...c, items: addCatalogLine(c.items || [], targetIndex, line) }))}
+              onAddPackage={(pkg) => setValues((c) => ({ ...c, items: addPackageGroups(c.items || [], pkg) }))}
+              onClose={() => setCatalogOpen(false)}
+            />
+          )}
           {errors.items && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{t(errors.items)}</p>}
 
           <div className="mt-3 space-y-4">

@@ -15,6 +15,9 @@ import useDebouncedValue from '../hooks/useDebouncedValue.js'
 import { loadDashboardData } from '../services/firebase/dashboard.js'
 import { searchCustomersPage } from '../services/firebase/customers.js'
 import { searchVehiclesPage } from '../services/firebase/vehicles.js'
+import { searchInvoices } from '../services/firebase/invoices.js'
+import { searchEstimates } from '../services/firebase/estimates.js'
+import { searchJobCards } from '../services/firebase/jobCards.js'
 import { REPORT_ROW_LIMIT } from '../services/firebase/reports.js'
 import { buildDashboard } from '../utils/dashboard.js'
 import { rangeForPreset } from '../utils/reports.js'
@@ -100,6 +103,9 @@ export default function DashboardPage() {
   const searchText = debounced.trim()
   const [customerResults, setCustomerResults] = useState({ items: [], cursor: null })
   const [vehicleResults, setVehicleResults] = useState({ items: [], cursor: null })
+  const [invoiceResults, setInvoiceResults] = useState([])
+  const [estimateResults, setEstimateResults] = useState([])
+  const [jobResults, setJobResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [loadingMore, setLoadingMore] = useState('')
   const [searchError, setSearchError] = useState('')
@@ -141,6 +147,9 @@ export default function DashboardPage() {
     if (!searchText) {
       setCustomerResults({ items: [], cursor: null })
       setVehicleResults({ items: [], cursor: null })
+      setInvoiceResults([])
+      setEstimateResults([])
+      setJobResults([])
       setSearching(false)
       setSearchError('')
       return undefined
@@ -150,6 +159,9 @@ export default function DashboardPage() {
     Promise.allSettled([
       searchCustomersPage(searchText, { pageSize: 20 }),
       searchVehiclesPage(searchText, { pageSize: 20 }),
+      searchInvoices(searchText, { maxResults: 10 }),
+      searchEstimates(searchText, { maxResults: 10 }),
+      searchJobCards(searchText, { maxResults: 10 }),
     ]).then((settled) => {
       if (!active || id !== searchId.current) return
       const failed = settled.some((result) => result.status === 'rejected')
@@ -162,6 +174,9 @@ export default function DashboardPage() {
       const vehicles = settled[1].status === 'fulfilled' ? settled[1].value : { items: [], cursor: null }
       setCustomerResults({ items: customers.items || [], cursor: customers.cursor || null })
       setVehicleResults({ items: vehicles.items || [], cursor: vehicles.cursor || null })
+      setInvoiceResults(settled[2].status === 'fulfilled' && Array.isArray(settled[2].value) ? settled[2].value : [])
+      setEstimateResults(settled[3].status === 'fulfilled' && Array.isArray(settled[3].value) ? settled[3].value : [])
+      setJobResults(settled[4].status === 'fulfilled' && Array.isArray(settled[4].value) ? settled[4].value : [])
       setSearchError(failed ? t('dashboard.searchFailed') : '')
       setSearching(false)
     })
@@ -199,7 +214,12 @@ export default function DashboardPage() {
   }
 
   const board = raw ? buildDashboard(raw, new Date()) : null
-  const noResults = customerResults.items.length === 0 && vehicleResults.items.length === 0
+  const noResults =
+    customerResults.items.length === 0 &&
+    vehicleResults.items.length === 0 &&
+    invoiceResults.length === 0 &&
+    estimateResults.length === 0 &&
+    jobResults.length === 0
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -278,6 +298,44 @@ export default function DashboardPage() {
                   {loadingMore === 'vehicles' ? t('records.loading') : t('records.loadMore')}
                 </button>
               )}
+              <SearchGroup
+                title={t('dashboard.invoices')}
+                items={invoiceResults}
+                render={(item) => (
+                  <ResultRow
+                    key={item.id}
+                    to={`/invoices/${item.id}`}
+                    title={item.invoiceNo}
+                    sub={[item.customerName, item.vehicleRegNo, formatDate(item.date)].filter(Boolean).join(' · ')}
+                    right={formatCurrency(item.grandTotal)}
+                  />
+                )}
+              />
+              <SearchGroup
+                title={t('dashboard.estimates')}
+                items={estimateResults}
+                render={(item) => (
+                  <ResultRow
+                    key={item.id}
+                    to={`/estimates/${item.id}`}
+                    title={item.estimateNo}
+                    sub={[item.customerName, item.vehicleRegNo, formatDate(item.date)].filter(Boolean).join(' · ')}
+                    right={formatCurrency(item.grandTotal)}
+                  />
+                )}
+              />
+              <SearchGroup
+                title={t('dashboard.jobCards')}
+                items={jobResults}
+                render={(item) => (
+                  <ResultRow
+                    key={item.id}
+                    to={`/jobs/${item.id}`}
+                    title={item.jobCardNo}
+                    sub={[item.customerName, item.vehicleRegNo, item.status].filter(Boolean).join(' · ')}
+                  />
+                )}
+              />
             </>
           )}
         </div>

@@ -8,10 +8,10 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Package,
   ReceiptIndianRupee,
   Settings,
   Users,
+  Wrench,
   X,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
@@ -25,13 +25,13 @@ const NAV_ITEMS = [
   { to: '/estimates', labelKey: 'nav.estimates', icon: FileText },
   { to: '/customers', labelKey: 'nav.customers', icon: Users },
   { to: '/jobs', labelKey: 'nav.jobCards', icon: ClipboardList },
-  { to: '/parts', labelKey: 'nav.parts', icon: Package },
+  { to: '/settings?tab=services', labelKey: 'nav.services', icon: Wrench },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3 },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
 ]
 
 const MORE_ITEMS = [
-  { to: '/parts', labelKey: 'nav.parts', icon: Package },
+  { to: '/settings?tab=services', labelKey: 'nav.services', icon: Wrench },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3 },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings },
 ]

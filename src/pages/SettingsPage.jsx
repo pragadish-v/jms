@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Building2,
   Database,
@@ -37,7 +38,15 @@ const TABS = [
 
 export default function SettingsPage() {
   const { exists, loading, error, reload } = useSettings()
-  const [activeTab, setActiveTab] = useState('profile')
+  const [searchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const initialTab = TABS.some((tab) => tab.id === requestedTab) ? requestedTab : 'profile'
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  // Open the tab named in the link (for example /settings?tab=services from the menu).
+  useEffect(() => {
+    if (requestedTab && TABS.some((tab) => tab.id === requestedTab)) setActiveTab(requestedTab)
+  }, [requestedTab])
 
   return (
     <div className="mx-auto max-w-6xl">
