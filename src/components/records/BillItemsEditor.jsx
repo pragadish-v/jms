@@ -18,7 +18,7 @@ import { t } from '../../i18n/index.js'
 
 const DEFAULT_GST_BY_CATEGORY = { spares: 28, labour: 18, machineries: 18, tinkering: 18, painting: 18 }
 const defaultGstPercent = (category) => DEFAULT_GST_BY_CATEGORY[String(category || '').toLowerCase()] ?? 18
-const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
+const EMPTY_LINE = { description: '', hsnSac: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
 const EMPTY_GROUP = { heading: '', lines: [{ ...EMPTY_LINE }] }
 
 // Small field label shown above inputs on tablets and phones. On wide screens
@@ -341,6 +341,17 @@ export default function BillItemsEditor({
                                   </ul>
                                 )}
                               </div>
+                              {billType !== 'non_gst' && (
+                                <input
+                                  type="text"
+                                  aria-label="HSN/SAC"
+                                  placeholder="HSN/SAC"
+                                  value={line.hsnSac ?? ''}
+                                  onChange={(event) => patchLine(gi, li, { hsnSac: event.target.value })}
+                                  className={`${inputClass(false)} mt-1`}
+                                  maxLength={20}
+                                />
+                              )}
                               {/* Remove button on the description row for tablets and phones */}
                               <button
                                 type="button"

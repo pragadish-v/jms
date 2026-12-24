@@ -47,6 +47,7 @@ test('document type defaults to estimate and keeps an explicit quotation', () =>
 test('new lines are priced and old included flags become No charge', () => {
   assert.deepEqual(normalizeEstimateLine({}), {
     description: '',
+    hsnSac: '',
     category: 'labour',
     qty: 1,
     rate: '',

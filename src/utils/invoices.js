@@ -47,6 +47,7 @@ export function normalizeInvoiceInput(input) {
       const gstText = str(l && l.gstPercent).trim()
       return {
         description: normalizeName(l && l.description),
+        hsnSac: str(l && l.hsnSac).trim(),
         category: INVOICE_CATEGORIES.includes(l && l.category) ? l.category : 'labour',
         qty: qtyText === '' ? 1 : Number(qtyText),
         rate: rateText === '' ? '' : Number(rateText),

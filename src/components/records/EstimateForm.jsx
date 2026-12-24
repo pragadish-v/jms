@@ -37,7 +37,7 @@ const ITEM_ROW = 'grid items-center gap-x-2'
 
 const DEFAULT_GST_BY_CATEGORY = { spares: 28, labour: 18, machineries: 18, tinkering: 18, painting: 18 }
 const defaultGstPercent = (category) => DEFAULT_GST_BY_CATEGORY[String(category || '').toLowerCase()] ?? 18
-const EMPTY_LINE = { description: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
+const EMPTY_LINE = { description: '', hsnSac: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
 const EMPTY_GROUP = { heading: '', lines: [{ ...EMPTY_LINE }] }
 
 const EMPTY_ESTIMATE = {
@@ -527,6 +527,15 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                               onChange={(e) => updateLine(gi, li, { description: e.target.value })}
                               className={inputClass(Boolean(lineError(gi, li, 'description')))}
                               maxLength={200}
+                            />
+                            <input
+                              type="text"
+                              aria-label="HSN/SAC"
+                              placeholder="HSN/SAC"
+                              value={line.hsnSac ?? ''}
+                              onChange={(e) => updateLine(gi, li, { hsnSac: e.target.value })}
+                              className={inputClass(false)}
+                              maxLength={20}
                             />
                           </div>
                           <div role="cell" className="min-w-0">

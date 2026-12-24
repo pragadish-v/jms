@@ -32,6 +32,7 @@ export function normalizeEstimateLine(line) {
   const gstText = str(source.gstPercent).trim()
   return {
     description: normalizeName(source.description),
+    hsnSac: str(source.hsnSac).trim(),
     category: ESTIMATE_CATEGORIES.includes(source.category) ? source.category : 'labour',
     qty: qtyText === '' ? 1 : Number(qtyText),
     rate: rateText === '' ? '' : Number(rateText),
