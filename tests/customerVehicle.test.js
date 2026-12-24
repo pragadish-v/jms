@@ -5,6 +5,7 @@ import {
   buildVehicleTimeline,
   customerLookupId,
   docAmount,
+  filterVehiclesByTerm,
   invoiceBalance,
   invoicePartsUsed,
   normalizeCustomerInput,
@@ -208,6 +209,24 @@ test('last four search keeps leading zeros and ignores names', () => {
   })
   assert.equal(parseVehiclePageSearch('Ravi'), null)
   assert.equal(parseVehiclePageSearch('9876543210'), null)
+})
+
+test('form vehicle filter matches any part of the number, last four, make or model', () => {
+  const vehicles = [
+    { id: 'v1', regNo: 'TN09DH2007', make: 'Hyundai', model: 'i20', year: 2020 },
+    { id: 'v2', regNo: 'TN09AB1234', make: 'Maruti Suzuki', model: 'Swift', year: 2019 },
+    { id: 'v3', regNo: 'KL01AB2007', make: 'Honda', model: 'City', year: 2021 },
+  ]
+  const ids = (term) => filterVehiclesByTerm(vehicles, term).map((v) => v.id)
+  assert.deepEqual(ids(''), ['v1', 'v2', 'v3'])
+  assert.deepEqual(ids('tn 09 dh 2007'), ['v1'])
+  assert.deepEqual(ids('tn-09-dh'), ['v1'])
+  assert.deepEqual(ids('dh2007'), ['v1'])
+  assert.deepEqual(ids('2007'), ['v1', 'v3'])
+  assert.deepEqual(ids('0042'), [])
+  assert.deepEqual(ids('swift'), ['v2'])
+  assert.deepEqual(ids('maruti swift'), ['v2'])
+  assert.deepEqual(ids('city'), ['v3'])
 })
 
 test('search backfill plans both suffix and tokens and leaves valid rows alone', () => {

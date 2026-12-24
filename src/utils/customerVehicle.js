@@ -199,6 +199,32 @@ export function parseVehiclePageSearch(term) {
   return { token: reg, prefix: null }
 }
 
+// Local vehicle filter for the Create Bill and Create Estimate vehicle
+// selector. Uses the same normalization as registration search: spaces,
+// hyphens and other marks are ignored, letters are uppercase, and any part
+// of the number (including the last four characters) matches. Make, model
+// and year also match. An empty term returns the full list.
+export function filterVehiclesByTerm(vehicles = [], term = '') {
+  const list = Array.isArray(vehicles) ? vehicles : []
+  const needle = normalizeRegNo(term)
+  if (!needle) return list
+  const words = String(term ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  return list.filter((vehicle) => {
+    if (!vehicle) return false
+    const haystack = normalizeRegNo(
+      [vehicle.regNo, vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(' '),
+    )
+    if (haystack.includes(needle)) return true
+    // Multi-word terms like "maruti swift" match when every word is present.
+    return words.length > 1 && words.every((word) => haystack.includes(word))
+  })
+}
+
 // Safe backfill plan for the registration search fields: preview only, no
 // writes. Lists vehicles that need regNoLast4 or regSearchTokens added.
 export function planVehicleSearchBackfill(vehicles = []) {

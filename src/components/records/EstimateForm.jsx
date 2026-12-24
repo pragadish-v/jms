@@ -20,6 +20,7 @@ import {
 import { addCatalogLine, addPackageGroups } from '../../utils/serviceCatalog.js'
 import { formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
+import VehiclePicker from './VehiclePicker.jsx'
 import ServiceCataloguePicker from './ServiceCataloguePicker.jsx'
 import { FormField, InfoNote, TextArea, TextInput, fieldError, inputClass } from '../settings/Fields.jsx'
 import { t } from '../../i18n/index.js'
@@ -109,12 +110,10 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
     setSaveError('')
   }
 
-  const setVehicle = (event) => {
-    const vehicleId = event.target.value
-    const vehicle = vehicles.find((v) => v.id === vehicleId)
+  const setVehicle = (vehicle) => {
     setValues((c) => ({
       ...c,
-      vehicleId,
+      vehicleId: vehicle ? vehicle.id : '',
       vehicleRegNo: vehicle ? vehicle.regNo : c.vehicleRegNo,
     }))
     setErrors((c) => ({ ...c, vehicleId: undefined }))
@@ -313,12 +312,15 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                 <p className="text-sm font-medium tracking-wide text-slate-900">{presetVehicle.regNo}</p>
               </div>
             ) : (
-              <select id="est-vehicle" value={values.vehicleId} onChange={setVehicle} disabled={!values.customerId || vehiclesLoading} className={inputClass(Boolean(errors.vehicleId || errors.vehicleRegNo))}>
-                <option value="">{vehiclesLoading ? t('records.loading') : t('jobs.form.chooseVehicle')}</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>{v.regNo} · {[v.make, v.model].filter(Boolean).join(' ')}</option>
-                ))}
-              </select>
+              <VehiclePicker
+                id="est-vehicle"
+                vehicles={vehicles}
+                loading={vehiclesLoading}
+                disabled={!values.customerId}
+                selectedId={values.vehicleId}
+                onSelect={setVehicle}
+                hasError={Boolean(errors.vehicleId || errors.vehicleRegNo)}
+              />
             )}
           </FormField>
 
