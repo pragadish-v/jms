@@ -11,6 +11,7 @@ import { getVehicle } from '../services/firebase/vehicles.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import { formatDate, formatCurrency, toWhatsAppNumber } from '../utils/format.js'
 import { fillTemplate } from '../utils/settings.js'
+import { estimateDocumentTypeLabel } from '../utils/estimates.js'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
 import { t } from '../i18n/index.js'
@@ -132,7 +133,7 @@ export default function EstimateDetailPage() {
       <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="break-words text-2xl font-semibold tracking-tight text-slate-900">{estimate.estimateNo || t('records.noNumber')}</h1>
-          <p className="mt-1 text-sm text-slate-600">{t(`estimates.status.${estimate.status}`)} · {formatDate(estimate.date)}</p>
+          <p className="mt-1 text-sm text-slate-600">{estimateDocumentTypeLabel(estimate.documentType)} · {t(`estimates.status.${estimate.status}`)} · {formatDate(estimate.date)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={sharePdf} disabled={sharing || downloading} className={PRIMARY}>

@@ -6,6 +6,7 @@ import {
   DOCUMENT_TYPES,
   PLACEHOLDER_KEYS,
   NUMBERING_PREFIX_FIELDS,
+  QUOTATION_NUMBERING_MODES,
   QR_KEYS,
   SECTION_KEYS,
   SERVICE_CATEGORIES,
@@ -131,6 +132,9 @@ export function normalizeSettings(stored) {
     numbering: {
       ...base.numbering,
       ...(src.numbering && typeof src.numbering === 'object' ? src.numbering : {}),
+      quotationMode: QUOTATION_NUMBERING_MODES.includes(src.numbering && src.numbering.quotationMode)
+        ? src.numbering.quotationMode
+        : base.numbering.quotationMode,
     },
     policies: {
       ...base.policies,
@@ -255,13 +259,17 @@ export function validateNumbering(numbering, tax) {
       errors[`numbering.${field}`] = 'settings.invalid.prefix'
     }
   }
+  const quotationMode = n.quotationMode === undefined ? 'shared' : n.quotationMode
+  if (!QUOTATION_NUMBERING_MODES.includes(quotationMode)) {
+    errors['numbering.quotationMode'] = 'settings.invalid.quotationMode'
+  }
   const digits = Number(n.digits)
   if (!Number.isInteger(digits) || digits < 3 || digits > 6) {
     errors['numbering.digits'] = 'settings.invalid.digits'
   }
-  const startFields = nonGstEnabled
-    ? ['invoiceStart', 'creditNoteStart', 'nonGstStart', 'estimateStart', 'jobCardStart', 'receiptStart']
-    : ['invoiceStart', 'creditNoteStart', 'estimateStart', 'jobCardStart', 'receiptStart']
+  const startFields = ['invoiceStart', 'estimateStart', 'creditNoteStart', 'receiptStart', 'jobCardStart']
+  if (quotationMode === 'separate') startFields.push('quotationStart')
+  if (nonGstEnabled) startFields.push('nonGstStart')
   for (const field of startFields) {
     const value = Number(n[field])
     if (!Number.isInteger(value) || value < 1 || value > 999999999) {
@@ -437,17 +445,55 @@ export function nextSerialFromCounter(counterValue, startNumber) {
 }
 
 // Numbering fields to lock once a series has issued a document.
-// counters: { invoice: docData|null, creditNote: docData|null, nonGst: docData|null }
-export function numberingLocks(counters) {
+// counters keys: invoice, creditNote, nonGst, estimate, quotation, receipt, jobCard.
+// When quotations share the estimate series, the quotation lock follows the
+// estimate counter. A separate quotation series has its own lock.
+export function numberingLocks(counters, quotationMode = 'shared') {
   const c = counters || {}
   const started = (entry) => Boolean(entry) && Number(entry.value) >= 1
+  const quotationLock = quotationMode === 'separate' ? started(c.quotation) : started(c.estimate)
   return {
     invoice: started(c.invoice),
     creditNote: started(c.creditNote),
     nonGst: started(c.nonGst),
     estimate: started(c.estimate),
-    jobCard: started(c.jobCard),
+    quotation: quotationLock,
     receipt: started(c.receipt),
+    jobCard: started(c.jobCard),
+  }
+}
+
+// Once a separate quotation series has issued a document, keep the choice on
+// Separate so new quotations do not jump into the estimate series.
+export function quotationModeLocked(counters, quotationMode = 'shared') {
+  const c = counters || {}
+  return quotationMode === 'separate' && Boolean(c.quotation) && Number(c.quotation.value) >= 1
+}
+
+// Resolve one logical document series to its prefix, start number and counter
+// document name. Quotations can share the estimate series or use their own.
+export function resolveNumberingSeries(kind, numbering) {
+  const n = numbering || {}
+  const mode = n.quotationMode === 'separate' ? 'separate' : 'shared'
+  switch (kind) {
+    case 'invoice':
+      return { prefix: n.invoicePrefix, start: n.invoiceStart, counterKey: 'invoice' }
+    case 'nonGst':
+      return { prefix: n.nonGstPrefix, start: n.nonGstStart, counterKey: 'nonGstReceipt' }
+    case 'creditNote':
+      return { prefix: n.creditNotePrefix, start: n.creditNoteStart, counterKey: 'creditNote' }
+    case 'estimate':
+      return { prefix: n.estimatePrefix, start: n.estimateStart, counterKey: 'estimate' }
+    case 'quotation':
+      return mode === 'separate'
+        ? { prefix: n.quotationPrefix, start: n.quotationStart, counterKey: 'quotation' }
+        : { prefix: n.estimatePrefix, start: n.estimateStart, counterKey: 'estimate' }
+    case 'receipt':
+      return { prefix: n.receiptPrefix, start: n.receiptStart, counterKey: 'receipt' }
+    case 'jobCard':
+      return { prefix: n.jobCardPrefix, start: n.jobCardStart, counterKey: 'jobCard' }
+    default:
+      throw new Error(`Unknown numbering series: ${kind}`)
   }
 }
 
@@ -492,51 +538,28 @@ export function buildSettingsInvoicePreview({ tax, numbering, fyShort, counters 
   const roundOff = r2(grandTotal - beforeRound)
   const roundDirection = roundOff > 0 ? 'increase' : roundOff < 0 ? 'decrease' : 'none'
   const c = counters || {}
+  const counterFor = (kind) => {
+    const series = resolveNumberingSeries(kind, n)
+    return c[series.counterKey === 'nonGstReceipt' ? 'nonGst' : series.counterKey]
+  }
+  const numberFor = (kind) => {
+    const series = resolveNumberingSeries(kind, n)
+    return nextDocumentPreview({
+      prefix: series.prefix,
+      fyShort,
+      digits: n.digits,
+      start: series.start,
+      counter: counterFor(kind),
+    }).number
+  }
   const numbers = {
-    invoice: nextDocumentPreview({
-      prefix: n.invoicePrefix,
-      fyShort,
-      digits: n.digits,
-      start: n.invoiceStart,
-      counter: c.invoice,
-    }).number,
-    creditNote: nextDocumentPreview({
-      prefix: n.creditNotePrefix,
-      fyShort,
-      digits: n.digits,
-      start: n.creditNoteStart,
-      counter: c.creditNote,
-    }).number,
-    nonGst: t.nonGstReceiptEnabled
-      ? nextDocumentPreview({
-          prefix: n.nonGstPrefix,
-          fyShort,
-          digits: n.digits,
-          start: n.nonGstStart,
-          counter: c.nonGst,
-        }).number
-      : '',
-    estimate: nextDocumentPreview({
-      prefix: n.estimatePrefix,
-      fyShort,
-      digits: n.digits,
-      start: n.estimateStart,
-      counter: c.estimate,
-    }).number,
-    jobCard: nextDocumentPreview({
-      prefix: n.jobCardPrefix,
-      fyShort,
-      digits: n.digits,
-      start: n.jobCardStart,
-      counter: c.jobCard,
-    }).number,
-    receipt: nextDocumentPreview({
-      prefix: n.receiptPrefix,
-      fyShort,
-      digits: n.digits,
-      start: n.receiptStart,
-      counter: c.receipt,
-    }).number,
+    invoice: numberFor('invoice'),
+    estimate: numberFor('estimate'),
+    quotation: numberFor('quotation'),
+    receipt: numberFor('receipt'),
+    jobCard: numberFor('jobCard'),
+    creditNote: numberFor('creditNote'),
+    nonGst: t.nonGstReceiptEnabled ? numberFor('nonGst') : '',
   }
   return {
     taxable,

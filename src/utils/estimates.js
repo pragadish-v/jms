@@ -6,6 +6,7 @@ import { t } from '../i18n/index.js'
 const str = (value) => (typeof value === 'string' ? value : value == null ? '' : String(value))
 
 export const ESTIMATE_STATUSES = ['draft', 'sent', 'approved', 'rejected']
+export const ESTIMATE_DOCUMENT_TYPES = ['estimate', 'quotation']
 export const ESTIMATE_CATEGORIES = ['spares', 'labour', 'machineries']
 export const ESTIMATE_PRICE_MODES = ['priced', 'included']
 
@@ -70,6 +71,7 @@ export function normalizeEstimateInput(input) {
     discount: discountText === '' ? 0 : Number(discountText),
     terms,
     status: str(source.status).trim() || 'draft',
+    documentType: source.documentType === 'quotation' ? 'quotation' : 'estimate',
   }
 }
 
@@ -85,6 +87,9 @@ export function validateEstimate(estimate) {
   if (!regNo) errors.vehicleRegNo = 'records.invalid.required'
   else if (!/^[A-Z0-9]{4,20}$/.test(regNo)) errors.vehicleRegNo = 'vehicles.invalid.regNo'
   if (!ESTIMATE_STATUSES.includes(str(e.status).trim())) errors.status = 'estimates.invalid.status'
+  if (!ESTIMATE_DOCUMENT_TYPES.includes(str(e.documentType || 'estimate').trim())) {
+    errors.documentType = 'estimates.invalid.documentType'
+  }
 
   const groups = Array.isArray(e.items) ? e.items : []
   const hasLine = groups.some((g) => Array.isArray(g.lines) && g.lines.length > 0)
@@ -208,4 +213,12 @@ export function estimateStatusLabel(status) {
   const key = `estimates.status.${str(status).trim()}`
   const value = t(key)
   return value === key ? str(status).trim() : value
+}
+
+export function estimateDocumentType(value) {
+  return value === 'quotation' ? 'quotation' : 'estimate'
+}
+
+export function estimateDocumentTypeLabel(value) {
+  return t(`estimates.documentType.${estimateDocumentType(value)}`)
 }

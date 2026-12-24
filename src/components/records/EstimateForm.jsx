@@ -49,6 +49,7 @@ const EMPTY_ESTIMATE = {
   discount: '',
   terms: '',
   status: 'draft',
+  documentType: 'estimate',
 }
 
 export default function EstimateForm({ estimateId = '', initial, presetCustomer = null, presetVehicle = null, lockCustomer = false, lockVehicle = false }) {
@@ -324,6 +325,24 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
           {values.customerId && !lockVehicle && vehicles.length === 0 && !vehiclesLoading && (
             <InfoNote><p>{t('jobs.form.noVehicles')}</p></InfoNote>
           )}
+
+          <FormField
+            label={t('estimates.form.documentType')}
+            htmlFor="est-document-type"
+            hint={t(isEdit ? 'estimates.form.documentTypeLocked' : 'estimates.form.documentTypeHint')}
+            error={fieldError(errors, 'documentType')}
+          >
+            <select
+              id="est-document-type"
+              value={values.documentType === 'quotation' ? 'quotation' : 'estimate'}
+              onChange={set('documentType')}
+              disabled={isEdit}
+              className={`${inputClass(Boolean(errors.documentType))} disabled:bg-slate-100 disabled:text-slate-500`}
+            >
+              <option value="estimate">{t('estimates.form.documentTypeEstimate')}</option>
+              <option value="quotation">{t('estimates.form.documentTypeQuotation')}</option>
+            </select>
+          </FormField>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label={t('estimates.form.date')} htmlFor="est-date">

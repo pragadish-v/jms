@@ -317,7 +317,12 @@ export async function recordPayment(invoiceId, input, userEmail) {
     const settingsRef = doc(db, 'settings', 'business')
     const settingsSnap = await transaction.get(settingsRef)
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
-    const nextSerial = counterSnap.exists() ? Number(counterSnap.data().value || 0) + 1 : 1
+    // A started counter always goes up by one. A new series uses its saved
+    // starting number. Old issued numbers are never changed.
+    const nextSerial = nextSerialFromCounter(
+      counterSnap.exists() ? counterSnap.data().value : 0,
+      resolvedSettings.numbering.receiptStart,
+    )
     receiptNo = buildDocumentNumber(
       resolvedSettings.numbering.receiptPrefix,
       fy,

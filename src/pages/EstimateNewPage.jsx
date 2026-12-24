@@ -22,6 +22,7 @@ const EMPTY_ESTIMATE = {
   discount: '',
   terms: '',
   status: 'draft',
+  documentType: 'estimate',
 }
 
 export default function EstimateNewPage() {

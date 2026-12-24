@@ -15,7 +15,11 @@ import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
 import { financialYearShort, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
-import { buildDocumentNumber } from '../../utils/settings.js'
+import {
+  buildDocumentNumber,
+  nextSerialFromCounter,
+  resolveNumberingSeries,
+} from '../../utils/settings.js'
 import {
   ESTIMATE_STATUSES,
   computeEstimateTotals,
@@ -39,7 +43,7 @@ function fail(code, extra) {
 }
 
 const EDITABLE_FIELDS = [
-  'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+  'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
   'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
   'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms', 'status',
@@ -56,7 +60,6 @@ export async function createEstimate(input, userEmail, settings) {
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
   const fy = financialYearShort()
-  const counterRef = doc(db, 'counters', `estimate_${fy}`)
   const estimateRef = doc(estimatesCol())
   let estimateNo = ''
   let customerName = data.customerName
@@ -65,7 +68,13 @@ export async function createEstimate(input, userEmail, settings) {
   const normalizedSettings = settings || null
 
   await runTransaction(db, async (transaction) => {
+    // Read live settings first because the quotation numbering choice decides
+    // which counter this document uses.
     const settingsSnap = await transaction.get(settingsRef)
+    const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
+    const series = resolveNumberingSeries(data.documentType, resolvedSettings.numbering)
+    const counterRef = doc(db, 'counters', `${series.counterKey}_${fy}`)
+
     const customerSnap = await transaction.get(customerRef)
     const vehicleSnap = await transaction.get(vehicleRef)
     const counterSnap = await transaction.get(counterRef)
@@ -80,10 +89,14 @@ export async function createEstimate(input, userEmail, settings) {
     customerName = customer.name || data.customerName
     vehicleRegNo = vehicle.regNo || data.vehicleRegNo
 
-    const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
-    const nextSerial = counterSnap.exists() ? Number(counterSnap.data().value || 0) + 1 : 1
+    // A started counter always goes up by one. A new series uses its saved
+    // starting number. Old issued numbers are never changed.
+    const nextSerial = nextSerialFromCounter(
+      counterSnap.exists() ? counterSnap.data().value : 0,
+      series.start,
+    )
     estimateNo = buildDocumentNumber(
-      resolvedSettings.numbering.estimatePrefix,
+      series.prefix,
       fy,
       nextSerial,
       resolvedSettings.numbering.digits,
@@ -99,6 +112,7 @@ export async function createEstimate(input, userEmail, settings) {
 
     transaction.set(estimateRef, {
       estimateNo,
+      documentType: data.documentType,
       customerId: data.customerId,
       customerName,
       customerNameLower: normalizeName(customerName).toLowerCase(),
@@ -143,7 +157,9 @@ export async function updateEstimate(estimateId, patch, userEmail, expectedVersi
       throw fail('conflict')
     }
 
-    const merged = { ...current, ...(patch || {}) }
+    // The document type is fixed at creation so an issued number never moves
+    // between the estimate and quotation series.
+    const merged = { ...current, ...(patch || {}), documentType: current.documentType || 'estimate' }
     const data = normalizeEstimateInput(merged)
     const errors = validateEstimate(data)
     if (Object.keys(errors).length > 0) throw fail('invalid-argument', { fields: errors })
@@ -174,6 +190,7 @@ export async function updateEstimate(estimateId, patch, userEmail, expectedVersi
 
     const update = {
       estimateNo: current.estimateNo || data.estimateNo || '',
+      documentType: current.documentType || 'estimate',
       customerId: data.customerId,
       customerName,
       customerNameLower: normalizeName(customerName).toLowerCase(),

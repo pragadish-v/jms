@@ -8,6 +8,8 @@ import {
   nextSerialFromCounter,
   normalizeSettings,
   numberingLocks,
+  quotationModeLocked,
+  resolveNumberingSeries,
   settingsRevision,
   validateNumbering,
   validateTax,
@@ -28,7 +30,12 @@ test('new configurable billing defaults are present and safe', () => {
   assert.equal(s.tax.nonGstReceiptEnabled, false)
   assert.equal(s.tax.cancellationInstructions, '')
   assert.equal(s.numbering.invoiceStart, 1)
+  assert.equal(s.numbering.estimateStart, 1)
+  assert.equal(s.numbering.quotationStart, 1)
   assert.equal(s.numbering.creditNoteStart, 1)
+  assert.equal(s.numbering.receiptStart, 1)
+  assert.equal(s.numbering.jobCardStart, 1)
+  assert.equal(s.numbering.quotationMode, 'shared')
   assert.equal(s.numbering.nonGstPrefix, 'NGST')
   assert.equal(s.numbering.nonGstStart, 1)
   assert.equal(s.policies.paymentTerms, '')
@@ -53,6 +60,11 @@ test('normalizeSettings adds new fields to old saved settings and keeps saved va
   assert.equal(s.tax.showCreditNotesSeparately, true)
   assert.equal(s.numbering.invoicePrefix, 'ABC')
   assert.equal(s.numbering.invoiceStart, 1)
+  assert.equal(s.numbering.estimateStart, 1)
+  assert.equal(s.numbering.quotationMode, 'shared')
+  assert.equal(s.numbering.quotationStart, 1)
+  assert.equal(s.numbering.receiptStart, 1)
+  assert.equal(s.numbering.jobCardStart, 1)
   assert.equal(s.numbering.nonGstStart, 1)
   assert.equal(s.policies.warranty, 'One year')
   assert.equal(s.policies.salesInvoiceTerms, 'Parts only')
@@ -110,7 +122,14 @@ test('validateNumbering checks starting numbers and the non-GST series only when
   assert.deepEqual(validateNumbering(numbering), {})
   assert.equal(validateNumbering({ ...numbering, invoiceStart: 0 })['numbering.invoiceStart'], 'settings.invalid.startNumber')
   assert.equal(validateNumbering({ ...numbering, creditNoteStart: 2.5 })['numbering.creditNoteStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, estimateStart: '' })['numbering.estimateStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, receiptStart: 0 })['numbering.receiptStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, jobCardStart: -1 })['numbering.jobCardStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, quotationMode: 'other' })['numbering.quotationMode'], 'settings.invalid.quotationMode')
   assert.equal(validateNumbering({ ...numbering, nonGstPrefix: '' })['numbering.nonGstPrefix'], undefined)
+  // A quotation start number is required only when quotations use their own series.
+  assert.equal(validateNumbering({ ...numbering, quotationMode: 'separate', quotationStart: '' })['numbering.quotationStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, quotationMode: 'shared', quotationStart: '' })['numbering.quotationStart'], undefined)
   const enabled = { ...createDefaultSettings().tax, nonGstReceiptEnabled: true }
   assert.equal(
     validateNumbering({ ...numbering, nonGstPrefix: '' }, enabled)['numbering.nonGstPrefix'],
@@ -131,7 +150,7 @@ test('nextSerialFromCounter starts a new series at the saved number and then goe
 })
 
 test('numberingLocks locks only series that have issued a document', () => {
-  const none = { invoice: false, creditNote: false, nonGst: false, estimate: false, jobCard: false, receipt: false }
+  const none = { invoice: false, creditNote: false, nonGst: false, estimate: false, quotation: false, receipt: false, jobCard: false }
   assert.deepEqual(numberingLocks({}), none)
   assert.deepEqual(
     numberingLocks({ invoice: { value: 12 }, creditNote: null }),
@@ -146,8 +165,17 @@ test('numberingLocks locks only series that have issued a document', () => {
     { ...none, nonGst: true },
   )
   assert.deepEqual(
-    numberingLocks({ estimate: { value: 2 }, jobCard: { value: 5 }, receipt: { value: 9 } }),
-    { ...none, estimate: true, jobCard: true, receipt: true },
+    numberingLocks({ estimate: { value: 4 }, receipt: { value: 2 }, jobCard: { value: 6 } }),
+    { ...none, estimate: true, quotation: true, receipt: true, jobCard: true },
+  )
+  // A separate quotation series locks only after its own counter starts.
+  assert.deepEqual(
+    numberingLocks({ estimate: { value: 4 }, quotation: { value: 2 } }, 'separate'),
+    { ...none, estimate: true, quotation: true },
+  )
+  assert.deepEqual(
+    numberingLocks({ estimate: { value: 4 } }, 'separate'),
+    { ...none, estimate: true },
   )
 })
 
@@ -171,6 +199,36 @@ test('estimate, job card and receipt series use their own start numbers and lock
   assert.equal(used.numbers.estimate, 'EST/26-27/0042')
   assert.equal(used.numbers.jobCard, 'JC/26-27/0004')
   assert.equal(used.numbers.receipt, 'RCP/26-27/0010')
+})
+
+test('quotation mode locks after the separate quotation series starts', () => {
+  assert.equal(quotationModeLocked({}, 'shared'), false)
+  assert.equal(quotationModeLocked({ estimate: { value: 3 } }, 'shared'), false)
+  assert.equal(quotationModeLocked({ estimate: { value: 3 } }, 'separate'), false)
+  assert.equal(quotationModeLocked({ quotation: { value: 1 } }, 'separate'), true)
+  assert.equal(quotationModeLocked({ quotation: { value: 1 } }, 'shared'), false)
+})
+
+test('resolveNumberingSeries shares or separates quotation numbering as chosen', () => {
+  const numbering = {
+    ...createDefaultSettings().numbering,
+    estimatePrefix: 'EST',
+    estimateStart: 4,
+    quotationPrefix: 'QTN',
+    quotationStart: 7,
+    quotationMode: 'shared',
+    receiptPrefix: 'RCP',
+    receiptStart: 2,
+    jobCardPrefix: 'JC',
+    jobCardStart: 9,
+  }
+  assert.deepEqual(resolveNumberingSeries('estimate', numbering), { prefix: 'EST', start: 4, counterKey: 'estimate' })
+  assert.deepEqual(resolveNumberingSeries('quotation', numbering), { prefix: 'EST', start: 4, counterKey: 'estimate' })
+  const separate = { ...numbering, quotationMode: 'separate' }
+  assert.deepEqual(resolveNumberingSeries('quotation', separate), { prefix: 'QTN', start: 7, counterKey: 'quotation' })
+  assert.deepEqual(resolveNumberingSeries('estimate', separate), { prefix: 'EST', start: 4, counterKey: 'estimate' })
+  assert.deepEqual(resolveNumberingSeries('receipt', numbering), { prefix: 'RCP', start: 2, counterKey: 'receipt' })
+  assert.deepEqual(resolveNumberingSeries('jobCard', numbering), { prefix: 'JC', start: 9, counterKey: 'jobCard' })
 })
 
 test('nextDocumentPreview builds the financial-year number without writing', () => {
@@ -209,6 +267,10 @@ test('buildSettingsInvoicePreview shows CGST and SGST split, round-off and examp
   assert.equal(preview.roundOff, 0)
   assert.equal(preview.roundDirection, 'none')
   assert.equal(preview.numbers.invoice, 'JMS/26-27/0008')
+  assert.equal(preview.numbers.estimate, 'EST/26-27/0001')
+  assert.equal(preview.numbers.quotation, 'EST/26-27/0001')
+  assert.equal(preview.numbers.receipt, 'RCP/26-27/0001')
+  assert.equal(preview.numbers.jobCard, 'JC/26-27/0001')
   assert.equal(preview.numbers.creditNote, 'CN/26-27/0001')
   assert.equal(preview.numbers.nonGst, '')
 })
@@ -217,9 +279,18 @@ test('buildSettingsInvoicePreview shows IGST and a reducing round-off', () => {
   const s = createDefaultSettings()
   const preview = buildSettingsInvoicePreview({
     tax: { ...s.tax, roundOff: true, defaultTreatment: 'igst', nonGstReceiptEnabled: true },
-    numbering: { ...s.numbering, creditNoteStart: 5, nonGstStart: 3 },
+    numbering: {
+      ...s.numbering,
+      estimateStart: 4,
+      quotationMode: 'separate',
+      quotationStart: 7,
+      receiptStart: 2,
+      jobCardStart: 9,
+      creditNoteStart: 5,
+      nonGstStart: 3,
+    },
     fyShort: '26-27',
-    counters: {},
+    counters: { estimate: { value: 4 }, receipt: { value: 2 }, jobCard: { value: 9 } },
   })
   assert.equal(preview.gstRows.length, 1)
   assert.equal(preview.gstRows[0].kind, 'igst')
@@ -228,6 +299,10 @@ test('buildSettingsInvoicePreview shows IGST and a reducing round-off', () => {
   assert.equal(preview.grandTotal, 1180)
   assert.equal(preview.roundOff, -0.41)
   assert.equal(preview.roundDirection, 'decrease')
+  assert.equal(preview.numbers.estimate, 'EST/26-27/0005')
+  assert.equal(preview.numbers.quotation, 'QTN/26-27/0007')
+  assert.equal(preview.numbers.receipt, 'RCP/26-27/0003')
+  assert.equal(preview.numbers.jobCard, 'JC/26-27/0010')
   assert.equal(preview.numbers.creditNote, 'CN/26-27/0005')
   assert.equal(preview.numbers.nonGst, 'NGST/26-27/0003')
 })

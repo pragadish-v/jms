@@ -4,6 +4,7 @@ import useSettingsForm from '../../hooks/useSettingsForm.js'
 import {
   buildSettingsInvoicePreview,
   numberingLocks,
+  quotationModeLocked,
   validateNumbering,
   validateTax,
 } from '../../utils/settings.js'
@@ -23,19 +24,6 @@ import {
   inputClass,
 } from './Fields.jsx'
 import { t } from '../../i18n/index.js'
-
-const PREFIX_LABEL_KEYS = {
-  invoicePrefix: 'settings.tax.prefixInvoice',
-  estimatePrefix: 'settings.tax.prefixEstimate',
-  quotationPrefix: 'settings.tax.prefixQuotation',
-  receiptPrefix: 'settings.tax.prefixReceipt',
-  jobCardPrefix: 'settings.tax.prefixJobCard',
-  creditNotePrefix: 'settings.tax.prefixCreditNote',
-}
-
-const OTHER_PREFIX_FIELDS = NUMBERING_PREFIX_FIELDS.filter(
-  (field) => field !== 'invoicePrefix' && field !== 'creditNotePrefix',
-).map((field) => ({ field, labelKey: PREFIX_LABEL_KEYS[field] }))
 
 const CA_SENSITIVE_FIELDS = ['rates', 'defaultRateId', 'defaultTreatment', 'cancellationInstructions']
 
@@ -74,11 +62,12 @@ function normalizeDraft(draft) {
       nonGstPrefix: cleanPrefix(numbering.nonGstPrefix),
       digits: toNumberOrNaN(numbering.digits),
       invoiceStart: toNumberOrNaN(numbering.invoiceStart),
+      estimateStart: toNumberOrNaN(numbering.estimateStart),
+      quotationStart: toNumberOrNaN(numbering.quotationStart),
       creditNoteStart: toNumberOrNaN(numbering.creditNoteStart),
       nonGstStart: toNumberOrNaN(numbering.nonGstStart),
-      estimateStart: toNumberOrNaN(numbering.estimateStart),
-      jobCardStart: toNumberOrNaN(numbering.jobCardStart),
       receiptStart: toNumberOrNaN(numbering.receiptStart),
+      jobCardStart: toNumberOrNaN(numbering.jobCardStart),
     },
   }
 }
@@ -141,8 +130,9 @@ export default function InvoiceTaxTab() {
         creditNote: `creditNote_${fy}`,
         nonGst: `nonGstReceipt_${fy}`,
         estimate: `estimate_${fy}`,
-        jobCard: `jobCard_${fy}`,
+        quotation: `quotation_${fy}`,
         receipt: `receipt_${fy}`,
+        jobCard: `jobCard_${fy}`,
       },
       (key, data) => setCounters((current) => ({ ...current, [key]: data })),
       () => setCounters({}),
@@ -150,8 +140,10 @@ export default function InvoiceTaxTab() {
     return unsubscribe
   }, [fy])
 
-  const locks = numberingLocks(counters)
-  const digitsLocked = locks.invoice || locks.creditNote || locks.nonGst || locks.estimate || locks.jobCard || locks.receipt
+  const quotationMode = numbering.quotationMode === 'separate' ? 'separate' : 'shared'
+  const locks = numberingLocks(counters, quotationMode)
+  const digitsLocked = Object.values(locks).some(Boolean)
+  const modeLocked = quotationModeLocked(counters, quotationMode)
   const preview = buildSettingsInvoicePreview({ tax, numbering, fyShort: fy, counters })
   const caPending = tax.caStatus !== 'confirmed'
 
@@ -620,13 +612,6 @@ export default function InvoiceTaxTab() {
             </InfoNote>
           </div>
         )}
-        {(locks.estimate || locks.jobCard || locks.receipt) && !locks.invoice && !locks.creditNote && (
-          <div className="mt-3">
-            <InfoNote tone="amber">
-              {t('settings.tax.lockedOtherSeries')}
-            </InfoNote>
-          </div>
-        )}
 
         <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
           <SectionTitle>{t('settings.tax.creditNoteSeriesTitle')}</SectionTitle>
@@ -678,64 +663,259 @@ export default function InvoiceTaxTab() {
           </div>
         </div>
 
-        <div className="mt-4">
-          <SectionTitle>{t('settings.tax.otherSeriesTitle')}</SectionTitle>
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.tax.estimateSeriesTitle')}</SectionTitle>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {OTHER_PREFIX_FIELDS.map(({ field, labelKey }) => (
+            <div className="sm:col-span-2 lg:col-span-3">
               <FormField
-                key={field}
-                label={t(labelKey)}
-                htmlFor={`numbering-${field}`}
-                error={fieldError(errors, `numbering.${field}`)}
+                label={t('settings.tax.quotationNumbering')}
+                htmlFor="numbering-quotationMode"
+                hint={t('settings.tax.quotationModeHint')}
+                error={fieldError(errors, 'numbering.quotationMode')}
               >
-                <TextInput
-                  id={`numbering-${field}`}
-                  value={numbering[field]}
-                  onChange={(event) => setNumbering({ [field]: event.target.value })}
-                  error={errors[`numbering.${field}`]}
-                  maxLength={6}
-                  className="uppercase"
-                />
+                <select
+                  id="numbering-quotationMode"
+                  value={quotationMode}
+                  onChange={(event) => setNumbering({ quotationMode: event.target.value })}
+                  disabled={modeLocked}
+                  className={`${inputClass(Boolean(errors['numbering.quotationMode']))} disabled:bg-slate-100 disabled:text-slate-500`}
+                >
+                  <option value="shared">{t('settings.tax.quotationMode.shared')}</option>
+                  <option value="separate">{t('settings.tax.quotationMode.separate')}</option>
+                </select>
               </FormField>
-            ))}
-          </div>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              { field: 'estimateStart', preview: 'estimate' },
-              { field: 'jobCardStart', preview: 'jobCard' },
-              { field: 'receiptStart', preview: 'receipt' },
-            ].map(({ field, preview: previewKey }) => {
-              const locked = locks[previewKey]
-              return (
+            </div>
+            <FormField
+              label={t('settings.tax.prefixEstimate')}
+              htmlFor="numbering-estimatePrefix"
+              error={fieldError(errors, 'numbering.estimatePrefix')}
+            >
+              <TextInput
+                id="numbering-estimatePrefix"
+                value={numbering.estimatePrefix}
+                onChange={(event) => setNumbering({ estimatePrefix: event.target.value })}
+                error={errors['numbering.estimatePrefix']}
+                maxLength={6}
+                disabled={locks.estimate}
+                className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.startingEstimate')}
+              htmlFor="numbering-estimateStart"
+              hint={t('settings.tax.startingEstimateHint')}
+              error={fieldError(errors, 'numbering.estimateStart')}
+            >
+              <TextInput
+                id="numbering-estimateStart"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={numbering.estimateStart ?? ''}
+                onChange={(event) => setNumbering({ estimateStart: event.target.value })}
+                error={errors['numbering.estimateStart']}
+                disabled={locks.estimate}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            {quotationMode === 'separate' && (
+              <>
                 <FormField
-                  key={field}
-                  label={t(`settings.tax.${field}Label`)}
-                  htmlFor={`numbering-${field}`}
-                  hint={t('settings.tax.startingHint')}
-                  error={fieldError(errors, `numbering.${field}`)}
+                  label={t('settings.tax.prefixQuotation')}
+                  htmlFor="numbering-quotationPrefix"
+                  error={fieldError(errors, 'numbering.quotationPrefix')}
                 >
                   <TextInput
-                    id={`numbering-${field}`}
+                    id="numbering-quotationPrefix"
+                    value={numbering.quotationPrefix}
+                    onChange={(event) => setNumbering({ quotationPrefix: event.target.value })}
+                    error={errors['numbering.quotationPrefix']}
+                    maxLength={6}
+                    disabled={locks.quotation}
+                    className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+                  />
+                </FormField>
+                <FormField
+                  label={t('settings.tax.startingQuotation')}
+                  htmlFor="numbering-quotationStart"
+                  hint={t('settings.tax.startingQuotationHint')}
+                  error={fieldError(errors, 'numbering.quotationStart')}
+                >
+                  <TextInput
+                    id="numbering-quotationStart"
                     type="number"
                     inputMode="numeric"
                     min="1"
                     step="1"
-                    value={numbering[field] ?? ''}
-                    onChange={(event) => setNumbering({ [field]: event.target.value })}
-                    error={errors[`numbering.${field}`]}
-                    disabled={locked}
+                    value={numbering.quotationStart ?? ''}
+                    onChange={(event) => setNumbering({ quotationStart: event.target.value })}
+                    error={errors['numbering.quotationStart']}
+                    disabled={locks.quotation}
                     className="disabled:bg-slate-100 disabled:text-slate-500"
                   />
-                  <input
-                    readOnly
-                    aria-label={t(`settings.tax.${field}Label`)}
-                    value={preview.numbers[previewKey] || ''}
-                    className={`${inputClass(false)} mt-2 bg-white font-semibold text-brand-900`}
-                  />
                 </FormField>
-              )
-            })}
+              </>
+            )}
+            <div className="sm:col-span-2 lg:col-span-3 grid gap-4 sm:grid-cols-2">
+              <FormField label={t('settings.tax.estimatePreview')} htmlFor="numbering-estimatePreview">
+                <input
+                  id="numbering-estimatePreview"
+                  readOnly
+                  value={preview.numbers.estimate}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+              <FormField label={t('settings.tax.quotationPreview')} htmlFor="numbering-quotationPreview">
+                <input
+                  id="numbering-quotationPreview"
+                  readOnly
+                  value={preview.numbers.quotation}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+            </div>
           </div>
+          <div className="mt-3">
+            <InfoNote tone="blue">
+              {quotationMode === 'separate'
+                ? t('settings.tax.quotationModeSeparateNote')
+                : t('settings.tax.quotationModeSharedNote')}
+            </InfoNote>
+          </div>
+          {modeLocked && (
+            <div className="mt-3">
+              <InfoNote tone="amber">{t('settings.tax.quotationModeLocked')}</InfoNote>
+            </div>
+          )}
+          {locks.estimate && (
+            <div className="mt-3">
+              <InfoNote tone="amber">
+                {t('settings.tax.lockedSeries', { count: Number(counters.estimate?.value) || 0 })}
+              </InfoNote>
+            </div>
+          )}
+          {quotationMode === 'separate' && locks.quotation && (
+            <div className="mt-3">
+              <InfoNote tone="amber">
+                {t('settings.tax.lockedSeries', { count: Number(counters.quotation?.value) || 0 })}
+              </InfoNote>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.tax.receiptSeriesTitle')}</SectionTitle>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <FormField
+              label={t('settings.tax.prefixReceipt')}
+              htmlFor="numbering-receiptPrefix"
+              error={fieldError(errors, 'numbering.receiptPrefix')}
+            >
+              <TextInput
+                id="numbering-receiptPrefix"
+                value={numbering.receiptPrefix}
+                onChange={(event) => setNumbering({ receiptPrefix: event.target.value })}
+                error={errors['numbering.receiptPrefix']}
+                maxLength={6}
+                disabled={locks.receipt}
+                className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.startingReceipt')}
+              htmlFor="numbering-receiptStart"
+              hint={t('settings.tax.startingReceiptHint')}
+              error={fieldError(errors, 'numbering.receiptStart')}
+            >
+              <TextInput
+                id="numbering-receiptStart"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={numbering.receiptStart ?? ''}
+                onChange={(event) => setNumbering({ receiptStart: event.target.value })}
+                error={errors['numbering.receiptStart']}
+                disabled={locks.receipt}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label={t('settings.tax.receiptPreview')} htmlFor="numbering-receiptPreview">
+                <input
+                  id="numbering-receiptPreview"
+                  readOnly
+                  value={preview.numbers.receipt}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+            </div>
+          </div>
+          {locks.receipt && (
+            <div className="mt-3">
+              <InfoNote tone="amber">
+                {t('settings.tax.lockedSeries', { count: Number(counters.receipt?.value) || 0 })}
+              </InfoNote>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <SectionTitle>{t('settings.tax.jobCardSeriesTitle')}</SectionTitle>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <FormField
+              label={t('settings.tax.prefixJobCard')}
+              htmlFor="numbering-jobCardPrefix"
+              error={fieldError(errors, 'numbering.jobCardPrefix')}
+            >
+              <TextInput
+                id="numbering-jobCardPrefix"
+                value={numbering.jobCardPrefix}
+                onChange={(event) => setNumbering({ jobCardPrefix: event.target.value })}
+                error={errors['numbering.jobCardPrefix']}
+                maxLength={6}
+                disabled={locks.jobCard}
+                className="uppercase disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <FormField
+              label={t('settings.tax.startingJobCard')}
+              htmlFor="numbering-jobCardStart"
+              hint={t('settings.tax.startingJobCardHint')}
+              error={fieldError(errors, 'numbering.jobCardStart')}
+            >
+              <TextInput
+                id="numbering-jobCardStart"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                step="1"
+                value={numbering.jobCardStart ?? ''}
+                onChange={(event) => setNumbering({ jobCardStart: event.target.value })}
+                error={errors['numbering.jobCardStart']}
+                disabled={locks.jobCard}
+                className="disabled:bg-slate-100 disabled:text-slate-500"
+              />
+            </FormField>
+            <div className="sm:col-span-2">
+              <FormField label={t('settings.tax.jobCardPreview')} htmlFor="numbering-jobCardPreview">
+                <input
+                  id="numbering-jobCardPreview"
+                  readOnly
+                  value={preview.numbers.jobCard}
+                  className={`${inputClass(false)} bg-white font-semibold text-brand-900`}
+                />
+              </FormField>
+            </div>
+          </div>
+          {locks.jobCard && (
+            <div className="mt-3">
+              <InfoNote tone="amber">
+                {t('settings.tax.lockedSeries', { count: Number(counters.jobCard?.value) || 0 })}
+              </InfoNote>
+            </div>
+          )}
         </div>
 
         <div className="mt-4">
@@ -757,6 +937,10 @@ export default function InvoiceTaxTab() {
         <p className="mt-1 text-sm text-slate-600">{t('settings.tax.previewHint')}</p>
         <dl className="mt-3 space-y-1.5 rounded-xl bg-white p-4 ring-1 ring-slate-200">
           <PreviewRow label={t('settings.tax.previewNumber')} value={preview.numbers.invoice} />
+          <PreviewRow label={t('settings.tax.previewEstimate')} value={preview.numbers.estimate} />
+          <PreviewRow label={t('settings.tax.previewQuotation')} value={preview.numbers.quotation} />
+          <PreviewRow label={t('settings.tax.previewReceipt')} value={preview.numbers.receipt} />
+          <PreviewRow label={t('settings.tax.previewJobCard')} value={preview.numbers.jobCard} />
           <PreviewRow label={t('settings.tax.previewCreditNote')} value={preview.numbers.creditNote} />
           {tax.nonGstReceiptEnabled && (
             <PreviewRow label={t('settings.tax.previewNonGst')} value={preview.numbers.nonGst} />

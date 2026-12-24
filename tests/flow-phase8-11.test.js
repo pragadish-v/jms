@@ -126,6 +126,11 @@ test('new and existing invoice counters keep document numbers increasing', () =>
   assert.equal(buildDocumentNumber(settings.numbering.creditNotePrefix, '26-27', nextSerialFromCounter(0, 3), 4), 'CN/26-27/0003')
   assert.equal(buildDocumentNumber(settings.numbering.receiptPrefix, '26-27', nextSerialFromCounter(0, 1), 4), 'RCP/26-27/0001')
   assert.equal(buildDocumentNumber(settings.numbering.receiptPrefix, '26-27', nextSerialFromCounter(1, 1), 4), 'RCP/26-27/0002')
+  // A receipt series can start at a saved number, then always goes up by one.
+  assert.equal(buildDocumentNumber(settings.numbering.receiptPrefix, '26-27', nextSerialFromCounter(0, 12), 4), 'RCP/26-27/0012')
+  assert.equal(buildDocumentNumber(settings.numbering.receiptPrefix, '26-27', nextSerialFromCounter(12, 12), 4), 'RCP/26-27/0013')
+  // An already issued number is kept when a later starting number changes.
+  assert.equal(buildDocumentNumber(settings.numbering.receiptPrefix, '26-27', nextSerialFromCounter(4, 99), 4), 'RCP/26-27/0005')
 })
 
 test('partial and full payments move the invoice balance and status correctly', () => {

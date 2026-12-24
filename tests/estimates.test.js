@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   computeEstimateTotals,
+  estimateDocumentType,
+  estimateDocumentTypeLabel,
   linePriceMode,
   normalizeEstimateInput,
   normalizeEstimateLine,
@@ -28,6 +30,19 @@ function makeEstimate(lines) {
     items: [{ heading: 'ENGINE', lines }],
   })
 }
+
+test('document type defaults to estimate and keeps an explicit quotation', () => {
+  assert.equal(makeEstimate([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced' }]).documentType, 'estimate')
+  const quotation = normalizeEstimateInput({ ...makeEstimate([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced' }]), documentType: 'quotation' })
+  assert.equal(quotation.documentType, 'quotation')
+  assert.equal(validateEstimate(quotation).documentType, undefined)
+  assert.equal(validateEstimate({ ...quotation, documentType: 'proforma' }).documentType, 'estimates.invalid.documentType')
+  assert.equal(estimateDocumentType(undefined), 'estimate')
+  assert.equal(estimateDocumentType('quotation'), 'quotation')
+  assert.equal(estimateDocumentType('other'), 'estimate')
+  assert.equal(estimateDocumentTypeLabel('quotation'), 'Quotation')
+  assert.equal(estimateDocumentTypeLabel(undefined), 'Estimate')
+})
 
 test('new lines are priced and old included flags become No charge', () => {
   assert.deepEqual(normalizeEstimateLine({}), {

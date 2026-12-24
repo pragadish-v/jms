@@ -307,13 +307,14 @@ service cloud.firestore {
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && request.resource.data.keys().hasOnly([
-          'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+          'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
           'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isText(request.resource.data.estimateNo, 40)
+        && (!request.resource.data.keys().hasAny(['documentType']) || request.resource.data.documentType in ['estimate', 'quotation'])
         && request.resource.data.customerId is string
         && request.resource.data.customerId.size() > 0
         && request.resource.data.customerId.size() <= 128
@@ -347,13 +348,20 @@ service cloud.firestore {
       allow update: if isAllowed()
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
-          'estimateNo', 'customerId', 'customerName', 'customerNameLower',
+          'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
           'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isText(request.resource.data.estimateNo, 40)
+        && (!request.resource.data.keys().hasAny(['documentType']) || request.resource.data.documentType in ['estimate', 'quotation'])
+        && (
+          (!resource.data.keys().hasAny(['documentType'])
+            && (!request.resource.data.keys().hasAny(['documentType']) || request.resource.data.documentType == 'estimate'))
+          || (resource.data.keys().hasAny(['documentType'])
+            && request.resource.data.documentType == resource.data.documentType)
+        )
         && request.resource.data.customerId is string
         && request.resource.data.customerId.size() > 0
         && request.resource.data.customerId.size() <= 128

@@ -22,6 +22,7 @@ export const NUMBERING_PREFIX_FIELDS = [
 
 export const TAX_TREATMENTS = ['cgst_sgst', 'igst']
 export const CA_STATUSES = ['pending', 'confirmed']
+export const QUOTATION_NUMBERING_MODES = ['shared', 'separate']
 
 export const FINANCIAL_YEAR_START_MONTH = 4 // April, fixed by the specification
 
@@ -129,13 +130,15 @@ export function createDefaultSettings() {
       jobCardPrefix: 'JC',
       creditNotePrefix: 'CN',
       nonGstPrefix: 'NGST',
+      quotationMode: 'shared',
       digits: 4,
       invoiceStart: 1,
+      estimateStart: 1,
+      quotationStart: 1,
       creditNoteStart: 1,
       nonGstStart: 1,
-      estimateStart: 1,
-      jobCardStart: 1,
       receiptStart: 1,
+      jobCardStart: 1,
     },
     policies: { ...DEFAULT_POLICIES },
     services: [],

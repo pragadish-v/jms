@@ -6,6 +6,7 @@ import { useToast } from '../contexts/ToastContext.jsx'
 import { listEstimates, searchEstimates } from '../services/firebase/estimates.js'
 import { docAmount, recordErrorMessage } from '../utils/customerVehicle.js'
 import { formatDate, formatCurrency } from '../utils/format.js'
+import { estimateDocumentTypeLabel } from '../utils/estimates.js'
 import { InfoNote, inputClass } from '../components/settings/Fields.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import { t } from '../i18n/index.js'
@@ -140,7 +141,7 @@ export default function EstimatesPage() {
                           {est.customerName} · {est.vehicleRegNo}
                         </span>
                         <span className="block truncate text-xs text-slate-500">
-                          {formatDate(est.date)} · {t(`estimates.status.${est.status}`)}
+                          {formatDate(est.date)} · {estimateDocumentTypeLabel(est.documentType)} · {t(`estimates.status.${est.status}`)}
                         </span>
                       </span>
                       <span className="shrink-0 text-right text-sm font-medium tabular-nums text-slate-900">
