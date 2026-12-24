@@ -76,6 +76,32 @@ test('validateTax checks treatment and CA confirmation', () => {
   assert.equal(validateTax({ ...tax, caNotes: 'x'.repeat(1001) })['tax.caNotes'], 'records.invalid.tooLong')
 })
 
+test('the non-GST option cannot be saved while CA confirmation is pending', () => {
+  const tax = createDefaultSettings().tax
+  assert.equal(
+    validateTax({ ...tax, nonGstReceiptEnabled: true })['tax.nonGstReceiptEnabled'],
+    'settings.invalid.nonGstNeedsCa',
+  )
+  assert.equal(
+    validateTax({
+      ...tax,
+      nonGstReceiptEnabled: true,
+      caStatus: 'confirmed',
+      caConfirmedOn: '2026-12-24',
+    })['tax.nonGstReceiptEnabled'],
+    undefined,
+  )
+  assert.equal(
+    validateTax({
+      ...tax,
+      nonGstReceiptEnabled: false,
+      caStatus: 'confirmed',
+      caConfirmedOn: '2026-12-24',
+    })['tax.nonGstReceiptEnabled'],
+    undefined,
+  )
+})
+
 test('validateNumbering checks starting numbers and the non-GST series only when enabled', () => {
   const numbering = createDefaultSettings().numbering
   assert.deepEqual(validateNumbering(numbering), {})

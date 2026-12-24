@@ -50,6 +50,31 @@ try {
   console.error(e && e.stack)
 }
 try {
+  const nonGstInvoice = {
+    ...invoice,
+    invoiceNo: 'NGST/26-27/0001',
+    billType: 'non_gst',
+    gstByRate: [],
+    totalGst: 0,
+    grandTotal: 1000,
+    balance: 600,
+    items: [
+      {
+        heading: 'ENGINE: Full Service',
+        subtotal: 1000,
+        lines: [
+          { description: 'Engine oil', category: 'spares', qty: 2, rate: 500, amount: 1000, gstPercent: 0, priceMode: 'priced', included: false },
+        ],
+      },
+    ],
+  }
+  const nonGstBlob = await generateInvoicePdf(nonGstInvoice, settings, customer, vehicle)
+  console.log('Non-GST invoice OK size:', nonGstBlob.size)
+} catch (e) {
+  console.error('Non-GST invoice FAILED:', e && e.message)
+  console.error(e && e.stack)
+}
+try {
   const receiptBlob = await generateReceiptPdf(payment, invoice, settings, customer, vehicle)
   console.log('Receipt OK size:', receiptBlob.size)
 } catch (e) {

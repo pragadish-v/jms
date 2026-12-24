@@ -53,6 +53,7 @@ function categoryLabel(value) {
 // column and the group subtotal in the Amount column. No-charge lines show "Incl.".
 export function buildPdfRows(estimate) {
   const rows = []
+  const nonGst = Boolean(estimate && estimate.billType === 'non_gst')
   const groups = Array.isArray(estimate && estimate.items) ? estimate.items : []
   let number = 0
   for (const group of groups) {
@@ -72,7 +73,7 @@ export function buildPdfRows(estimate) {
         qty: numberText(line.qty),
         rate: noCharge ? 'Incl.' : line.rate === '' || line.rate == null ? '' : numberText(line.rate),
         amount: noCharge ? 'Incl.' : line.amount == null || line.amount === '' ? '' : numberText(line.amount),
-        gst: noCharge || line.gstPercent == null ? '' : `${Number(line.gstPercent)}%`,
+        gst: nonGst || noCharge || line.gstPercent == null ? '' : `${Number(line.gstPercent)}%`,
         noCharge,
       })
     }
@@ -84,8 +85,13 @@ export function buildPdfRows(estimate) {
 // subtotals are rendered as a separate strip below the box.
 export function buildPdfSummary(estimate, settings) {
   const e = estimate || {}
-  const rates = Array.isArray(e.gstByRate) ? e.gstByRate.filter((r) => r && Number.isFinite(Number(r.amount))) : []
-  const rows = [{ label: 'Subtotal (Before Tax)', value: round2(e.subtotal) }]
+  const nonGst = e.billType === 'non_gst'
+  const rates = nonGst
+    ? []
+    : Array.isArray(e.gstByRate)
+      ? e.gstByRate.filter((r) => r && Number.isFinite(Number(r.amount)))
+      : []
+  const rows = [{ label: nonGst ? 'Subtotal' : 'Subtotal (Before Tax)', value: round2(e.subtotal) }]
   const treatment = e.taxTreatment === 'igst' || e.taxTreatment === 'cgst_sgst' ? e.taxTreatment : ''
   for (const rate of rates) {
     const percent = Number(rate.percent)
@@ -229,12 +235,15 @@ export async function drawHeader(doc, settings, documentType) {
   const font = fontList && fontList['NotoSans'] ? 'NotoSans' : 'helvetica'
 
   const type = String(documentType || 'estimate').toLowerCase()
+  const isNonGstInvoice = type === 'nongst-invoice'
   const isInvoiceLike = type.includes('invoice') || type.includes('receipt') || type.includes('tax')
 
   const gstinText = String(profile.gstin || '').trim().toUpperCase()
-  const showGstin = isInvoiceLike
-    ? Boolean(gstinText)
-    : (Boolean(profile.showGstinOnEstimates) && Boolean(gstinText))
+  const showGstin = isNonGstInvoice
+    ? false
+    : isInvoiceLike
+      ? Boolean(gstinText)
+      : (Boolean(profile.showGstinOnEstimates) && Boolean(gstinText))
 
   const regName = String(profile.tradeName || profile.legalName || '').trim()
 

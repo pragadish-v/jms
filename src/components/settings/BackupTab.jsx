@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
-import { Database, Download, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Cloud, Database, Download, RefreshCw, ShieldCheck, Upload } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useSync } from '../../contexts/SyncContext.jsx'
 import { useToast } from '../../contexts/ToastContext.jsx'
+import { useDriveBackup } from '../../contexts/DriveBackupContext.jsx'
 import { exportBackup, restoreBackup } from '../../services/firebase/backup.js'
 import {
   EXPORT_COLLECTIONS,
@@ -12,6 +13,11 @@ import {
   backupReminder,
   parseBackupText,
 } from '../../utils/backup.js'
+import {
+  backupSizeText,
+  driveErrorKey,
+  parseDriveBackupText,
+} from '../../utils/driveBackup.js'
 import { formatDateTime } from '../../utils/format.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import { InfoNote, SectionTitle, TabIntro } from './Fields.jsx'
@@ -74,6 +80,7 @@ export default function BackupTab() {
   const { user } = useAuth()
   const { online, runSave } = useSync()
   const { showToast } = useToast()
+  const drive = useDriveBackup()
   const email = (user && user.email) || ''
 
   const [exporting, setExporting] = useState(false)
@@ -89,8 +96,83 @@ export default function BackupTab() {
   const [restoreStep, setRestoreStep] = useState('')
   const [result, setResult] = useState(null)
 
+  const [driveFiles, setDriveFiles] = useState(null)
+  const [driveListLoading, setDriveListLoading] = useState(false)
+  const [driveCheckId, setDriveCheckId] = useState('')
+
   const lock = useRef(false)
   const fileRef = useRef(null)
+
+  const {
+    connected: driveConnected,
+    needsReconnect,
+    connecting: driveConnecting,
+    backingUp: driveBackingUp,
+    lastBackup: driveLastBackup,
+    error: driveError,
+    connect: connectDrive,
+    disconnect: disconnectDrive,
+    backupNow: backupDriveNow,
+    listBackups: listDriveBackups,
+    downloadBackup: downloadDriveBackup,
+  } = drive
+
+  useEffect(() => {
+    if (!driveConnected) setDriveFiles(null)
+  }, [driveConnected])
+
+  const onConnectDrive = async () => {
+    setError('')
+    setResult(null)
+    await connectDrive()
+  }
+
+  const onBackupDriveNow = async () => {
+    setError('')
+    await backupDriveNow()
+  }
+
+  const onDisconnectDrive = () => {
+    setError('')
+    setDriveFiles(null)
+    disconnectDrive()
+  }
+
+  const loadDriveFiles = async () => {
+    if (driveListLoading) return
+    setDriveListLoading(true)
+    setError('')
+    const files = await listDriveBackups()
+    if (files) setDriveFiles(files)
+    setDriveListLoading(false)
+  }
+
+  const checkDriveBackup = async (item) => {
+    if (driveCheckId || restoring) return
+    setDriveCheckId(item.id)
+    setError('')
+    setResult(null)
+    setFile(null)
+    try {
+      const text = await downloadDriveBackup(item.id)
+      if (text === null) return
+      const parsed = await parseDriveBackupText(text)
+      if (!parsed.ok) {
+        setError(t(parsed.error))
+        return
+      }
+      const rows = backupCounts(parsed.backup)
+      if (rows.length === 0) {
+        setError(t('settings.backup.emptyFile'))
+        return
+      }
+      setFile({ name: item.name, backup: parsed.backup, rows, source: 'drive' })
+    } catch (e) {
+      setError(t(driveErrorKey(e)))
+    } finally {
+      setDriveCheckId('')
+    }
+  }
 
   const download = async () => {
     if (lock.current || exporting) return
@@ -164,7 +246,7 @@ export default function BackupTab() {
         setError(t('settings.backup.emptyFile'))
         return
       }
-      setFile({ name: picked.name, backup: parsed.backup, rows })
+      setFile({ name: picked.name, backup: parsed.backup, rows, source: 'manual' })
     } catch {
       setError(t('settings.backup.error.read'))
     } finally {
@@ -203,6 +285,29 @@ export default function BackupTab() {
 
   const resultRows = result ? result.rows.filter((row) => row.total > 0) : []
   const reminder = backupReminder(lastBackupAt)
+  const driveStatus = driveBackingUp
+    ? t('settings.drive.backingUp')
+    : driveConnecting
+      ? t('settings.drive.connecting')
+      : driveConnected
+        ? t('settings.drive.connected')
+        : !online
+          ? t('settings.drive.offline')
+          : needsReconnect
+            ? t('settings.drive.needsReconnect')
+            : t('settings.drive.disconnected')
+  const driveTone = driveConnected
+    ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+    : needsReconnect
+      ? 'bg-amber-50 text-amber-900 ring-amber-200'
+      : 'bg-slate-100 text-slate-700 ring-slate-200'
+  const driveLastDetails = driveLastBackup
+    ? t('settings.drive.lastBackupDetails', {
+        name: driveLastBackup.name || '',
+        records: Number(driveLastBackup.records) || 0,
+        size: backupSizeText(driveLastBackup.size),
+      })
+    : ''
 
   return (
     <div>
@@ -214,6 +319,163 @@ export default function BackupTab() {
             {error}
           </p>
         )}
+
+        {/* Google Drive backup */}
+        <section className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 ring-1 ring-slate-200">
+              <Cloud className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <SectionTitle>{t('settings.drive.sectionTitle')}</SectionTitle>
+              <p className="mt-1 text-sm text-slate-600">{t('settings.drive.intro')}</p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${driveTone}`}
+            >
+              {driveStatus}
+            </span>
+            {driveLastBackup && (
+              <span className="text-xs text-slate-600">
+                {t('settings.drive.lastBackup')}: {formatDateTime(driveLastBackup.at)}
+              </span>
+            )}
+          </div>
+
+          {driveLastBackup ? (
+            <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {t('settings.drive.lastBackup')}
+              </p>
+              <p className="mt-1 break-words text-sm font-medium text-slate-900">
+                {formatDateTime(driveLastBackup.at)}
+              </p>
+              <p className="mt-0.5 break-words text-xs text-slate-600">{driveLastDetails}</p>
+              <p className="mt-1 text-xs text-slate-500">{t('settings.drive.deviceNote')}</p>
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-slate-600">{t('settings.drive.neverBackedUp')}</p>
+          )}
+
+          {driveError && (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700 ring-1 ring-red-100"
+            >
+              {driveError}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {driveConnected ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void onBackupDriveNow()}
+                  disabled={driveBackingUp || !online}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  <Cloud className="h-4 w-4" aria-hidden="true" />
+                  {driveBackingUp ? t('settings.drive.backingUp') : t('settings.drive.backupNow')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onDisconnectDrive}
+                  disabled={driveBackingUp}
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl px-5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-white disabled:opacity-50"
+                >
+                  {t('settings.drive.disconnect')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void onConnectDrive()}
+                disabled={driveConnecting}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                <Cloud className="h-4 w-4" aria-hidden="true" />
+                {driveConnecting
+                  ? t('settings.drive.connecting')
+                  : needsReconnect
+                    ? t('settings.drive.reconnect')
+                    : t('settings.drive.connect')}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 space-y-2">
+            <InfoNote tone="blue">{t('settings.drive.autoNote')}</InfoNote>
+            <p className="text-xs text-slate-600">{t('settings.drive.scopeNote')}</p>
+          </div>
+
+          <div className="mt-5 border-t border-slate-200 pt-4">
+            <SectionTitle>{t('settings.drive.restoreTitle')}</SectionTitle>
+            <p className="mt-1 text-sm text-slate-600">{t('settings.drive.restoreText')}</p>
+
+            {!driveConnected ? (
+              <p className="mt-3 text-sm text-slate-600">{t('settings.drive.restoreConnectNote')}</p>
+            ) : (
+              <>
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => void loadDriveFiles()}
+                    disabled={driveListLoading}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-slate-800 ring-1 ring-slate-300 hover:bg-white disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${driveListLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    {driveListLoading
+                      ? t('settings.drive.loadingList')
+                      : driveFiles === null
+                        ? t('settings.drive.loadList')
+                        : t('settings.drive.refreshList')}
+                  </button>
+                </div>
+
+                {driveFiles !== null && driveFiles.length === 0 && (
+                  <p className="mt-3 text-sm text-slate-600">{t('settings.drive.noBackups')}</p>
+                )}
+
+                {driveFiles !== null && driveFiles.length > 0 && (
+                  <ul className="mt-3 divide-y divide-slate-200 rounded-xl bg-white ring-1 ring-slate-200">
+                    {driveFiles.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
+                          <p className="text-xs text-slate-500">
+                            {formatDateTime(item.createdTime)}
+                            {item.size ? ` · ${backupSizeText(item.size)}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void checkDriveBackup(item)}
+                          disabled={Boolean(driveCheckId) || restoring}
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50 disabled:opacity-50"
+                        >
+                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                          {driveCheckId === item.id
+                            ? t('settings.drive.checking')
+                            : t('settings.drive.checkBackup')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        </section>
 
         {reminder === 'never' && (
           <InfoNote tone="amber">{t('settings.backup.reminderNever')}</InfoNote>
@@ -298,6 +560,11 @@ export default function BackupTab() {
           {file && (
             <div className="mt-4 rounded-xl bg-white p-4 ring-1 ring-slate-200">
               <p className="text-sm font-semibold text-slate-900">{t('settings.backup.previewTitle')}</p>
+              {file.source === 'drive' && (
+                <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-100">
+                  {t('settings.drive.sourceNote')}
+                </p>
+              )}
               <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
                 <div className="min-w-0">
                   <dt className="text-xs text-slate-500">{t('settings.backup.file')}</dt>

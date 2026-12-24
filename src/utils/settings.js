@@ -15,6 +15,14 @@ import {
   defaultDocuments,
 } from '../config/businessDefaults.js'
 import { normalizeMobile } from './format.js'
+import {
+  cloneDefaultCatalog,
+  cloneDefaultPackages,
+  normalizeCatalogEntries,
+  normalizePackages,
+  normalizeCatalogText,
+} from './serviceCatalog.js'
+import { CATALOG_GROUP_IDS } from '../config/serviceCatalog.js'
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
@@ -82,6 +90,7 @@ function normalizeService(saved, index) {
     id: str(saved && saved.id) || `service_${index}`,
     name: str(saved && saved.name),
     category,
+    serviceGroup: str(saved && saved.serviceGroup),
     defaultPrice: Number(saved && saved.defaultPrice) || 0,
     taxPercent: Number.isFinite(Number(saved && saved.taxPercent)) ? Number(saved.taxPercent) : 0,
     active: !(saved && saved.active === false),
@@ -128,6 +137,8 @@ export function normalizeSettings(stored) {
       ...(src.policies && typeof src.policies === 'object' ? src.policies : {}),
     },
     services: Array.isArray(src.services) ? src.services.map(normalizeService) : [],
+    serviceCatalog: normalizeCatalogEntries(src.serviceCatalog),
+    servicePackages: normalizePackages(src.servicePackages),
     whatsapp: {
       ...base.whatsapp,
       ...(src.whatsapp && typeof src.whatsapp === 'object' ? src.whatsapp : {}),
@@ -218,6 +229,11 @@ export function validateTax(tax) {
   if (caStatus === 'confirmed' && !isIsoDate(t.caConfirmedOn)) {
     errors['tax.caConfirmedOn'] = 'settings.invalid.caDate'
   }
+  // Non-GST bills need explicit CA confirmation. Do not allow the option to be
+  // saved on while the confirmation is still Pending.
+  if (t.nonGstReceiptEnabled === true && caStatus !== 'confirmed') {
+    errors['tax.nonGstReceiptEnabled'] = 'settings.invalid.nonGstNeedsCa'
+  }
   if (str(t.caNotes).trim().length > 1000) errors['tax.caNotes'] = 'records.invalid.tooLong'
   if (str(t.cancellationInstructions).trim().length > 4000) {
     errors['tax.cancellationInstructions'] = 'records.invalid.tooLong'
@@ -258,8 +274,10 @@ export function validateNumbering(numbering, tax) {
 export function validateServices(services) {
   const errors = {}
   const list = Array.isArray(services) ? services : []
+  const seen = new Map()
   list.forEach((service, index) => {
     if (!str(service && service.name).trim()) errors[`${index}.name`] = 'settings.invalid.required'
+    else if (str(service.name).trim().length > 80) errors[`${index}.name`] = 'settings.invalid.tooLong'
     if (!SERVICE_CATEGORIES.includes(service && service.category)) {
       errors[`${index}.category`] = 'settings.invalid.required'
     }
@@ -273,6 +291,76 @@ export function validateServices(services) {
     if (!Number.isFinite(tax) || tax < 0 || tax > 100) {
       errors[`${index}.taxPercent`] = 'settings.invalid.ratePercent'
     }
+    const key = normalizeCatalogText(service && service.name)
+    if (key) {
+      if (seen.has(key)) errors[`${index}.name`] = 'settings.invalid.duplicate'
+      else seen.set(key, index)
+    }
+  })
+  return errors
+}
+
+export function validateServiceCatalog(entries) {
+  const errors = {}
+  const list = Array.isArray(entries) ? entries : []
+  const seen = new Map()
+  list.forEach((entry, index) => {
+    if (!str(entry && entry.name).trim()) errors[`catalog.${index}.name`] = 'settings.invalid.required'
+    else if (str(entry.name).trim().length > 80) errors[`catalog.${index}.name`] = 'settings.invalid.tooLong'
+    if (!CATALOG_GROUP_IDS.includes(entry && entry.group)) errors[`catalog.${index}.group`] = 'settings.invalid.required'
+    if (!SERVICE_CATEGORIES.includes(entry && entry.category)) errors[`catalog.${index}.category`] = 'settings.invalid.required'
+    const price = entry && entry.defaultPrice
+    if (price !== '' && price !== null && price !== undefined) {
+      if (!Number.isFinite(Number(price)) || Number(price) < 0) errors[`catalog.${index}.defaultPrice`] = 'settings.invalid.price'
+    }
+    const tax = entry && entry.taxPercent
+    if (tax !== '' && tax !== null && tax !== undefined) {
+      if (!Number.isFinite(Number(tax)) || Number(tax) < 0 || Number(tax) > 100) errors[`catalog.${index}.taxPercent`] = 'settings.invalid.ratePercent'
+    }
+    const key = normalizeCatalogText(entry && entry.name)
+    if (key) {
+      if (seen.has(key)) errors[`catalog.${index}.name`] = 'settings.invalid.duplicate'
+      else seen.set(key, index)
+    }
+  })
+  return errors
+}
+
+export function validateServicePackages(packages) {
+  const errors = {}
+  const list = Array.isArray(packages) ? packages : []
+  const seen = new Map()
+  list.forEach((pkg, index) => {
+    if (!str(pkg && pkg.name).trim()) errors[`packages.${index}.name`] = 'settings.invalid.required'
+    else if (str(pkg.name).trim().length > 80) errors[`packages.${index}.name`] = 'settings.invalid.tooLong'
+    const key = normalizeCatalogText(pkg && pkg.name)
+    if (key) {
+      if (seen.has(key)) errors[`packages.${index}.name`] = 'settings.invalid.duplicate'
+      else seen.set(key, index)
+    }
+    const groups = Array.isArray(pkg && pkg.groups) ? pkg.groups : []
+    const hasLines = groups.some((group) => Array.isArray(group && group.lines) && group.lines.length)
+    if (!groups.length || !hasLines) errors[`packages.${index}.groups`] = 'settings.invalid.required'
+    groups.forEach((group, gi) => {
+      if (!str(group && group.heading).trim()) errors[`packages.${index}.groups.${gi}.heading`] = 'settings.invalid.required'
+      const lines = Array.isArray(group && group.lines) ? group.lines : []
+      if (!lines.length) errors[`packages.${index}.groups.${gi}.lines`] = 'settings.invalid.required'
+      lines.forEach((line, li) => {
+        if (!str(line && line.description).trim()) errors[`packages.${index}.groups.${gi}.lines.${li}.description`] = 'settings.invalid.required'
+        else if (str(line.description).trim().length > 200) errors[`packages.${index}.groups.${gi}.lines.${li}.description`] = 'settings.invalid.tooLong'
+        if (!SERVICE_CATEGORIES.includes(line && line.category)) errors[`packages.${index}.groups.${gi}.lines.${li}.category`] = 'settings.invalid.required'
+        const qty = Number(line && line.qty)
+        if (!Number.isFinite(qty) || qty <= 0) errors[`packages.${index}.groups.${gi}.lines.${li}.qty`] = 'settings.invalid.qty'
+        const price = line && line.defaultPrice
+        if (price !== '' && price !== null && price !== undefined) {
+          if (!Number.isFinite(Number(price)) || Number(price) < 0) errors[`packages.${index}.groups.${gi}.lines.${li}.defaultPrice`] = 'settings.invalid.price'
+        }
+        const tax = line && line.taxPercent
+        if (tax !== '' && tax !== null && tax !== undefined) {
+          if (!Number.isFinite(Number(tax)) || Number(tax) < 0 || Number(tax) > 100) errors[`packages.${index}.groups.${gi}.lines.${li}.taxPercent`] = 'settings.invalid.ratePercent'
+        }
+      })
+    })
   })
   return errors
 }

@@ -9,6 +9,14 @@ const str = (value) => (typeof value === 'string' ? value : value == null ? '' :
 
 export const INVOICE_STATUSES = ['unpaid', 'partial', 'paid']
 export const INVOICE_CATEGORIES = ['spares', 'labour', 'machineries']
+export const INVOICE_BILL_TYPES = ['gst', 'non_gst']
+
+// A bill without GST is allowed only when the shop has turned the option on
+// and the CA confirmation is marked Confirmed. Default settings block it.
+export function isNonGstAllowed(settings) {
+  const tax = settings && settings.tax ? settings.tax : settings
+  return Boolean(tax && tax.nonGstReceiptEnabled === true && tax.caStatus === 'confirmed')
+}
 
 // Exact keys stored on an invoice document. Keep this list in sync with
 // src/services/firebase/invoices.js and the firestore.rules invoice section.
@@ -72,7 +80,7 @@ export function normalizeInvoiceInput(input) {
   }
 }
 
-export function validateInvoice(invoice) {
+export function validateInvoice(invoice, settings) {
   const i = invoice || {}
   const errors = {}
   if (!str(i.customerId).trim()) errors.customerId = 'invoices.invalid.customer'
@@ -129,9 +137,11 @@ export function validateInvoice(invoice) {
   if (treatment && treatment !== 'cgst_sgst' && treatment !== 'igst') {
     errors.taxTreatment = 'invoices.invalid.taxTreatment'
   }
-  // Bill without GST stays blocked until the CA confirms when it applies.
+  // Bill without GST stays blocked until the CA confirms and the option is on.
   const billType = str(i.billType || 'gst').trim() || 'gst'
-  if (billType !== 'gst') errors.billType = 'invoices.invalid.billType'
+  if (billType !== 'gst' && !(billType === 'non_gst' && isNonGstAllowed(settings))) {
+    errors.billType = 'invoices.invalid.billType'
+  }
   return errors
 }
 
@@ -161,7 +171,21 @@ export function invoiceTaxRows(gstByRate, taxTreatment) {
 }
 
 export function computeInvoiceTotals(invoice, settings) {
-  return computeEstimateTotals(invoice, settings)
+  const inv = invoice || {}
+  if (inv.billType !== 'non_gst') return computeEstimateTotals(inv, settings)
+  // A bill without GST has no tax on any line, even if a line still carries a rate.
+  const zeroed = {
+    ...inv,
+    items: (Array.isArray(inv.items) ? inv.items : []).map((group) => ({
+      ...(group || {}),
+      lines: (Array.isArray(group && group.lines) ? group.lines : []).map((line) => ({
+        ...(line || {}),
+        gstPercent: 0,
+      })),
+    })),
+  }
+  const totals = computeEstimateTotals(zeroed, settings)
+  return { ...totals, gstByRate: [], totalGst: 0 }
 }
 
 export function invoicePaymentStatus(paidAmount, grandTotal) {

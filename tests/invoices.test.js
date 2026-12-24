@@ -6,6 +6,7 @@ import {
   computeInvoiceTotals,
   invoicePaymentStatus,
   invoiceTaxRows,
+  isNonGstAllowed,
   normalizeInvoiceInput,
   validateInvoice,
 } from '../src/utils/invoices.js'
@@ -55,6 +56,42 @@ test('bill type defaults to GST and non-GST stays blocked', () => {
   const nonGst = normalizeInvoiceInput({ ...plain, billType: 'non_gst' })
   assert.equal(nonGst.billType, 'non_gst')
   assert.equal(validateInvoice(nonGst).billType, 'invoices.invalid.billType')
+})
+
+test('non-GST bills are allowed only with the option on and CA confirmation set to Confirmed', () => {
+  const plain = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '18' }])
+  const nonGst = normalizeInvoiceInput({ ...plain, billType: 'non_gst' })
+  const pending = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'pending' } }
+  const confirmedOnly = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: false, caStatus: 'confirmed' } }
+  const allowed = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'confirmed' } }
+
+  assert.equal(isNonGstAllowed(SETTINGS), false)
+  assert.equal(isNonGstAllowed(pending), false)
+  assert.equal(isNonGstAllowed(confirmedOnly), false)
+  assert.equal(isNonGstAllowed(allowed), true)
+  assert.equal(validateInvoice(nonGst).billType, 'invoices.invalid.billType')
+  assert.equal(validateInvoice(nonGst, pending).billType, 'invoices.invalid.billType')
+  assert.equal(validateInvoice(nonGst, confirmedOnly).billType, 'invoices.invalid.billType')
+  assert.deepEqual(validateInvoice(nonGst, allowed), {})
+})
+
+test('0% GST remains a GST bill and a non-GST bill carries no GST on any line', () => {
+  const zeroGst = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '0' }])
+  assert.equal(zeroGst.billType, 'gst')
+  assert.deepEqual(validateInvoice(zeroGst), {})
+  const zeroTotals = computeInvoiceTotals(zeroGst, SETTINGS)
+  assert.equal(zeroTotals.grandTotal, 500)
+  assert.equal(zeroGst.billType, 'gst')
+
+  const nonGst = normalizeInvoiceInput({
+    ...makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '18' }]),
+    billType: 'non_gst',
+  })
+  const totals = computeInvoiceTotals(nonGst, SETTINGS)
+  assert.equal(totals.totalGst, 0)
+  assert.deepEqual(totals.gstByRate, [])
+  assert.equal(totals.grandTotal, 500)
+  assert.equal(totals.items[0].lines[0].gstPercent, 0)
 })
 
 test('invoice tax treatment is saved, checked and shown in the summary rows', () => {

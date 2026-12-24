@@ -52,6 +52,34 @@ test('buildPdfRows group subtotal in Amount column', () => {
   assert.equal(rows[0].subtotal, 95)
 })
 
+test('non-GST invoice rows hide GST and the summary uses a plain subtotal label', () => {
+  const invoice = {
+    billType: 'non_gst',
+    subtotal: 1000,
+    gstByRate: [],
+    totalGst: 0,
+    discount: 0,
+    roundOff: 0,
+    grandTotal: 1000,
+    items: [
+      {
+        heading: 'Engine',
+        subtotal: 1000,
+        lines: [
+          { description: 'Oil', category: 'spares', qty: 1, rate: 1000, amount: 1000, gstPercent: 18, priceMode: 'priced' },
+        ],
+      },
+    ],
+  }
+  const rows = buildPdfRows(invoice)
+  assert.equal(rows[1].amount, '1,000.00')
+  assert.equal(rows[1].gst, '')
+  const summary = buildPdfSummary(invoice, {})
+  assert.equal(summary[0].label, 'Subtotal')
+  assert.ok(!summary.some((row) => row.label.startsWith('GST')))
+  assert.equal(summary[summary.length - 1].value, 1000)
+})
+
 test('buildPdfSummary single rate uses totalGst', () => {
   const estimate = { subtotal: 100, gstByRate: [{ percent: 18, amount: 18 }], totalGst: 18, discount: 0, roundOff: 0, grandTotal: 118 }
   const rows = buildPdfSummary(estimate, {})

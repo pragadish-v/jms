@@ -13,12 +13,15 @@ import {
   INVOICE_CATEGORIES,
   computeInvoiceTotals,
   invoiceTaxRows,
+  isNonGstAllowed,
   normalizeInvoiceInput,
   validateInvoice,
 } from '../../utils/invoices.js'
 import { isNoChargeLine } from '../../utils/estimates.js'
+import { addCatalogLine, addPackageGroups } from '../../utils/serviceCatalog.js'
 import { formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
+import ServiceCataloguePicker from './ServiceCataloguePicker.jsx'
 import { FormField, InfoNote, TextArea, TextInput, fieldError, inputClass } from '../settings/Fields.jsx'
 import { t } from '../../i18n/index.js'
 
@@ -64,6 +67,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
   const [saving, setSaving] = useState(false)
   const [vehicles, setVehicles] = useState([])
   const [vehiclesLoading, setVehiclesLoading] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const lock = useRef(false)
   const { user } = useAuth()
   const { runSave } = useSync()
@@ -172,7 +176,10 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
     })
   }
 
-  const normalized = normalizeInvoiceInput(values)
+  const nonGstAllowed = isNonGstAllowed(settings)
+  // Bill without GST stays disabled until the CA confirms and the option is on.
+  const billType = values.billType === 'non_gst' && nonGstAllowed ? 'non_gst' : 'gst'
+  const normalized = normalizeInvoiceInput({ ...values, billType })
   const totals = computeInvoiceTotals(normalized, settings)
   const defaultTreatment =
     settings && settings.tax && settings.tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
@@ -180,8 +187,6 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
     values.taxTreatment === 'igst' || values.taxTreatment === 'cgst_sgst'
       ? values.taxTreatment
       : defaultTreatment
-  // Bill without GST stays disabled until the CA confirms when it applies.
-  const billType = 'gst'
   const gstRates = (settings && settings.tax && Array.isArray(settings.tax.rates)) ? settings.tax.rates : []
   const savedServices = (settings && Array.isArray(settings.services)) ? settings.services.filter((s) => s && s.active !== false) : []
 
@@ -199,7 +204,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
 
   const save = async () => {
     if (lock.current || saving) return
-    const found = validateInvoice(normalized)
+    const found = validateInvoice(normalized, settings)
     setErrors(found)
     if (Object.keys(found).length > 0) { setSaveError(t('settings.fixErrors')); return }
     lock.current = true
@@ -207,7 +212,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
     setSaveError('')
     try {
       const email = (user && user.email) || ''
-      const payload = { ...values, taxTreatment, billType: 'gst', ...totals }
+      const payload = { ...values, taxTreatment, billType, ...totals }
       const saved = await runSave(() => createInvoice(payload, email, settings))
       clear()
       showToast(t('invoices.created'))
@@ -274,19 +279,22 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
     </select>
   )
 
-  const gstSelect = (gi, li, line, noCharge, id) => (
+  const gstSelect = (gi, li, line, noCharge, id) => {
+    const gstOff = noCharge || billType === 'non_gst'
+    return (
     <select
       id={id}
       aria-label={t('invoices.form.gst')}
-      value={line.gstPercent === null || line.gstPercent === '' || line.gstPercent === undefined ? '' : line.gstPercent}
+      value={billType === 'non_gst' ? '0' : line.gstPercent === null || line.gstPercent === '' || line.gstPercent === undefined ? '' : line.gstPercent}
       onChange={(event) => updateLine(gi, li, { gstPercent: event.target.value })}
-      disabled={noCharge}
-      className={`${inputClass(false)} text-right tabular-nums${noCharge ? ' cursor-not-allowed opacity-50' : ''}`}
+      disabled={gstOff}
+      className={`${inputClass(false)} text-right tabular-nums${gstOff ? ' cursor-not-allowed opacity-50' : ''}`}
     >
       <option value="">{t('invoices.form.gstDefault')}</option>
       {gstRates.map((r) => <option key={r.id} value={r.percent}>{r.label}</option>)}
     </select>
-  )
+    )
+  }
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -346,19 +354,28 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
                   <span className="block text-xs text-slate-500">{t('invoices.form.billTypeGstHint')}</span>
                 </span>
               </label>
-              <label className="flex cursor-not-allowed items-start gap-3 rounded-xl bg-white p-3 opacity-70 ring-1 ring-slate-200" aria-disabled="true">
+              <label
+                className={`flex items-start gap-3 rounded-xl bg-white p-3 ring-1 ${
+                  billType === 'non_gst' ? 'ring-brand-700' : 'ring-slate-200'
+                } ${nonGstAllowed ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}
+                aria-disabled={!nonGstAllowed}
+              >
                 <input
                   type="radio"
                   name="inv-bill-type"
                   value="non_gst"
-                  checked={false}
-                  disabled
-                  onChange={() => {}}
+                  checked={billType === 'non_gst'}
+                  disabled={!nonGstAllowed}
+                  onChange={() => setValues((c) => ({ ...c, billType: 'non_gst' }))}
                   className="mt-0.5 h-5 w-5 accent-brand-800"
                 />
                 <span>
                   <span className="block text-sm font-semibold text-slate-900">{t('invoices.form.billTypeNonGst')}</span>
-                  <span className="block text-xs text-slate-500">{t('invoices.form.billTypeNonGstNote')}</span>
+                  <span className="block text-xs text-slate-500">
+                    {nonGstAllowed
+                      ? t('invoices.form.billTypeNonGstReady')
+                      : t('invoices.form.billTypeNonGstNote')}
+                  </span>
                 </span>
               </label>
             </div>
@@ -392,7 +409,18 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
             <button type="button" onClick={addGroup} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-brand-800 hover:bg-brand-50">
               <Plus className="h-4 w-4" aria-hidden="true" /> {t('invoices.form.addGroup')}
             </button>
+            <button type="button" onClick={() => setCatalogOpen((v) => !v)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">
+              <Plus className="h-4 w-4" aria-hidden="true" /> {t('invoices.form.catalogButton')}
+            </button>
           </div>
+          {catalogOpen && (
+            <ServiceCataloguePicker
+              items={values.items || []}
+              onAddLine={(targetIndex, line) => setValues((c) => ({ ...c, items: addCatalogLine(c.items || [], targetIndex, line) }))}
+              onAddPackage={(pkg) => setValues((c) => ({ ...c, items: addPackageGroups(c.items || [], pkg) }))}
+              onClose={() => setCatalogOpen(false)}
+            />
+          )}
           {errors.items && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{t(errors.items)}</p>}
 
           <div className="mt-3 space-y-4">
@@ -648,7 +676,7 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
         {/* Summary */}
         <div className="mt-6 border-t border-slate-200 pt-4">
           <div className="ml-auto max-w-sm space-y-1 text-sm font-medium text-slate-900">
-            <div className="flex justify-between gap-4 rounded-lg bg-brand-50 px-2 py-1 text-brand-900"><span>{t('invoices.form.billType')}</span><span>{t('invoices.form.billTypeGst')}</span></div>
+            <div className="flex justify-between gap-4 rounded-lg bg-brand-50 px-2 py-1 text-brand-900"><span>{t('invoices.form.billType')}</span><span>{billType === 'non_gst' ? t('invoices.form.billTypeNonGst') : t('invoices.form.billTypeGst')}</span></div>
             <div className="flex justify-between gap-4"><span>{t('invoices.form.subtotal')}</span><span className="tabular-nums">{totals.subtotal.toFixed(2)}</span></div>
             {invoiceTaxRows(totals.gstByRate, taxTreatment).map((row) => (
               <div key={`${row.kind}-${row.percent}`} className="flex justify-between gap-4"><span>{t(`invoices.form.taxKind.${row.kind}`)} {row.percent}%</span><span className="tabular-nums">{row.amount.toFixed(2)}</span></div>

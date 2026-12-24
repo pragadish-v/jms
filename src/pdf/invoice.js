@@ -283,13 +283,13 @@ function drawDetailsCards(doc, font, y, left, right) {
   return y + h + 5
 }
 
-function drawTableHeaderRow(doc, font, y) {
+function drawTableHeaderRow(doc, font, y, nonGst = false) {
   doc.setFillColor(...NAVY)
   doc.rect(M, y, CONTENT_W, 7.5, 'F')
   doc.setFont(font, 'bold')
   doc.setFontSize(8.6)
   doc.setTextColor(255, 255, 255)
-  const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, 'GST (%)']
+  const headers = ['#', 'Description', 'Category', 'Qty', `Rate (${rupee})`, `Amount (${rupee})`, nonGst ? '' : 'GST (%)']
   let x = M
   headers.forEach((label, i) => {
     const align = i >= 3 ? 'right' : i === 0 ? 'center' : 'left'
@@ -332,7 +332,7 @@ function drawTableSlice(doc, font, slice, y) {
 }
 
 function drawTable(doc, font, state, rows, reservedEnd) {
-  state.y = drawTableHeaderRow(doc, font, state.y)
+  state.y = drawTableHeaderRow(doc, font, state.y, Boolean(state.nonGst))
   if (rows.length === 0) return
   const heights = rows.map((row) => rowHeight(doc, font, row))
   let index = 0
@@ -356,7 +356,7 @@ function drawTable(doc, font, state, rows, reservedEnd) {
     if (index < rows.length) {
       doc.addPage()
       state.y = drawSlimHeader(doc, font, state.businessName, state.lineText)
-      state.y = drawTableHeaderRow(doc, font, state.y)
+      state.y = drawTableHeaderRow(doc, font, state.y, Boolean(state.nonGst))
     }
   }
   state.y += 4
@@ -698,10 +698,11 @@ async function loadQrImages(qrConfig, payment, links, upiNote, upiAmount) {
 
 function detailsFor(invoice, customer, vehicle) {
   const inv = invoice || {}
+  const nonGst = inv.billType === 'non_gst'
   const customerName = (customer && customer.name) || inv.customerName || ''
   const customerMobile = (customer && customer.mobile) || ''
   const customerAddress = (customer && customer.address) || ''
-  const customerGstin = String(inv.customerGstin || (customer && customer.gstin) || '').trim().toUpperCase()
+  const customerGstin = nonGst ? '' : String(inv.customerGstin || (customer && customer.gstin) || '').trim().toUpperCase()
   const vehicleReg = (vehicle && vehicle.regNo) || inv.vehicleRegNo || ''
   const vehicleMake = vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(' ') : ''
   const kilometres = inv.odometer !== null && inv.odometer !== undefined && inv.odometer !== ''
@@ -756,18 +757,19 @@ export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
   const termsText = String(inv.terms || '').trim()
   const slogan = String(policies.invoiceFooterMessage || policies.footerSlogan || 'Drive Safe... Always!').trim()
 
+  const nonGst = inv.billType === 'non_gst'
   const state = {
     y: 0,
     businessName,
+    nonGst,
     lineText: [inv.invoiceNo, details.customerName, details.vehicleReg].filter(Boolean).join('  \u00b7  '),
   }
 
   const summaryH = summary.body.length * ROW_H + BAND_H + summary.extra.length * ROW_H
   const reservedEnd = summaryH + 12
 
-  const header = await drawHeader(doc, settings, 'invoice')
+  const header = await drawHeader(doc, settings, nonGst ? 'nongst-invoice' : 'invoice')
   state.y = header.bottomY
-  const nonGst = inv.billType === 'non_gst'
   const titleLabels = [
     ['Invoice No.', inv.invoiceNo || '\u2014'],
     ['Date', formatDate(inv.date) || '\u2014'],

@@ -1,4 +1,5 @@
 import { DEFAULT_LOGO_DATA_URL } from './defaultLogo.js'
+import { cloneDefaultCatalog, cloneDefaultPackages } from '../utils/serviceCatalog.js'
 
 // Initial values for settings/business.
 // The real values live in Firestore after the first Save. Nothing here is used
@@ -135,6 +136,8 @@ export function createDefaultSettings() {
     },
     policies: { ...DEFAULT_POLICIES },
     services: [],
+  serviceCatalog: cloneDefaultCatalog(),
+  servicePackages: cloneDefaultPackages(),
     whatsapp: { ...DEFAULT_WHATSAPP },
     documents: defaultDocuments(),
   }

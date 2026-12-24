@@ -23,6 +23,7 @@ import { prefixEnd } from '../../utils/customerVehicle.js'
 import { buildDocumentNumber, nextSerialFromCounter } from '../../utils/settings.js'
 import {
   computeInvoiceTotals,
+  isNonGstAllowed,
   normalizeInvoiceInput,
   validateInvoice,
 } from '../../utils/invoices.js'
@@ -98,21 +99,22 @@ export async function createInvoice(input, userEmail, settings) {
   if (!db) throw fail('not-configured')
   if (!userEmail) throw fail('not-signed-in')
   const data = normalizeInvoiceInput(input)
-  const errors = validateInvoice(data)
+  const normalizedSettings = settings || null
+  const errors = validateInvoice(data, normalizedSettings)
   if (Object.keys(errors).length > 0) throw fail('invalid-argument', { fields: errors })
 
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
   const fy = financialYearShort()
-  const counterRef = doc(db, 'counters', `invoice_${fy}`)
+  const isNonGst = data.billType === 'non_gst'
+  const counterRef = doc(db, 'counters', isNonGst ? `nonGstReceipt_${fy}` : `invoice_${fy}`)
   const invoiceRef = doc(invoicesCol())
   let invoiceNo = ''
   let customerName = data.customerName
   let customerGstin = data.customerGstin
   let vehicleRegNo = data.vehicleRegNo
   let taxTreatment = data.taxTreatment
-  const normalizedSettings = settings || null
 
   await runTransaction(db, async (transaction) => {
     // Reads first.
@@ -133,17 +135,31 @@ export async function createInvoice(input, userEmail, settings) {
     vehicleRegNo = vehicle.regNo || data.vehicleRegNo
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
+    // The live settings document is the authority for non-GST bills, so a
+    // stale client setting can never bypass the CA approval gate.
+    if (isNonGst && !isNonGstAllowed(resolvedSettings)) {
+      throw fail('invalid-argument', { fields: { billType: 'invoices.invalid.billType' } })
+    }
     // A new, unused series starts at the saved starting number. A started
     // counter always goes up by one, so two devices never share a number.
+    const series = isNonGst
+      ? {
+          prefix: resolvedSettings.numbering.nonGstPrefix,
+          start: resolvedSettings.numbering.nonGstStart,
+        }
+      : {
+          prefix: resolvedSettings.numbering.invoicePrefix,
+          start: resolvedSettings.numbering.invoiceStart,
+        }
     const nextSerial = nextSerialFromCounter(
       counterSnap.exists() ? counterSnap.data().value : 0,
-      resolvedSettings.numbering.invoiceStart,
+      series.start,
     )
     if (taxTreatment !== 'igst' && taxTreatment !== 'cgst_sgst') {
       taxTreatment = resolvedSettings.tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
     }
     invoiceNo = buildDocumentNumber(
-      resolvedSettings.numbering.invoicePrefix,
+      series.prefix,
       fy,
       nextSerial,
       resolvedSettings.numbering.digits,

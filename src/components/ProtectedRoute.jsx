@@ -2,6 +2,7 @@ import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { SyncProvider } from '../contexts/SyncContext.jsx'
 import { SettingsProvider } from '../contexts/SettingsContext.jsx'
+import { DriveBackupProvider } from '../contexts/DriveBackupContext.jsx'
 import FullPageLoader from './FullPageLoader.jsx'
 import { t } from '../i18n/index.js'
 
@@ -45,7 +46,9 @@ export default function ProtectedRoute() {
   return (
     <SyncProvider>
       <SettingsProvider>
-        <Outlet />
+        <DriveBackupProvider>
+          <Outlet />
+        </DriveBackupProvider>
       </SettingsProvider>
     </SyncProvider>
   )
