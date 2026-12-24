@@ -274,7 +274,7 @@ export async function drawHeader(doc, settings, documentType) {
   const PT = 0.3527777778
 
   // Logo slot (left).
-  const logoBox = { id: 'logo', x: 12, y: 8, w: 30, h: 16, truncated: false }
+  const logoBox = { id: 'logo', x: 7, y: 8, w: 30, h: 16, truncated: false }
   addBox(logoBox)
   const logoAspect = logo ? await imageAspect(logo) : 1
   if (logo) {
@@ -285,7 +285,7 @@ export async function drawHeader(doc, settings, documentType) {
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
-      doc.addImage(logo, fmt, 12 + (30 - w) / 2, 8 + (16 - h) / 2, w, h)
+      doc.addImage(logo, fmt, 7 + (30 - w) / 2, 8 + (16 - h) / 2, w, h)
     } catch {
       // Ignore a broken logo.
     }
@@ -294,11 +294,11 @@ export async function drawHeader(doc, settings, documentType) {
   // Vertical navy bar between the logo and the name.
   doc.setDrawColor(...NAVY)
   doc.setLineWidth(0.8)
-  doc.line(48, 7.5, 48, 23.5)
-  addBox({ id: 'divider', x: 47.6, y: 7.5, w: 0.8, h: 16, truncated: false })
+  doc.line(43, 7.5, 43, 23.5)
+  addBox({ id: 'divider', x: 42.6, y: 7.5, w: 0.8, h: 16, truncated: false })
 
-  const textX = 53
-  const textMaxW = 82
+  const textX = 48
+  const textMaxW = 87
 
   // Business name.
   doc.setTextColor(...NAVY)
@@ -389,7 +389,7 @@ export async function drawHeader(doc, settings, documentType) {
   }
 
   // GSTIN card on the right: navy GSTIN pill, number, rule, registered name.
-  const cardX = 140
+  const cardX = 145
   const cardW = 58
   const cardY = 7
   let cardBottom = 0
@@ -457,8 +457,8 @@ export async function drawHeader(doc, settings, documentType) {
   const ruleY = Math.max(lastBaseline + 2.5, cardBottom + 2.0)
   doc.setDrawColor(...NAVY)
   doc.setLineWidth(0.5)
-  doc.line(12, ruleY, 198, ruleY)
-  addBox({ id: 'rule', x: 12, y: ruleY - 0.25, w: 186, h: 0.5, truncated: false })
+  doc.line(7, ruleY, 203, ruleY)
+  addBox({ id: 'rule', x: 7, y: ruleY - 0.25, w: 196, h: 0.5, truncated: false })
 
   doc.setTextColor(0, 0, 0)
   return { boxes, bottomY: ruleY + 5 }

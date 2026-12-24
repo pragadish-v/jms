@@ -35,8 +35,8 @@ function runChecks(result, opts) {
       assert.ok(b.x + b.w <= 210 + 0.1, `${b.id} right ${b.x + b.w}`)
       assert.ok(b.y + b.h <= 9 + 0.1, `${b.id} bottom ${b.y + b.h}`)
     } else {
-      assert.ok(b.x >= 12 - 0.1, `${b.id} left ${b.x}`)
-      assert.ok(b.x + b.w <= 198 + 0.1, `${b.id} right ${b.x + b.w}`)
+      assert.ok(b.x >= 7 - 0.1, `${b.id} left ${b.x}`)
+      assert.ok(b.x + b.w <= 203 + 0.1, `${b.id} right ${b.x + b.w}`)
     }
   }
   // no truncated text
