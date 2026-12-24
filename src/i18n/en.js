@@ -209,7 +209,7 @@ export default {
   'reports.excelShared': 'Report Excel file shared.',
   'reports.filter.allBills': 'All bills',
   'reports.filter.allStatuses': 'All payment statuses',
-  'reports.filterNote': 'Bill type and payment status filters apply to invoices, invoice details and the tax summary. Payments, credit notes, outstanding invoices and stock show the full period.',
+  'reports.filterNote': 'Bill type and payment status filters apply to invoices, invoice details and the tax summary. Payments, credit notes and outstanding invoices show the full period.',
   'reports.auditorNote': 'Internal records for reconciliation only. This is not a GST return.',
   'reports.csvTitle': 'Report',
   'reports.pdfTitle': 'REPORT',

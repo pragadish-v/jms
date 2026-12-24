@@ -331,7 +331,7 @@ test('buildReportXlsx writes the active filters and the auditor note', () => {
   assert.match(sheet, /Partly paid/)
   assert.match(sheet, /not a GST return/)
   assert.match(sheet, /not a GST return/)
-  assert.match(sheet, /Payments, credit notes, outstanding invoices and stock show the full period/)
+  assert.match(sheet, /Payments, credit notes and outstanding invoices show the full period/)
 })
 
 test('filtered report totals, tax and bill split stay consistent', () => {
@@ -425,7 +425,6 @@ test('buildReportXlsx makes a valid zip with the report sections', async () => {
   assert.match(sheet, /JMS CAR SERVICE/)
   assert.match(sheet, /Outstanding invoices/)
   assert.match(sheet, /JMS\/26-27\/0001/)
-  assert.match(sheet, /Brake pad/)
   const styles = new TextDecoder().decode(files['xl/styles.xml'])
   assert.match(styles, /#,##0\.00|numFmtId="4"/)
 })

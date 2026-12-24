@@ -358,38 +358,6 @@ export async function generateReportPdf(report, settings) {
     y += 9
   }
 
-  // Stock in hand.
-  section(
-    t('reports.stockTitle'),
-    [t('reports.item'), headRight(t('reports.value'))],
-    [
-      [t('reports.parts'), valueCell(String(stock.partCount || 0), { textColor: SLATE })],
-      [t('reports.lowStock'), valueCell(String(stock.lowCount || 0), { textColor: SLATE })],
-      [t('reports.stockCost'), valueCell(reportAmountText(stock.purchaseValue))],
-      [t('reports.stockSelling'), valueCell(reportAmountText(stock.sellingValue))],
-    ],
-    { 0: { cellWidth: 126 }, 1: right },
-  )
-
-  section(
-    t('reports.lowStock'),
-    [
-      t('reports.part'),
-      headRight(t('reports.qty')),
-      headRight(t('reports.minQty')),
-      headRight(t('reports.price')),
-    ],
-    stock.low.length === 0
-      ? [emptyRow(t('reports.lowStockEmpty'), 4)]
-      : stock.low.map((part) => [
-        textOrDash(part.name),
-        valueCell(String(part.qty), { textColor: SLATE }),
-        valueCell(String(part.minQty), { textColor: SLATE }),
-        valueCell(`${rupee} ${formatIndianNumber(Number(part.sellingPrice || 0), 2)}`),
-      ]),
-    { 0: { cellWidth: 108 }, 1: { cellWidth: 25, ...right }, 2: { cellWidth: 24, ...right }, 3: right },
-  )
-
   drawContactBar(doc, font, businessName, profile)
 
   // Footer on every page. The generated time is in the title band, so the

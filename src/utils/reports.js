@@ -648,21 +648,6 @@ export function buildReportXlsx(report) {
   }
   rows.push([])
 
-  rows.push(banner(t('reports.stockTitle')))
-  rows.push(headRow([t('reports.item'), t('reports.value')]))
-  rows.push([cell(t('reports.parts')), count(stock.partCount)])
-  rows.push([cell(t('reports.lowStock')), count(stock.lowCount)])
-  rows.push([cell(t('reports.stockCost')), money(stock.purchaseValue)])
-  rows.push([cell(t('reports.stockSelling')), money(stock.sellingValue)])
-  rows.push([])
-
-  rows.push(banner(t('reports.lowStock')))
-  rows.push(headRow([t('reports.part'), t('reports.qty'), t('reports.minQty'), t('reports.price')]))
-  if (stock.low.length === 0) rows.push([cell(t('reports.lowStockEmpty'))])
-  for (const part of stock.low) {
-    rows.push([cell(part.name), count(part.qty), count(part.minQty), money(part.sellingPrice)])
-  }
-
   return buildXlsx({
     sheetName: t('reports.pdfTitle'),
     cols: [18, 12, 26, 20, 16, 13, 14, 12, 11, 11, 11, 11, 11, 14, 14, 14, 13],

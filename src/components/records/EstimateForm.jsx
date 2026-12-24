@@ -175,20 +175,6 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
   const normalized = normalizeEstimateInput(values)
   const totals = computeEstimateTotals(normalized, settings)
   const gstRates = (settings && settings.tax && Array.isArray(settings.tax.rates)) ? settings.tax.rates : []
-  const savedServices = (settings && Array.isArray(settings.services)) ? settings.services.filter((s) => s && s.active !== false) : []
-
-  const applySavedService = (gi, li, serviceId) => {
-    const service = savedServices.find((s) => s.id === serviceId)
-    if (!service) return
-    updateLine(gi, li, {
-      description: service.name,
-      category: service.category,
-      rate: service.defaultPrice,
-      gstPercent: service.taxPercent,
-      priceMode: 'priced',
-    })
-  }
-
   const save = async () => {
     if (lock.current || saving) return
     const found = validateEstimate(normalized)
@@ -432,22 +418,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                           </button>
                         </div>
                         <div className="mt-1 grid gap-3">
-                          {savedServices.length > 0 && (
-                            <FormField label={t('estimates.form.savedService')} htmlFor={`m-est-svc-${gi}-${li}`}>
-                              <select
-                                id={`m-est-svc-${gi}-${li}`}
-                                value=""
-                                onChange={(e) => applySavedService(gi, li, e.target.value)}
-                                className={inputClass(false)}
-                              >
-                                <option value="">{t('estimates.form.chooseSavedService')}</option>
-                                {savedServices.map((s) => (
-                                  <option key={s.id} value={s.id}>{s.name} · {formatCurrency(s.defaultPrice)}</option>
-                                ))}
-                              </select>
-                            </FormField>
-                          )}
-                          <FormField label={t('estimates.form.description')} htmlFor={`m-est-desc-${gi}-${li}`} error={fieldError(errors, `items.${gi}.${li}.description`)}>
+                            <FormField label={t('estimates.form.description')} htmlFor={`m-est-desc-${gi}-${li}`} error={fieldError(errors, `items.${gi}.${li}.description`)}>
                             <input
                               id={`m-est-desc-${gi}-${li}`}
                               type="text"
@@ -547,19 +518,6 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                         >
                           <span role="cell" className="text-xs tabular-nums text-slate-500">{li + 1}</span>
                           <div role="cell" className="min-w-0 space-y-1">
-                            {savedServices.length > 0 && (
-                              <select
-                                aria-label={t('estimates.form.savedService')}
-                                value=""
-                                onChange={(e) => applySavedService(gi, li, e.target.value)}
-                                className={inputClass(false)}
-                              >
-                                <option value="">{t('estimates.form.chooseSavedService')}</option>
-                                {savedServices.map((s) => (
-                                  <option key={s.id} value={s.id}>{s.name}</option>
-                                ))}
-                              </select>
-                            )}
                             <input
                               type="text"
                               aria-label={t('estimates.form.description')}

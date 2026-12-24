@@ -245,7 +245,7 @@ export default function DashboardPage() {
                 render={(item) => (
                   <ResultRow
                     key={item.id}
-                    to={`/customers/${item.id}/activity`}
+                    to={`/customers/${item.id}`}
                     title={item.name}
                     sub={item.mobile}
                   />
@@ -265,14 +265,23 @@ export default function DashboardPage() {
                 title={t('dashboard.vehicles')}
                 items={vehicleResults.items}
                 render={(item) => (
-                  <ResultRow
-                    key={item.id}
-                    to={item.customerId ? `/customers/${item.customerId}/activity?vehicle=${item.id}` : `/vehicles/${item.id}`}
-                    title={item.regNo}
-                    sub={[item.customerName, item.customerMobile, item.make, item.model]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  />
+                  <li key={item.id}>
+                    <Link
+                      to={item.customerId ? `/customers/${item.customerId}` : `/vehicles/${item.id}`}
+                      className="flex min-h-14 items-center gap-3 py-2 hover:bg-slate-50"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {item.customerName || item.regNo}
+                        </span>
+                        <span className="block truncate text-xs font-medium text-slate-700">{item.regNo}</span>
+                        {item.customerMobile ? (
+                          <span className="block truncate text-xs text-slate-500">{item.customerMobile}</span>
+                        ) : null}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                    </Link>
+                  </li>
                 )}
               />
               {vehicleResults.cursor && (

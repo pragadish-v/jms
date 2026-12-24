@@ -186,7 +186,6 @@ export default function ReportsPage() {
   const revenue = report ? report.revenue : null
   const methods = report ? report.methods : []
   const outstanding = report ? report.outstanding : null
-  const stock = report ? report.stock : null
   const billTypes = report && Array.isArray(report.billTypes) ? report.billTypes : []
   const gstBills =
     billTypes.find((row) => row.billType === 'gst') || { count: 0, invoiced: 0, totalGst: 0 }
@@ -528,56 +527,6 @@ export default function ReportsPage() {
                   <div className="mt-3"><InfoNote>{t('reports.outstandingTop', { count: outstanding.count })}</InfoNote></div>
                 )}
               </>
-            )}
-          </div>
-
-          {/* Stock in hand */}
-          <div className="mt-4 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t('reports.stockTitle')}</h2>
-            <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <dt className="text-xs text-slate-500">{t('reports.parts')}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{stock.partCount}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">{t('reports.lowStock')}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{stock.lowCount}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">{t('reports.stockCost')}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(stock.purchaseValue)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">{t('reports.stockSelling')}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{formatCurrency(stock.sellingValue)}</dd>
-              </div>
-            </dl>
-
-            <h3 className="mt-5 text-sm font-semibold text-slate-800">{t('reports.lowStock')}</h3>
-            {stock.low.length === 0 ? (
-              <div className="mt-3"><InfoNote>{t('reports.lowStockEmpty')}</InfoNote></div>
-            ) : (
-              <ul className="mt-2 divide-y divide-slate-100">
-                {stock.low.map((part) => (
-                  <li key={part.id || part.name}>
-                    <Link
-                      to={part.id ? `/parts/${part.id}` : '/parts'}
-                      className="flex min-h-14 items-center gap-3 py-2 hover:bg-slate-50"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-slate-900">{part.name}</span>
-                        <span className="block text-xs text-slate-500 tabular-nums">
-                          {t('reports.qty')}: {part.qty} · {t('reports.minQty')}: {part.minQty}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right text-sm tabular-nums text-slate-700">{formatCurrency(part.sellingPrice)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {raw.partsTruncated && (
-              <div className="mt-3"><InfoNote>{t('reports.partsLimit', { count: raw.parts.length })}</InfoNote></div>
             )}
           </div>
 
