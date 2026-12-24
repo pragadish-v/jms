@@ -22,6 +22,9 @@ test('new configurable billing defaults are present and safe', () => {
   assert.equal(s.tax.showCreditNotesSeparately, true)
   assert.equal(s.tax.caStatus, 'pending')
   assert.equal(s.tax.caConfirmedOn, '')
+  assert.equal(s.numbering.estimateStart, 1)
+  assert.equal(s.numbering.jobCardStart, 1)
+  assert.equal(s.numbering.receiptStart, 1)
   assert.equal(s.tax.nonGstReceiptEnabled, false)
   assert.equal(s.tax.cancellationInstructions, '')
   assert.equal(s.numbering.invoiceStart, 1)
@@ -128,19 +131,46 @@ test('nextSerialFromCounter starts a new series at the saved number and then goe
 })
 
 test('numberingLocks locks only series that have issued a document', () => {
-  assert.deepEqual(numberingLocks({}), { invoice: false, creditNote: false, nonGst: false })
+  const none = { invoice: false, creditNote: false, nonGst: false, estimate: false, jobCard: false, receipt: false }
+  assert.deepEqual(numberingLocks({}), none)
   assert.deepEqual(
     numberingLocks({ invoice: { value: 12 }, creditNote: null }),
-    { invoice: true, creditNote: false, nonGst: false },
+    { ...none, invoice: true },
   )
   assert.deepEqual(
     numberingLocks({ creditNote: { value: 1 } }),
-    { invoice: false, creditNote: true, nonGst: false },
+    { ...none, creditNote: true },
   )
   assert.deepEqual(
     numberingLocks({ nonGst: { value: 3 } }),
-    { invoice: false, creditNote: false, nonGst: true },
+    { ...none, nonGst: true },
   )
+  assert.deepEqual(
+    numberingLocks({ estimate: { value: 2 }, jobCard: { value: 5 }, receipt: { value: 9 } }),
+    { ...none, estimate: true, jobCard: true, receipt: true },
+  )
+})
+
+test('estimate, job card and receipt series use their own start numbers and lock after use', () => {
+  const s = createDefaultSettings()
+  const numbering = { ...s.numbering, estimateStart: 40, jobCardStart: 100, receiptStart: 7 }
+  assert.deepEqual(validateNumbering(numbering), {})
+  assert.equal(validateNumbering({ ...numbering, estimateStart: 0 })['numbering.estimateStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, jobCardStart: 1.5 })['numbering.jobCardStart'], 'settings.invalid.startNumber')
+  assert.equal(validateNumbering({ ...numbering, receiptStart: '' })['numbering.receiptStart'], 'settings.invalid.startNumber')
+  const fresh = buildSettingsInvoicePreview({ tax: s.tax, numbering, fyShort: '26-27', counters: {} })
+  assert.equal(fresh.numbers.estimate, 'EST/26-27/0040')
+  assert.equal(fresh.numbers.jobCard, 'JC/26-27/0100')
+  assert.equal(fresh.numbers.receipt, 'RCP/26-27/0007')
+  const used = buildSettingsInvoicePreview({
+    tax: s.tax,
+    numbering,
+    fyShort: '26-27',
+    counters: { estimate: { value: 41 }, jobCard: { value: 3 }, receipt: { value: 9 } },
+  })
+  assert.equal(used.numbers.estimate, 'EST/26-27/0042')
+  assert.equal(used.numbers.jobCard, 'JC/26-27/0004')
+  assert.equal(used.numbers.receipt, 'RCP/26-27/0010')
 })
 
 test('nextDocumentPreview builds the financial-year number without writing', () => {

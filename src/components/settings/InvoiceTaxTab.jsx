@@ -76,6 +76,9 @@ function normalizeDraft(draft) {
       invoiceStart: toNumberOrNaN(numbering.invoiceStart),
       creditNoteStart: toNumberOrNaN(numbering.creditNoteStart),
       nonGstStart: toNumberOrNaN(numbering.nonGstStart),
+      estimateStart: toNumberOrNaN(numbering.estimateStart),
+      jobCardStart: toNumberOrNaN(numbering.jobCardStart),
+      receiptStart: toNumberOrNaN(numbering.receiptStart),
     },
   }
 }
@@ -137,6 +140,9 @@ export default function InvoiceTaxTab() {
         invoice: `invoice_${fy}`,
         creditNote: `creditNote_${fy}`,
         nonGst: `nonGstReceipt_${fy}`,
+        estimate: `estimate_${fy}`,
+        jobCard: `jobCard_${fy}`,
+        receipt: `receipt_${fy}`,
       },
       (key, data) => setCounters((current) => ({ ...current, [key]: data })),
       () => setCounters({}),
@@ -145,7 +151,7 @@ export default function InvoiceTaxTab() {
   }, [fy])
 
   const locks = numberingLocks(counters)
-  const digitsLocked = locks.invoice || locks.creditNote || locks.nonGst
+  const digitsLocked = locks.invoice || locks.creditNote || locks.nonGst || locks.estimate || locks.jobCard || locks.receipt
   const preview = buildSettingsInvoicePreview({ tax, numbering, fyShort: fy, counters })
   const caPending = tax.caStatus !== 'confirmed'
 
@@ -614,6 +620,13 @@ export default function InvoiceTaxTab() {
             </InfoNote>
           </div>
         )}
+        {(locks.estimate || locks.jobCard || locks.receipt) && !locks.invoice && !locks.creditNote && (
+          <div className="mt-3">
+            <InfoNote tone="amber">
+              {t('settings.tax.lockedOtherSeries')}
+            </InfoNote>
+          </div>
+        )}
 
         <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
           <SectionTitle>{t('settings.tax.creditNoteSeriesTitle')}</SectionTitle>
@@ -685,6 +698,43 @@ export default function InvoiceTaxTab() {
                 />
               </FormField>
             ))}
+          </div>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { field: 'estimateStart', preview: 'estimate' },
+              { field: 'jobCardStart', preview: 'jobCard' },
+              { field: 'receiptStart', preview: 'receipt' },
+            ].map(({ field, preview: previewKey }) => {
+              const locked = locks[previewKey]
+              return (
+                <FormField
+                  key={field}
+                  label={t(`settings.tax.${field}Label`)}
+                  htmlFor={`numbering-${field}`}
+                  hint={t('settings.tax.startingHint')}
+                  error={fieldError(errors, `numbering.${field}`)}
+                >
+                  <TextInput
+                    id={`numbering-${field}`}
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    value={numbering[field] ?? ''}
+                    onChange={(event) => setNumbering({ [field]: event.target.value })}
+                    error={errors[`numbering.${field}`]}
+                    disabled={locked}
+                    className="disabled:bg-slate-100 disabled:text-slate-500"
+                  />
+                  <input
+                    readOnly
+                    aria-label={t(`settings.tax.${field}Label`)}
+                    value={preview.numbers[previewKey] || ''}
+                    className={`${inputClass(false)} mt-2 bg-white font-semibold text-brand-900`}
+                  />
+                </FormField>
+              )
+            })}
           </div>
         </div>
 

@@ -260,8 +260,8 @@ export function validateNumbering(numbering, tax) {
     errors['numbering.digits'] = 'settings.invalid.digits'
   }
   const startFields = nonGstEnabled
-    ? ['invoiceStart', 'creditNoteStart', 'nonGstStart']
-    : ['invoiceStart', 'creditNoteStart']
+    ? ['invoiceStart', 'creditNoteStart', 'nonGstStart', 'estimateStart', 'jobCardStart', 'receiptStart']
+    : ['invoiceStart', 'creditNoteStart', 'estimateStart', 'jobCardStart', 'receiptStart']
   for (const field of startFields) {
     const value = Number(n[field])
     if (!Number.isInteger(value) || value < 1 || value > 999999999) {
@@ -445,6 +445,9 @@ export function numberingLocks(counters) {
     invoice: started(c.invoice),
     creditNote: started(c.creditNote),
     nonGst: started(c.nonGst),
+    estimate: started(c.estimate),
+    jobCard: started(c.jobCard),
+    receipt: started(c.receipt),
   }
 }
 
@@ -513,6 +516,27 @@ export function buildSettingsInvoicePreview({ tax, numbering, fyShort, counters 
           counter: c.nonGst,
         }).number
       : '',
+    estimate: nextDocumentPreview({
+      prefix: n.estimatePrefix,
+      fyShort,
+      digits: n.digits,
+      start: n.estimateStart,
+      counter: c.estimate,
+    }).number,
+    jobCard: nextDocumentPreview({
+      prefix: n.jobCardPrefix,
+      fyShort,
+      digits: n.digits,
+      start: n.jobCardStart,
+      counter: c.jobCard,
+    }).number,
+    receipt: nextDocumentPreview({
+      prefix: n.receiptPrefix,
+      fyShort,
+      digits: n.digits,
+      start: n.receiptStart,
+      counter: c.receipt,
+    }).number,
   }
   return {
     taxable,
