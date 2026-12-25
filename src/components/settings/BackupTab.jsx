@@ -754,6 +754,9 @@ export default function BackupTab() {
                   {result.failures.map((failure, index) => (
                     <li key={`${failure.collection}-${failure.id}-${failure.step || 'create'}-${index}`}>
                       {collectionLabel(failure.collection)} · {failure.id} · {failureText(failure.code)}
+                      {failure.stage === 'payment-summary'
+                        ? ` · ${t('settings.backup.stage.payment-summary')}`
+                        : ''}
                     </li>
                   ))}
                 </ul>

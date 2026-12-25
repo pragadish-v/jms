@@ -906,6 +906,9 @@ export default {
   'estimates.sharePdfFailed': 'Could not share the PDF.',
   'estimates.print': 'Print',
   'estimates.printFailed': 'Could not print the PDF.',
+  'estimates.createBill': 'Create Bill from Estimate',
+  'estimates.createBillHint':
+    'Opens a new draft bill filled from {number}. Check the items, quantities and rates, then save the bill yourself. The estimate stays as it is.',
   'estimates.error.conflict': 'This estimate was changed on another device. Reload and try again.',
   'estimates.form.newTitle': 'New Estimate',
   'estimates.form.editTitle': 'Edit Estimate',

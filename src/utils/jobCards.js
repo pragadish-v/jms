@@ -38,6 +38,20 @@ export function normalizeJobCardInput(input) {
   }
 }
 
+// Add one page of job cards to the cards already on the board. Cards stay in
+// the order they arrive and an id is never added twice, so loading another page
+// can not show a card two times.
+export function mergeJobCardPage(previous, items) {
+  const out = []
+  const seen = new Set()
+  for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(items) ? items : [])]) {
+    if (!item || !item.id || seen.has(item.id)) continue
+    seen.add(item.id)
+    out.push(item)
+  }
+  return out
+}
+
 // Returns { field: i18nKey }. Empty object means valid.
 export function validateJobCard(jobCard) {
   const j = jobCard || {}

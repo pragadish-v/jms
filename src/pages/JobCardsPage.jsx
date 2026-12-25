@@ -7,7 +7,7 @@ import { useToast } from '../contexts/ToastContext.jsx'
 import useDebouncedValue from '../hooks/useDebouncedValue.js'
 import { listJobCards, searchJobCards, updateJobCard } from '../services/firebase/jobCards.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
-import { JOB_CARD_STATUSES } from '../utils/jobCards.js'
+import { JOB_CARD_STATUSES, mergeJobCardPage } from '../utils/jobCards.js'
 import { formatDate, normalizeRegNo } from '../utils/format.js'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
@@ -35,6 +35,8 @@ const STATUS_DOT = {
   ready: 'bg-emerald-500',
   delivered: 'bg-green-600',
 }
+
+const PAGE_SIZE = 20
 
 function statusStyle(status) {
   return STATUS_STYLE[status] || 'bg-slate-100 text-slate-700 ring-slate-200'
@@ -207,6 +209,9 @@ export default function JobCardsPage() {
   const { runSave } = useSync()
   const { showToast } = useToast()
   const [columns, setColumns] = useState({})
+  const [cursors, setCursors] = useState({})
+  const [loadingMore, setLoadingMore] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -222,16 +227,22 @@ export default function JobCardsPage() {
     let active = true
     setLoading(true)
     setError('')
+    setMoreError('')
     Promise.all(
       JOB_CARD_STATUSES.map((status) =>
-        listJobCards({ pageSize: 20, status }).then((page) => ({ status, items: page.items })),
+        listJobCards({ pageSize: PAGE_SIZE, status }).then((page) => ({ status, items: page.items, cursor: page.cursor })),
       ),
     )
       .then((results) => {
         if (!active) return
         const next = {}
-        for (const result of results) next[result.status] = result.items
+        const nextCursors = {}
+        for (const result of results) {
+          next[result.status] = result.items
+          nextCursors[result.status] = result.cursor || null
+        }
         setColumns(next)
+        setCursors(nextCursors)
         const firstNonEmpty = JOB_CARD_STATUSES.find((status) => (next[status] || []).length > 0)
         if (firstNonEmpty) setSelectedStatus(firstNonEmpty)
         setLoading(false)
@@ -253,6 +264,26 @@ export default function JobCardsPage() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
+
+  // Load the next page of one status column. Every column keeps its own cursor,
+  // so an old card in one column is reachable without loading the others.
+  const loadMore = async (status) => {
+    if (loadingMore || !cursors[status]) return
+    setLoadingMore(status)
+    setMoreError('')
+    try {
+      const page = await listJobCards({ pageSize: PAGE_SIZE, status, cursor: cursors[status] })
+      setColumns((previous) => ({
+        ...previous,
+        [status]: mergeJobCardPage(previous[status] || [], page.items),
+      }))
+      setCursors((previous) => ({ ...previous, [status]: page.cursor || null }))
+    } catch (err) {
+      setMoreError(recordErrorMessage(err))
+    } finally {
+      setLoadingMore('')
+    }
+  }
 
   const changeStatus = async (job, nextStatus) => {
     if (changingId || nextStatus === job.status) return
@@ -386,6 +417,9 @@ export default function JobCardsPage() {
       {searching && searchText && (
         <p className="mt-2 text-xs text-slate-500" role="status">{t('records.loading')}</p>
       )}
+      {moreError && (
+        <p className="mt-2 text-xs font-medium text-red-700" role="alert">{moreError}</p>
+      )}
 
       {total === 0 && !error ? (
         <div className="mt-5 rounded-2xl bg-white p-8 text-center shadow-card ring-1 ring-slate-200">
@@ -435,6 +469,16 @@ export default function JobCardsPage() {
                 ))
               )}
             </div>
+            {cursors[selectedStatus] ? (
+              <button
+                type="button"
+                onClick={() => void loadMore(selectedStatus)}
+                disabled={Boolean(loadingMore)}
+                className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {loadingMore === selectedStatus ? t('records.loading') : t('records.loadMore')}
+              </button>
+            ) : null}
           </div>
 
           {/* Desktop: responsive horizontal Kanban board, one column per status.
@@ -479,6 +523,16 @@ export default function JobCardsPage() {
                             />
                           ))
                         )}
+                        {cursors[status] ? (
+                          <button
+                            type="button"
+                            onClick={() => void loadMore(status)}
+                            disabled={Boolean(loadingMore)}
+                            className="inline-flex min-h-9 w-full items-center justify-center rounded-lg bg-white px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            {loadingMore === status ? t('records.loading') : t('records.loadMore')}
+                          </button>
+                        ) : null}
                       </div>
                     </section>
                   )
