@@ -555,6 +555,17 @@ export function buildSettingsInvoicePreview({ tax, numbering, fyShort, counters 
   }
 }
 
+// Terms text copied onto a new document from the saved Settings policies.
+// One policy per line; empty fields are skipped. Pure and unit-tested.
+export function composePolicyTerms(policies, kind = 'invoice') {
+  const p = policies || {}
+  const first = kind === 'invoice' ? p.salesInvoiceTerms : kind === 'quotation' ? p.quotationFooter : p.estimateFooter
+  return [first, p.warranty, p.oldPartsPolicy, p.paymentTerms, p.vehicleParkingPolicy, p.jurisdiction]
+    .map((value) => str(value).trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
 // Live invoice footer preview for the Footer & Policies screen. Uses the saved
 // layout checkboxes of the invoice and the unsaved policy text. Pure.
 export function buildPolicyPreview(policies, documentConfig) {

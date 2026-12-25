@@ -1,0 +1,1349 @@
+// Master PDF design system for GST invoices, non-GST invoices, estimates and
+// quotations. One layout engine and one set of drawing helpers for all four
+// document types. Amounts always come from the saved document snapshot.
+//
+// Design rules (from the approved mock-up):
+// - A4 portrait, margins 8 mm (left, right, top) and 10 mm (bottom).
+// - Black text and borders, white background, light grey fills only for the
+//   table header, group headings and the grand total row.
+// - Rounded outer boxes for header, title, details, line-item table, footer
+//   panels and the bottom strip.
+// - Table columns: SL. | Name of Work / Description | HSN/SAC (GST only) |
+//   Qty | Spares | Labour | Machineries | Tinkering/Paint (only when used) |
+//   Amount. Group headings are numbered 1, 2 ... and lines 1.1, 1.2 ...
+
+import { jsPDF } from 'jspdf'
+import { buildUpiUri, cleanQrUrl } from '../qr/links.js'
+import { formatDate, formatIndianNumber, amountInWords } from '../utils/format.js'
+import { invoiceStatusLabel } from '../utils/invoices.js'
+import { estimateStatusLabel, isNoChargeLine } from '../utils/estimates.js'
+import { loadFont, imageAspect, makeQr } from './primitives.js'
+
+export const PAGE_W = 210
+export const PAGE_H = 297
+export const M = 8
+export const TOP = 8
+export const CONTENT_W = PAGE_W - 2 * M // 194 mm
+export const CONTENT_BOTTOM = PAGE_H - 10 // 287 mm
+const FOOTER_LINE_Y = 288.6
+const FOOTER_TEXT_Y = 291.7
+
+const RUPEES = '\u20B9'
+const BLACK = [0, 0, 0]
+const GREY_FILL = [230, 230, 230] // #E6E6E6
+const MUTED = [51, 51, 51] // #333333
+const GRID = 0.3
+
+const CAT_KEYS = ['spares', 'labour', 'machineries', 'tinkering', 'painting']
+const CAT_SUBTOTAL_FIELDS = {
+  spares: 'sparesSubtotal',
+  labour: 'labourSubtotal',
+  machineries: 'machineriesSubtotal',
+  tinkering: 'tinkeringSubtotal',
+  painting: 'paintingSubtotal',
+}
+const CATEGORY_LABELS = {
+  spares: 'Spares',
+  labour: 'Labour',
+  machineries: 'Machineries',
+  tinkering: 'Tinkering',
+  painting: 'Painting',
+}
+
+const pt = (size) => size * 0.3527777778
+const round2 = (value) => {
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+}
+
+function numberText(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  return formatIndianNumber(n, 2)
+}
+
+export function categoryKeyOf(line) {
+  const raw = String((line && line.category) || '').toLowerCase()
+  if (CAT_KEYS.includes(raw)) return raw
+  if (raw.includes('spar')) return 'spares'
+  if (raw.includes('lab')) return 'labour'
+  if (raw.includes('mach')) return 'machineries'
+  if (raw.includes('tink')) return 'tinkering'
+  if (raw.includes('paint')) return 'painting'
+  return ''
+}
+
+// Rows for the item table. Group headings carry the group number in the SL
+// column and the group subtotal in `subtotal`; `categorySubtotals` keeps the
+// per-category split for reports and tests. Each line carries its own amount in
+// the column of its category and in the Amount column. No-charge lines print
+// "Incl." in their category column. A group without a heading prints its lines
+// as a flat numbered list (1, 2, 3 ...).
+export function buildPdfRows(record) {
+  const docData = record || {}
+  const nonGst = docData.billType === 'non_gst'
+  const groups = Array.isArray(docData.items) ? docData.items : []
+  const rows = []
+  let number = 0
+  let flatNo = 0
+  for (const group of groups) {
+    const lines = Array.isArray(group && group.lines) ? group.lines : []
+    if (lines.length === 0) continue
+    const total = lines.reduce((sum, line) => sum + (Number(line && line.amount) || 0), 0)
+    const subtotal = group && typeof group.subtotal === 'number' ? group.subtotal : total
+    const rawHeading = String((group && group.heading) || '').trim()
+    const catSub = { spares: 0, labour: 0, machineries: 0, tinkering: 0, painting: 0 }
+    for (const line of lines) {
+      const key = categoryKeyOf(line)
+      if (key && !isNoChargeLine(line)) catSub[key] += Number(line && line.amount) || 0
+    }
+    const grouped = Boolean(rawHeading)
+    if (grouped) {
+      number += 1
+      rows.push({
+        type: 'group',
+        number,
+        heading: rawHeading,
+        subtotal: round2(subtotal),
+        categorySubtotals: Object.fromEntries(CAT_KEYS.map((key) => [key, round2(catSub[key])])),
+        lineCount: lines.length,
+      })
+    }
+    let lineNo = 0
+    for (const line of lines) {
+      lineNo += 1
+      if (!grouped) flatNo += 1
+      const noCharge = isNoChargeLine(line)
+      const key = categoryKeyOf(line)
+      const hasAmount = line && line.amount !== null && line.amount !== undefined && line.amount !== ''
+      const amount = noCharge ? 'Incl.' : hasAmount ? numberText(line.amount) : ''
+      const hasRate = line && line.rate !== null && line.rate !== undefined && line.rate !== ''
+      const rate = noCharge ? 'Incl.' : hasRate ? numberText(line.rate) : ''
+      const categoryCell = (cat) => (key === cat ? (noCharge ? 'Incl.' : amount) : '')
+      const rawHsn = String((line && (line.hsnSac || line.hsn)) || '').trim()
+      const hsnLabel = nonGst || noCharge || !rawHsn
+        ? ''
+        : /^(hsn|sac)\b/i.test(rawHsn)
+          ? rawHsn
+          : `${key === 'spares' ? 'HSN' : 'SAC'} ${rawHsn}`
+      rows.push({
+        type: 'line',
+        lineNo,
+        sl: grouped ? `${number}.${lineNo}` : String(flatNo),
+        description: String((line && line.description) || ''),
+        category: CATEGORY_LABELS[key] || '',
+        categoryKey: key,
+        qty: line && line.qty !== null && line.qty !== undefined && line.qty !== '' ? numberText(line.qty) : '',
+        rate,
+        amount,
+        gst: nonGst || noCharge || !line || line.gstPercent == null || line.gstPercent === '' ? '' : `${Number(line.gstPercent)}%`,
+        hsn: rawHsn,
+        hsnLabel,
+        spares: categoryCell('spares'),
+        labour: categoryCell('labour'),
+        machineries: categoryCell('machineries'),
+        tinkering: categoryCell('tinkering'),
+        painting: categoryCell('painting'),
+        tinkeringPaint: key === 'tinkering' || key === 'painting' ? (noCharge ? 'Incl.' : amount) : '',
+        noCharge,
+      })
+    }
+  }
+  return rows
+}
+
+// Summary rows in order. Discount and Round Off only when not zero. Grand Total
+// carries `grand: true`. Used by all four document types and by the pure tests.
+export function buildPdfSummary(record) {
+  const e = record || {}
+  const nonGst = e.billType === 'non_gst'
+  const rates = nonGst
+    ? []
+    : Array.isArray(e.gstByRate)
+      ? e.gstByRate.filter((r) => r && Number.isFinite(Number(r.amount)))
+      : []
+  const rows = [{ label: nonGst ? 'Subtotal' : 'Subtotal (Before Tax)', value: round2(e.subtotal) }]
+  const treatment = e.taxTreatment === 'igst' || e.taxTreatment === 'cgst_sgst' ? e.taxTreatment : ''
+  for (const rate of rates) {
+    const percent = Number(rate.percent)
+    const amount = round2(rate.amount)
+    if (treatment === 'cgst_sgst') {
+      const half = Math.round((percent / 2) * 100) / 100
+      const first = round2(amount / 2)
+      const second = round2(amount - first)
+      rows.push({ label: `CGST (${half}%)`, value: first })
+      rows.push({ label: `SGST (${half}%)`, value: second })
+    } else if (treatment === 'igst') {
+      rows.push({ label: `IGST (${percent}%)`, value: amount })
+    } else {
+      rows.push({ label: `GST (${percent}%)`, value: amount })
+    }
+  }
+  const discount = round2(e.discount)
+  if (discount !== 0) rows.push({ label: 'Discount', value: discount })
+  const roundOff = round2(e.roundOff)
+  if (roundOff !== 0) rows.push({ label: 'Round Off', value: roundOff })
+  rows.push({ label: 'Grand Total', value: round2(e.grandTotal), grand: true })
+  return rows
+}
+
+// QR codes to draw on an invoice PDF. The UPI QR shows only when a balance is
+// left. Pure and unit-tested (tests/share.test.js).
+export function invoiceQrFlags(qrConfig, balance) {
+  const cfg = qrConfig || {}
+  const bal = Number(balance)
+  return {
+    upi: Boolean(cfg.upi) && Number.isFinite(bal) && bal > 0,
+    review: Boolean(cfg.review),
+    maps: Boolean(cfg.maps),
+  }
+}
+
+// Column layout for the line-item table. Columns: SL. | Name of Work /
+// Description | HSN/SAC (GST documents only) | Qty | Spares | Labour |
+// Machineries | Tinkering/Paint (only when the document uses that category) |
+// Amount.
+export function computeColumns(record, rows) {
+  const nonGst = record && record.billType === 'non_gst'
+  const used = new Set((rows || []).filter((r) => r.type === 'line' && r.categoryKey).map((r) => r.categoryKey))
+  if (round2(record && record.tinkeringSubtotal) > 0) used.add('tinkering')
+  if (round2(record && record.paintingSubtotal) > 0) used.add('painting')
+  const cats = ['spares', 'labour', 'machineries']
+  if (used.has('tinkering') || used.has('painting')) cats.push('tinkeringPaint')
+  const gst = !nonGst
+  const defs = []
+  defs.push({ key: 'sl', title: 'SL.', width: 9, align: 'center' })
+  const hsnW = 19
+  const qtyW = 9
+  const catW = 19
+  const tpW = 21
+  const amountW = 21
+  let fixed = 9 + qtyW + amountW + (gst ? hsnW : 0)
+  for (const key of cats) fixed += key === 'tinkeringPaint' ? tpW : catW
+  const descW = Math.round((CONTENT_W - fixed) * 100) / 100
+  defs.push({ key: 'desc', title: 'Name of Work / Description', width: descW, align: 'left' })
+  if (gst) defs.push({ key: 'hsn', title: 'HSN/SAC', width: hsnW, align: 'center' })
+  defs.push({ key: 'qty', title: 'Qty', width: qtyW, align: 'right' })
+  for (const key of cats) {
+    defs.push({
+      key,
+      title: key === 'tinkeringPaint' ? 'Tinkering/Paint' : CATEGORY_LABELS[key],
+      width: key === 'tinkeringPaint' ? tpW : catW,
+      align: 'right',
+    })
+  }
+  defs.push({ key: 'amount', title: 'Amount', width: amountW, align: 'right' })
+  let x = M
+  for (const col of defs) {
+    col.x = x
+    x += col.width
+  }
+  return { defs, cats, gst, byKey: Object.fromEntries(defs.map((col) => [col.key, col])) }
+}
+
+function resolveTerms(kind, record, policies) {
+  const own = String((record && record.terms) || '').trim()
+  if (own) return own
+  if (kind === 'invoice') return ''
+  // Estimates and quotations fall back to the saved Settings policies.
+  const p = policies || {}
+  const first = kind === 'quotation' ? p.quotationFooter : p.estimateFooter
+  return [first, p.warranty, p.oldPartsPolicy, p.paymentTerms, p.vehicleParkingPolicy, p.jurisdiction]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+function invoiceBalanceOf(invoice) {
+  const inv = invoice || {}
+  const total = round2(inv.grandTotal)
+  const paid = round2(inv.paidAmount)
+  if (inv.balance !== null && inv.balance !== undefined && inv.balance !== '') return round2(inv.balance)
+  return round2(Math.max(0, total - paid))
+}
+
+// Main entry point. `kind` is 'invoice', 'estimate' or 'quotation'.
+// `debug`, when given, receives the page plan and every drawn bounding box.
+export async function generateDocumentPdf(kindArg, record, settings, customer, vehicle, debug) {
+  const kind = kindArg === 'estimate' || kindArg === 'quotation' ? kindArg : 'invoice'
+  const rec = record || {}
+  const isInvoice = kind === 'invoice'
+  const isQuotation = kind === 'quotation'
+  const nonGst = isInvoice && rec.billType === 'non_gst'
+  const profile = (settings && settings.profile) || {}
+  const policies = (settings && settings.policies) || {}
+  const payment = (settings && settings.payment) || {}
+  const links = (settings && settings.links) || {}
+  const businessName = String(profile.businessName || 'JMS CAR SERVICE').trim()
+  const logo = (settings && settings.logo) || ''
+
+  const title = isInvoice ? (nonGst ? 'INVOICE' : 'TAX INVOICE') : isQuotation ? 'QUOTATION' : 'ESTIMATION'
+  const docNo = String((isInvoice ? rec.invoiceNo : rec.estimateNo) || '').trim()
+  const statusLabel = isInvoice
+    ? invoiceStatusLabel(rec.status || 'unpaid')
+    : estimateStatusLabel(rec.status || 'draft')
+  const titleMeta = isInvoice
+    ? `Bill Type: ${nonGst ? 'Non-GST' : 'GST'}  \u00B7  Status: ${statusLabel}`
+    : `${isQuotation ? 'Quotation' : 'Estimate'}  \u00B7  Status: ${statusLabel}`
+
+  const customerName = String((customer && customer.name) || rec.customerName || '').trim()
+  const customerMobile = String((customer && customer.mobile) || rec.customerMobile || '').trim()
+  const customerAddress = String((customer && customer.address) || rec.customerAddress || '').trim()
+  const vehicleReg = String((vehicle && vehicle.regNo) || rec.vehicleRegNo || '').trim()
+  const makeModel = String(
+    vehicle
+      ? [vehicle.make, vehicle.model].filter(Boolean).join(' ')
+      : [rec.vehicleMake, rec.vehicleModel].filter(Boolean).join(' '),
+  ).trim()
+
+  const gstin = String(profile.gstin || '').trim().toUpperCase()
+  const regName = String(profile.tradeName || profile.legalName || '').trim()
+  const showGstin = isInvoice
+    ? !nonGst && Boolean(gstin)
+    : Boolean(profile.showGstinOnEstimates) && Boolean(gstin)
+  const customerGstin = !nonGst && (isInvoice || profile.showGstinOnEstimates)
+    ? String(rec.customerGstin || (customer && customer.gstin) || '').trim().toUpperCase()
+    : ''
+
+  const km = rec.odometer !== null && rec.odometer !== undefined && rec.odometer !== ''
+    ? `${formatIndianNumber(rec.odometer, 0)} km`
+    : '-'
+  const joNo = String(rec.jobCardNo || rec.joNo || rec.jobCardNumber || '').trim() || '-'
+  const mechanic = String(rec.mechanic || '').trim() || '-'
+  const nextService = String(rec.nextService || '').trim() || '-'
+  const validTill = isInvoice ? '' : (formatDate(rec.validTill) || '-')
+  const docLabel = isInvoice ? 'Invoice No.:' : isQuotation ? 'Quotation No.:' : 'Estimate No.:'
+
+  const leftRows = [
+    ['Name:', customerName || '-'],
+    ['Mobile:', customerMobile || '-'],
+    ['Address:', customerAddress || '-'],
+  ]
+  if (customerGstin) leftRows.push(['Customer GSTIN:', customerGstin])
+
+  let rightColA
+  let rightColB
+  if (isInvoice) {
+    rightColA = [[docLabel, docNo || '-'], ['Reg. No.:', vehicleReg || '-'], ['KM:', km], ['J.O. No.:', joNo]]
+    rightColB = [['Date:', formatDate(rec.date) || '-'], ['Make & Model:', makeModel || '-'], ['Next Service:', nextService], ['MEC:', mechanic], ['Status:', statusLabel]]
+  } else {
+    rightColA = [[docLabel, docNo || '-'], ['Date:', formatDate(rec.date) || '-'], ['Valid Till:', validTill], ['Reg. No.:', vehicleReg || '-']]
+    rightColB = [['Make & Model:', makeModel || '-'], ['KM:', km], ['Next Service:', nextService], ['MEC:', mechanic], ['J.O. No.:', joNo]]
+  }
+
+  const balance = isInvoice ? invoiceBalanceOf(rec) : 0
+  const summary = buildPdfSummary(rec)
+  const summaryGrand = summary.find((row) => row.grand) || { label: 'Grand Total', value: round2(rec.grandTotal) }
+  const summaryBody = summary.filter((row) => !row.grand)
+  const summaryExtra = isInvoice
+    ? [
+        { label: 'Paid:', value: round2(rec.paidAmount), strong: false },
+        { label: 'Balance Due:', value: balance, strong: balance > 0 },
+      ]
+    : []
+  const footerLineText = String(policies.invoiceFooterMessage || policies.footerSlogan || '').trim()
+  const showSignatory = policies.showSignatory !== false
+  const signatoryName = String(profile.signatoryName || '').trim()
+  const signatoryDesignation = String(profile.designation || '').trim()
+
+  let truncatedFields = []
+  const rows = buildPdfRows(rec)
+  const cols = computeColumns(rec, rows)
+  const lineCount = rows.filter((r) => r.type === 'line').length
+  const bodyFont = lineCount > 30 ? 8 : 8.5
+  const bodyLineH = pt(bodyFont) * 1.18
+  const padX = 1.6
+  const descPadRight = 2.4
+
+  const termsText = resolveTerms(kind, rec, policies)
+
+  // ----- QR codes (quiet zone 4 modules, error correction M) -----
+  let qrCfg = settings && settings.documents && settings.documents[kind] && settings.documents[kind].qr
+  if (!qrCfg) qrCfg = { upi: true, review: true, maps: true }
+  const reviewUrl = cleanQrUrl(links.reviewUrl)
+  const mapsUrl = cleanQrUrl(links.mapsUrl)
+  const invoiceFlags = invoiceQrFlags(qrCfg, balance)
+  const hasUpiDetails = Boolean(String(payment.upiId || '').trim()) && Boolean(String(payment.payeeName || '').trim())
+  const upiOn = hasUpiDetails && (isInvoice ? invoiceFlags.upi : Boolean(qrCfg.upi))
+  const reviewOn = Boolean(qrCfg.review) && Boolean(reviewUrl)
+  const mapsOn = Boolean(qrCfg.maps) && Boolean(mapsUrl)
+  const upiUri = upiOn
+    ? buildUpiUri({
+        upiId: payment.upiId,
+        payeeName: payment.payeeName,
+        amount: isInvoice ? balance : undefined,
+        note: isInvoice ? docNo : undefined,
+      })
+    : ''
+  const [upiImage, reviewImage, mapsImage] = await Promise.all([
+    makeQr(upiUri, 240),
+    makeQr(reviewOn ? reviewUrl : '', 240),
+    makeQr(mapsOn ? mapsUrl : '', 240),
+  ])
+
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+  const font = await loadFont(doc)
+  const boxes = []
+  let boxPage = 0
+  const addBox = (id, x, y, w, h, extra) => {
+    boxes.push({ id, x, y, w, h, page: boxPage, ...(extra || {}) })
+  }
+  let footerTopY = null
+
+  function strongInk(text, x, y, options) {
+    doc.text(text, x, y, options)
+    const shift = options && options.align === 'right' ? -0.18 : 0.18
+    doc.text(text, x + shift, y, options)
+  }
+
+  function fitShrink(text, maxW, size, minSize) {
+    doc.setFont(font, 'normal')
+    let fs = size
+    while (fs > minSize) {
+      doc.setFontSize(fs)
+      if (doc.getTextWidth(text) <= maxW) break
+      fs = Math.round((fs - 0.25) * 100) / 100
+    }
+    doc.setFontSize(fs)
+    return fs
+  }
+
+  function rounded(x, top, w, h, r, style, lineW, grayFill) {
+    doc.setFillColor(...(grayFill ? GREY_FILL : [255, 255, 255]))
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(lineW || 0.4)
+    doc.roundedRect(x, top, w, h, r, r, style || 'FD')
+  }
+
+  // ----- A. Business header (rounded box, at most 34 mm) -----
+  const headerTop = TOP
+  const headerPad = 2.6
+  const logoSlotW = logo ? 31 : 0
+  const mapsSize = 17
+  const mapsX = M + CONTENT_W - 2.6 - mapsSize
+  const textX = M + 2.6 + logoSlotW
+  const textMaxW = (mapsOn ? mapsX - 3 : M + CONTENT_W - 2.6) - textX
+
+  function layoutHeader(scale) {
+    doc.setFont(font, 'normal')
+    const nameSize = 18 * scale
+    doc.setFontSize(nameSize)
+    const nameLines = doc.splitTextToSize(businessName, textMaxW).filter(Boolean)
+    const nameLH = pt(nameSize) * 1.14
+    const items = []
+    const pushItem = (text, size, bold) => {
+      const fs = Math.round(size * scale * 100) / 100
+      doc.setFont(font, 'normal')
+      doc.setFontSize(fs)
+      const lines = doc.splitTextToSize(String(text || '').replace(/\s+/g, ' ').trim(), textMaxW).filter(Boolean)
+      if (lines.length) items.push({ lines, size: fs, bold, lineH: pt(fs) * 1.22 })
+    }
+    if (profile.showExtraHeaderLine && String(profile.extraHeaderLine || '').trim()) {
+      pushItem(profile.extraHeaderLine, 9, true)
+    }
+    if (String(profile.address || '').trim()) pushItem(profile.address, 8.5, false)
+    const phone = String(profile.phone || '').trim()
+    const email = String(profile.email || '').trim()
+    if (phone || email) {
+      const contact = [phone ? `Phone: ${phone}` : '', email].filter(Boolean).join('  |  ')
+      pushItem(contact, 8.5, false)
+    }
+    return { nameSize, nameLines, nameLH, items }
+  }
+
+  let headerTextH = 0
+  let headerLayout = null
+  let headerGST = 0
+  const buildGst = (scale) => {
+    if (!showGstin) return null
+    doc.setFont(font, 'normal')
+    const gs = Math.round(8.5 * scale * 100) / 100
+    doc.setFontSize(gs)
+    const gstText = `GSTIN: ${gstin}`
+    const gstW = doc.getTextWidth(gstText) + 0.4
+    let regLines = []
+    let regSize = Math.round(7 * scale * 100) / 100
+    if (regName) {
+      const regText = `Reg. Name: ${regName}`
+      doc.setFontSize(regSize)
+      const inlineW = textMaxW - gstW - 3
+      if (doc.getTextWidth(regText) <= inlineW) {
+        regLines = [regText]
+      } else {
+        doc.setFontSize(regSize)
+        regLines = doc.splitTextToSize(regText, textMaxW)
+      }
+    }
+    return { gs, gstText, gstW, regSize, regLines, regInline: regName ? doc.getTextWidth(`Reg. Name: ${regName}`) <= textMaxW - gstW - 3 : false }
+  }
+
+  for (let scale = 1; scale >= 0.5; scale -= 0.04) {
+    headerLayout = layoutHeader(scale)
+    const gstInfo = buildGst(scale)
+    if (gstInfo) doc.setFontSize(gstInfo.regSize)
+    const gstH = gstInfo
+      ? pt(gstInfo.gs) * 1.24 + (gstInfo.regInline ? 0 : gstInfo.regLines.length * pt(gstInfo.regSize) * 1.3)
+      : 0
+    headerTextH = headerLayout.nameLines.length * headerLayout.nameLH
+      + headerLayout.items.reduce((sum, item) => sum + item.lines.length * item.lineH, 0)
+      + gstH
+      + (headerLayout.items.length + (gstInfo ? 1 : 0)) * 0.55
+    headerGST = gstH
+    if (headerTextH + 2 * headerPad <= 34) break
+  }
+
+  const mapsBlockH = mapsOn || mapsImage ? mapsSize + 3.4 : 0
+  const logoAspect = logo ? await imageAspect(logo) : 1
+  let logoW = 0
+  let logoH = 0
+  if (logo) {
+    const maxW = 28
+    const maxH = 22
+    if (logoAspect > maxW / maxH) {
+      logoW = maxW
+      logoH = maxW / logoAspect
+    } else {
+      logoH = maxH
+      logoW = maxH * logoAspect
+    }
+  }
+  const headerH = Math.min(34, Math.max(26, headerTextH + 2 * headerPad, mapsBlockH + 2 * headerPad, logoH + 2 * headerPad))
+  const headerMid = headerTop + headerH / 2
+
+  rounded(M, headerTop, CONTENT_W, headerH, 2, 'FD', 0.4, false)
+
+  if (logo) {
+    const lx = M + 2.6 + (28 - logoW) / 2
+    const ly = headerMid - logoH / 2
+    try {
+      const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
+      const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
+      doc.addImage(logo, fmt, lx, ly, logoW, logoH)
+    } catch {
+      // Ignore a broken logo.
+    }
+    addBox('logo', lx, ly, logoW, logoH)
+  }
+
+  // Maps QR and its label, top right inside the header box.
+  if (mapsImage) {
+    const qy = headerTop + 2.2
+    try {
+      doc.addImage(mapsImage, 'PNG', mapsX, qy, mapsSize, mapsSize)
+    } catch {
+      // Ignore a failed QR image.
+    }
+    addBox('mapsQr', mapsX, qy, mapsSize, mapsSize)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(6.5)
+    doc.setTextColor(...MUTED)
+    const label = 'Find Us on Maps'
+    doc.text(label, mapsX + mapsSize / 2, qy + mapsSize + 3.0, { align: 'center' })
+    const lw = doc.getTextWidth(label)
+    addBox('mapsLabel', mapsX + mapsSize / 2 - lw / 2, qy + mapsSize + 0.8, lw, 2.6)
+  }
+
+  // Header text block, vertically centred in the box.
+  let cursor = headerTop + (headerH - headerTextH) / 2
+  doc.setFont(font, 'normal')
+  doc.setFontSize(headerLayout.nameSize)
+  doc.setTextColor(...BLACK)
+  headerLayout.nameLines.forEach((line, i) => {
+    strongInk(line, textX, cursor + pt(headerLayout.nameSize) * 0.84 + i * headerLayout.nameLH)
+  })
+  addBox(
+    'businessName',
+    textX,
+    cursor + 0.3,
+    Math.min(textMaxW, Math.max(...headerLayout.nameLines.map((l) => {
+      doc.setFontSize(headerLayout.nameSize)
+      return doc.getTextWidth(l)
+    }), 0)),
+    headerLayout.nameLines.length * headerLayout.nameLH,
+  )
+  cursor += headerLayout.nameLines.length * headerLayout.nameLH + 0.55
+
+  headerLayout.items.forEach((item, itemIndex) => {
+    const itemTop = cursor
+    doc.setFont(font, 'normal')
+    doc.setFontSize(item.size)
+    doc.setTextColor(...BLACK)
+    item.lines.forEach((line) => {
+      if (item.bold) strongInk(line, textX, cursor + pt(item.size) * 0.82)
+      else doc.text(line, textX, cursor + pt(item.size) * 0.82)
+      cursor += item.lineH
+    })
+    const itemW = Math.min(textMaxW, Math.max(...item.lines.map((line) => {
+      doc.setFontSize(item.size)
+      return doc.getTextWidth(line)
+    }), 0))
+    addBox(`headerItem-${itemIndex}`, textX, itemTop, itemW, item.lines.length * item.lineH)
+    cursor += 0.55
+  })
+
+  if (showGstin) {
+    const g = buildGst(headerLayout.nameSize / 18)
+    const gTop = cursor
+    doc.setFont(font, 'normal')
+    doc.setFontSize(g.gs)
+    doc.setTextColor(...BLACK)
+    strongInk(g.gstText, textX, cursor + pt(g.gs) * 0.82)
+    addBox('gstin', textX, gTop, g.gstW, pt(g.gs) * 1.15)
+    if (regName) {
+      doc.setFontSize(g.regSize)
+      const regText = `Reg. Name: ${regName}`
+      if (g.regInline) {
+        const rx = textX + g.gstW + 3
+        doc.text(regText, rx, cursor + pt(g.gs) * 0.82)
+        addBox('registeredName', rx, gTop, doc.getTextWidth(regText), pt(g.gs) * 1.15)
+      } else {
+        let ry = cursor + pt(g.gs) * 1.24
+        g.regLines.forEach((line) => {
+          doc.text(line, textX, ry + pt(g.regSize) * 0.82)
+          ry += pt(g.regSize) * 1.3
+        })
+        addBox('registeredName', textX, cursor + pt(g.gs) * 1.24, textMaxW, g.regLines.length * pt(g.regSize) * 1.3)
+      }
+    }
+  }
+
+  let y = headerTop + headerH + 2
+
+  // ----- B. Document title bar (rounded box) -----
+  {
+    const titleH = 8.5
+    rounded(M, y, CONTENT_W, titleH, 1.5, 'FD', 0.4, false)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(13)
+    doc.setTextColor(...BLACK)
+    strongInk(title, M + 2.8, y + titleH / 2 + pt(13) * 0.34)
+    const titleW = doc.getTextWidth(title)
+    addBox('titleText', M + 2.8, y + 1.8, titleW, 5)
+    const metaSize = fitShrink(titleMeta, CONTENT_W - 70, 8, 6.2)
+    doc.setFontSize(metaSize)
+    doc.text(titleMeta, PAGE_W - M - 2.8, y + titleH / 2 + pt(8) * 0.3, { align: 'right' })
+    const metaW = doc.getTextWidth(titleMeta)
+    addBox('titleMeta', PAGE_W - M - 2.8 - metaW, y + 2.0, metaW, 4.4)
+    y += titleH + 2
+  }
+
+  // ----- C. Details box (one rounded box, left details and right pairs) -----
+  {
+    const detailsY = y
+    const padD = 2.2
+    const innerX = M + padD
+    const innerW = CONTENT_W - 2 * padD
+    const leftW = Math.min(88, innerW * 0.46)
+    const dividerX = innerX + leftW
+    const rightX = dividerX + 3.2
+    const rightW = M + CONTENT_W - padD - rightX
+    const rightColGap = 3
+    const rightColW = (rightW - rightColGap) / 2
+
+    doc.setFont(font, 'normal')
+    let labelWLeft = 0
+    leftRows.forEach(([label]) => {
+      doc.setFontSize(7.6)
+      labelWLeft = Math.max(labelWLeft, doc.getTextWidth(label))
+    })
+    labelWLeft = Math.ceil((labelWLeft + 1.4) * 10) / 10
+    let labelWRight = 0
+    ;[...rightColA, ...rightColB].forEach(([label]) => {
+      doc.setFontSize(7.2)
+      labelWRight = Math.max(labelWRight, doc.getTextWidth(label))
+    })
+    labelWRight = Math.ceil((labelWRight + 1.2) * 10) / 10
+
+    truncatedFields = []
+    const wrapValue = (value, width, maxLines, startSize, fieldName) => {
+      const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim() || '-'
+      let fs = startSize
+      let lines = []
+      while (true) {
+        doc.setFont(font, 'normal')
+        doc.setFontSize(fs)
+        lines = doc.splitTextToSize(text, Math.max(4, width))
+        if (lines.length <= maxLines || fs <= 5.6) break
+        fs = Math.round((fs - 0.2) * 100) / 100
+      }
+      let truncated = false
+      if (lines.length > maxLines) {
+        lines = lines.slice(0, maxLines)
+        truncated = true
+        truncatedFields.push(fieldName)
+      }
+      return { lines, size: fs, truncated }
+    }
+
+    const left = leftRows.map(([label, value]) => ({
+      label,
+      ...wrapValue(value, leftW - labelWLeft, label === 'Address:' ? 3 : 2, 8.2, label),
+    }))
+    const rightCols = [rightColA, rightColB].map((pairs) =>
+      pairs.map(([label, value]) => ({
+        label,
+        ...wrapValue(value, rightColW - labelWRight, 2, 7.8, label),
+      })),
+    )
+    const leftLines = left.reduce((sum, r) => sum + r.lines.length, 0)
+    const rightLines = Math.max(...rightCols.map((colRows) => colRows.reduce((sum, r) => sum + r.lines.length, 0)))
+    const maxLines = Math.max(leftLines, rightLines)
+    let lineH = 3.15
+    let boxH = padD * 2 + maxLines * lineH
+    if (boxH > 22) {
+      lineH = Math.max(2.55, (22 - padD * 2) / Math.max(1, maxLines))
+      boxH = padD * 2 + maxLines * lineH
+    }
+    boxH = Math.min(22, Math.max(16, boxH))
+
+    rounded(M, detailsY, CONTENT_W, boxH, 1.5, 'FD', 0.4, false)
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(GRID)
+    doc.line(dividerX, detailsY + 1.2, dividerX, detailsY + boxH - 1.2)
+
+    const drawPairRows = (x, rowsList, labelWidth, valueSize, rowLineH) => {
+      let cy = detailsY + (boxH - rowsList.reduce((sum, r) => sum + r.lines.length * rowLineH, 0)) / 2
+      const top = cy
+      rowsList.forEach((row) => {
+        const rowH = row.lines.length * rowLineH
+        doc.setFont(font, 'normal')
+        doc.setFontSize(7.2)
+        doc.setTextColor(...MUTED)
+        doc.text(row.label, x, cy + rowH / 2 + pt(7.2) * 0.34)
+        doc.setFontSize(row.size)
+        doc.setTextColor(...BLACK)
+        row.lines.forEach((line, i) => {
+          doc.text(line, x + labelWidth, cy + rowH / 2 - ((row.lines.length - 1) * rowLineH) / 2 + pt(row.size) * 0.34 + i * rowLineH)
+        })
+        cy += rowH
+      })
+      return { top, height: cy - top }
+    }
+    const leftBox = drawPairRows(innerX, left, labelWLeft, 8.2, lineH)
+    addBox('detailsLeft', innerX, leftBox.top, leftW - labelWLeft * 0, leftBox.height)
+    rightCols.forEach((colRows, ci) => {
+      const rx = rightX + ci * (rightColW + rightColGap)
+      const rb = drawPairRows(rx, colRows, labelWRight, 7.8, lineH)
+      addBox(`detailsRight-${ci}`, rx, rb.top, rightColW, rb.height)
+    })
+    y = detailsY + boxH + 2
+  }
+
+  // ----- D. Line-item table geometry and column layout -----
+  const descCol = cols.byKey.desc
+  const slCol = cols.byKey.sl
+  const amountCol = cols.byKey.amount
+  const tableHeaderH = 6.5
+  const totalsStripH = 6.5
+  const descTextW = descCol.width - padX - descPadRight
+
+  function drawTableHeader(topY) {
+    doc.setFillColor(...GREY_FILL)
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(GRID)
+    doc.rect(M, topY, CONTENT_W, tableHeaderH, 'FD')
+    cols.defs.forEach((col) => doc.line(col.x, topY, col.x, topY + tableHeaderH))
+    doc.line(M + CONTENT_W, topY, M + CONTENT_W, topY + tableHeaderH)
+    cols.defs.forEach((col) => {
+      const avail = col.width - 1.8
+      const fs = fitShrink(col.title, avail, 7.5, 6.0)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(fs)
+      doc.setTextColor(...BLACK)
+      const base = topY + tableHeaderH / 2 + pt(fs) * 0.34
+      if (col.align === 'right') strongInk(col.title, col.x + col.width - 1.1, base, { align: 'right' })
+      else if (col.align === 'center') strongInk(col.title, col.x + col.width / 2, base, { align: 'center' })
+      else strongInk(col.title, col.x + padX, base)
+    })
+  }
+
+  function measureRow(row) {
+    doc.setFont(font, 'normal')
+    doc.setFontSize(bodyFont)
+    if (row.type === 'group') {
+      const w = amountCol.x - descCol.x - padX * 2
+      const lines = doc.splitTextToSize(String(row.heading || ' '), Math.max(10, w))
+      return Math.max(6.0, lines.length * bodyLineH + 2.2)
+    }
+    const lines = doc.splitTextToSize(String(row.description || ' '), Math.max(10, descTextW))
+    return Math.max(5.0, lines.length * bodyLineH + 1.8)
+  }
+
+  function cellText(text, col, align, size, bold, topY, height, lineH, color) {
+    const value = String(text == null ? '' : text)
+    if (!value) return
+    doc.setFont(font, 'normal')
+    let fs = size
+    const maxW = col.width - 2.0
+    while (fs > 6.0) {
+      doc.setFontSize(fs)
+      if (doc.getTextWidth(value) <= maxW) break
+      fs = Math.round((fs - 0.2) * 100) / 100
+    }
+    doc.setFontSize(fs)
+    doc.setTextColor(...(color || BLACK))
+    const base = topY + height / 2 + pt(fs) * 0.34
+    if (align === 'right') {
+      if (bold) strongInk(value, col.x + col.width - padX, base, { align: 'right' })
+      else doc.text(value, col.x + col.width - padX, base, { align: 'right' })
+    } else if (align === 'center') {
+      if (bold) strongInk(value, col.x + col.width / 2, base, { align: 'center' })
+      else doc.text(value, col.x + col.width / 2, base, { align: 'center' })
+    } else if (bold) strongInk(value, col.x + padX, base)
+    else doc.text(value, col.x + padX, base)
+  }
+
+  function drawRow(row, topY, height) {
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(GRID)
+    if (row.type === 'group') {
+      doc.setFillColor(...GREY_FILL)
+      doc.rect(M, topY, CONTENT_W, height, 'FD')
+      doc.line(slCol.x + slCol.width, topY, slCol.x + slCol.width, topY + height)
+      doc.line(amountCol.x, topY, amountCol.x, topY + height)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(bodyFont)
+      doc.setTextColor(...BLACK)
+      strongInk(String(row.number), slCol.x + slCol.width / 2, topY + height / 2 + pt(bodyFont) * 0.34, { align: 'center' })
+      const w = amountCol.x - descCol.x - padX * 2
+      const lines = doc.splitTextToSize(String(row.heading || ''), Math.max(10, w))
+      const base0 = topY + height / 2 - ((lines.length - 1) * bodyLineH) / 2 + pt(bodyFont) * 0.34
+      lines.forEach((line, i) => strongInk(line, descCol.x + padX, base0 + i * bodyLineH))
+      cellText(numberText(row.subtotal), amountCol, 'right', bodyFont, true, topY, height, bodyLineH)
+      return
+    }
+    doc.rect(M, topY, CONTENT_W, height, 'S')
+    cols.defs.forEach((col) => doc.line(col.x, topY, col.x, topY + height))
+    doc.line(M + CONTENT_W, topY, M + CONTENT_W, topY + height)
+    cellText(row.sl || (row.lineNo != null ? String(row.lineNo) : ''), slCol, 'center', 7.5, false, topY, height, bodyLineH)
+    // Description, wrapped (never cut). Measure at the same font size used to draw.
+    doc.setFont(font, 'normal')
+    doc.setFontSize(bodyFont)
+    const descLines = doc.splitTextToSize(String(row.description || ' '), Math.max(10, descTextW))
+    doc.setTextColor(...BLACK)
+    const base0 = topY + height / 2 - ((descLines.length - 1) * bodyLineH) / 2 + pt(bodyFont) * 0.34
+    descLines.forEach((line, i) => doc.text(line, descCol.x + padX, base0 + i * bodyLineH))
+    cellText(row.qty || '', cols.byKey.qty, 'right', bodyFont, false, topY, height, bodyLineH)
+    for (const catKey of cols.cats) {
+      let value = ''
+      if (catKey === 'tinkeringPaint') value = row.tinkeringPaint || ''
+      else value = row[catKey] != null ? String(row[catKey]) : ''
+      if (value) cellText(value, cols.byKey[catKey], 'right', bodyFont, false, topY, height, bodyLineH)
+    }
+    if (cols.gst) cellText(row.hsnLabel || '', cols.byKey.hsn, 'center', 7.5, false, topY, height, bodyLineH)
+    if (!row.noCharge) cellText(row.amount || '', amountCol, 'right', bodyFont, false, topY, height, bodyLineH)
+  }
+
+  // Column-totals strip directly under the table:
+  // SPARES: x | LABOUR: x | MACHINERIES: x | TINKERING: x | PAINTING: x | SUBTOTAL: x
+  function stripSegments() {
+    const segs = []
+    for (const key of CAT_KEYS) {
+      const value = round2(rec[CAT_SUBTOTAL_FIELDS[key]])
+      const used = rows.some((r) => r.type === 'line' && r.categoryKey === key && !r.noCharge)
+      if (used || value !== 0) segs.push({ label: `${CATEGORY_LABELS[key].toUpperCase()}:`, value })
+    }
+    segs.push({ label: 'SUBTOTAL:', value: round2(rec.subtotal) })
+    return segs
+  }
+
+  function measureStrip() {
+    const segs = stripSegments()
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.5)
+    const widths = segs.map((seg) => doc.getTextWidth(`${seg.label} `) + doc.getTextWidth(numberText(seg.value)) + 6)
+    const total = widths.reduce((a, b) => a + b, 0)
+    const extra = Math.max(0, CONTENT_W - total)
+    const out = widths.map((w) => w + extra / segs.length)
+    return { segs, widths: out }
+  }
+
+  function drawTotalsStrip(topY, lay) {
+    rounded(M, topY, CONTENT_W, totalsStripH, 1.2, 'FD', 0.4, false)
+    let x = M
+    lay.segs.forEach((seg, i) => {
+      const w = lay.widths[i]
+      if (i > 0) {
+        doc.setDrawColor(...BLACK)
+        doc.setLineWidth(GRID)
+        doc.line(x, topY + 0.6, x, topY + totalsStripH - 0.6)
+      }
+      const labelText = `${seg.label}`
+      const valueText = numberText(seg.value)
+      doc.setFont(font, 'normal')
+      doc.setFontSize(7.5)
+      const lw = doc.getTextWidth(labelText) + 1.2
+      const vw = doc.getTextWidth(valueText)
+      const startX = x + (w - (lw + vw + 1.2)) / 2
+      const base = topY + totalsStripH / 2 + pt(7.5) * 0.34
+      doc.setTextColor(...BLACK)
+      strongInk(labelText, startX, base)
+      if (seg.label === 'SUBTOTAL:') strongInk(valueText, startX + lw + 1.2, base)
+      else doc.text(valueText, startX + lw + 1.2, base)
+      x += w
+    })
+  }
+
+  // ----- F. Footer zone (four rounded panels, kept together) -----
+  const TOT_W = 58.5
+  const FOOT_GAP = 2.5
+  const QR_W = 38.5
+  const REV_W = 37
+  const QR_GAP = 2.5
+  const QR_SIZE = 26
+  const TERMS_W = 52
+  const TOT_X = PAGE_W - M - TOT_W
+
+  function buildTermsLayout() {
+    const paras = String(termsText || '')
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    if (paras.length === 0) return null
+    const size = 7
+    const lineH = 2.85
+    const topPad = 2.0
+    const headH = 4.2
+    const bottomPad = 1.6
+    const numW = 4.0
+    const padXT = 2.0
+    doc.setFont(font, 'normal')
+    doc.setFontSize(size)
+    const textW = TERMS_W - 2 * padXT - numW
+    const lines = []
+    paras.forEach((para, index) => {
+      const clean = para.replace(/^\d+[.)]\s*/, '')
+      const wrapped = doc.splitTextToSize(clean, textW)
+      wrapped.forEach((line, i) => lines.push({ num: i === 0 ? `${index + 1}.` : '', text: line }))
+    })
+    const height = topPad + headH + lines.length * lineH + bottomPad
+    return { lines, height, size, lineH, topPad, headH, numW, padX: padXT }
+  }
+
+  function drawTermsBox(x, topY, lay) {
+    rounded(x, topY, TERMS_W, lay.height, 1.8, 'FD', 0.4, false)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...BLACK)
+    strongInk('Terms & Conditions', x + lay.padX, topY + lay.topPad + 3.0)
+    doc.setFontSize(lay.size)
+    let base = topY + lay.topPad + lay.headH + 2.4
+    lay.lines.forEach((line) => {
+      if (line.num) doc.text(line.num, x + lay.padX, base)
+      doc.text(line.text, x + lay.padX + lay.numW, base)
+      base += lay.lineH
+    })
+  }
+
+  const hasUpiId = Boolean(String(payment.upiId || '').trim())
+  const upiCardH = (() => {
+    let h = 2.4 + 4.2 + QR_SIZE + 1.6
+    if (hasUpiId) h += 3.2
+    if (isInvoice) h += 4.0
+    h += 2.4
+    return h
+  })()
+  const reviewCardH = 2.4 + 4.2 + QR_SIZE + 3.4 + 2.6
+  const qrCardsH = Math.max(upiCardH, reviewCardH)
+
+  function drawUpiCard(x, topY, width, height) {
+    rounded(x, topY, width, height, 2.2, 'FD', 0.8, false)
+    rounded(x + 1.25, topY + 1.25, width - 2.5, height - 2.5, 1.4, 'S', 0.3, false)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...BLACK)
+    strongInk('SCAN & PAY BY UPI', x + width / 2, topY + 5.2, { align: 'center' })
+    if (upiImage) {
+      const qx = x + (width - QR_SIZE) / 2
+      const qy = topY + 7.0
+      try {
+        doc.addImage(upiImage, 'PNG', qx, qy, QR_SIZE, QR_SIZE)
+      } catch {
+        // Ignore a failed QR image.
+      }
+    }
+    let base = topY + 7.0 + QR_SIZE + 3.2
+    const upiId = String(payment.upiId || '').trim()
+    if (upiId) {
+      doc.setFontSize(6.4)
+      doc.setTextColor(...BLACK)
+      const fit = fitShrink(`UPI ID: ${upiId}`, width - 4, 6.4, 5.2)
+      doc.setFontSize(fit)
+      const text = `UPI ID: ${upiId}`
+      doc.text(text, x + width / 2, base, { align: 'center' })
+      base += 3.4
+    }
+    if (isInvoice) {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(8)
+      doc.setTextColor(...BLACK)
+      strongInk(`Payable: ${RUPEES} ${numberText(balance)}`, x + width / 2, topY + height - 3.0, { align: 'center' })
+    }
+  }
+
+  function drawReviewCard(x, topY, width, height) {
+    rounded(x, topY, width, height, 2.2, 'FD', 0.4, false)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...BLACK)
+    strongInk('Rate Us on Google', x + width / 2, topY + 5.2, { align: 'center' })
+    if (reviewImage) {
+      const qx = x + (width - QR_SIZE) / 2
+      const qy = topY + 7.0
+      try {
+        doc.addImage(reviewImage, 'PNG', qx, qy, QR_SIZE, QR_SIZE)
+      } catch {
+        // Ignore a failed QR image.
+      }
+    }
+    doc.setFont(font, 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...BLACK)
+    strongInk('Google Reviews', x + width / 2, topY + 7.0 + QR_SIZE + 3.6, { align: 'center' })
+  }
+
+  // Totals box layout: rows, grand-total box, paid/balance, amount in words,
+  // signatory. Measured first so the footer plan is exact.
+  function buildTotalsPanel() {
+    const boxPad = 2.0
+    const rowH = 3.7
+    const grandH = 7.0
+    const wordsSize = 6.8
+    const wordsLineH = 2.75
+    const bodyRows = summaryBody.map((row) => ({
+      label: row.label === 'Subtotal (Before Tax)' ? 'Taxable Subtotal:' : row.label === 'Subtotal' ? 'Subtotal:' : row.label === 'Discount' ? 'Discount:' : row.label === 'Round Off' ? 'Round Off:' : `${row.label}:`,
+      value: row.value,
+    }))
+    // The mock-up shows Round Off even when it is 0.00 on GST invoices.
+    if (isInvoice && !nonGst && !bodyRows.some((r) => r.label === 'Round Off:')) {
+      const grandIdx = bodyRows.length
+      bodyRows.splice(grandIdx, 0, { label: 'Round Off:', value: round2(rec.roundOff) })
+    }
+    const innerW = TOT_W - 2 * boxPad
+    const labelW = (() => {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(7.6)
+      return Math.max(...bodyRows.map((r) => doc.getTextWidth(r.label)), doc.getTextWidth('Balance Due:'), 20)
+    })()
+    const wordsText = amountInWords(round2(summaryGrand.value))
+    doc.setFont(font, 'normal')
+    doc.setFontSize(wordsSize)
+    const wordsLabel = 'Amount in Words: '
+    const wordsLabelW = doc.getTextWidth(wordsLabel)
+    const lines = []
+    // Greedy wrap: the first line starts after the inline bold label.
+    let remaining = wordsText
+    let first = true
+    while (remaining) {
+      const avail = first ? innerW - wordsLabelW : innerW
+      doc.setFontSize(wordsSize)
+      if (doc.getTextWidth(remaining) <= avail) {
+        lines.push(remaining)
+        break
+      }
+      const words = remaining.split(' ')
+      let line = ''
+      for (let i = 0; i < words.length; i += 1) {
+        const test = line ? `${line} ${words[i]}` : words[i]
+        if (line && doc.getTextWidth(test) > avail) break
+        line = test
+      }
+      lines.push(line)
+      remaining = remaining.slice(line.length).trim()
+      first = false
+    }
+    const wordsBlockH = lines.length * wordsLineH
+    const signLines = []
+    if (showSignatory) {
+      signLines.push(`For ${businessName}`)
+      if (signatoryName) signLines.push(`${signatoryName}${signatoryDesignation ? `, ${signatoryDesignation}` : ''} — Authorised Signatory`)
+      else signLines.push('Authorised Signatory')
+    }
+    const signH = showSignatory ? 2.6 + signLines.length * 2.9 : 0
+    const paidBlockH = summaryExtra.length ? 1.2 + summaryExtra.length * rowH : 0
+    const dividerH = 2.4
+    const boxH = boxPad + bodyRows.length * rowH + grandH + boxPad * 0.6 + paidBlockH + (showSignatory || wordsText ? dividerH : 0) + wordsBlockH + signH + boxPad
+    return { boxPad, rowH, grandH, bodyRows, wordsText, wordsLabel, wordsLabelW, wordsLines: lines, wordsBlockH, wordsSize, wordsLineH, signLines, signH, paidBlockH, dividerH, boxH, labelW }
+  }
+
+  function measureFooter() {
+    const termsLay = buildTermsLayout()
+    const totals = buildTotalsPanel()
+    const qrH = upiOn || reviewOn ? qrCardsH : 0
+    const zoneH = Math.max(termsLay ? termsLay.height : 0, qrH, totals.boxH)
+    return { termsLay, totals, qrH, zoneH, height: zoneH }
+  }
+
+  function drawFooter(topY, lay) {
+    const zoneTop = topY
+    // Terms box.
+    if (lay.termsLay) {
+      drawTermsBox(M, zoneTop, lay.termsLay)
+      addBox('footerTerms', M, zoneTop, TERMS_W, lay.termsLay.height)
+    }
+    // QR cards, centred in the free space between terms and totals.
+    const leftLimit = lay.termsLay ? M + TERMS_W + FOOT_GAP : M
+    const rightLimit = TOT_X - FOOT_GAP
+    const regionW = rightLimit - leftLimit
+    const cardsW = upiOn && reviewOn ? QR_W + QR_GAP + REV_W : upiOn ? QR_W : reviewOn ? REV_W : 0
+    let qx = leftLimit + (regionW - cardsW) / 2
+    const cardH = lay.qrH
+    if (upiOn && reviewOn) {
+      drawUpiCard(qx, zoneTop, QR_W, cardH)
+      addBox('upiCard', qx, zoneTop, QR_W, cardH)
+      qx += QR_W + QR_GAP
+      drawReviewCard(qx, zoneTop, REV_W, cardH)
+      addBox('reviewCard', qx, zoneTop, REV_W, cardH)
+    } else if (upiOn) {
+      drawUpiCard(qx, zoneTop, QR_W, cardH)
+      addBox('upiCard', qx, zoneTop, QR_W, cardH)
+    } else if (reviewOn) {
+      drawReviewCard(qx, zoneTop, REV_W, cardH)
+      addBox('reviewCard', qx, zoneTop, REV_W, cardH)
+    }
+
+    // Totals box.
+    const T = lay.totals
+    const boxX = TOT_X
+    const innerX = boxX + T.boxPad
+    const innerW = TOT_W - 2 * T.boxPad
+    rounded(boxX, zoneTop, TOT_W, T.boxH, 1.8, 'FD', 0.4, false)
+    addBox('summaryBox', boxX, zoneTop, TOT_W, T.boxH)
+    let cy = zoneTop + T.boxPad
+    doc.setFont(font, 'normal')
+    doc.setTextColor(...BLACK)
+    T.bodyRows.forEach((row) => {
+      doc.setFontSize(7.6)
+      doc.text(row.label, innerX, cy + T.rowH / 2 + pt(7.6) * 0.34)
+      strongInk(`${RUPEES} ${numberText(row.value)}`, innerX + innerW, cy + T.rowH / 2 + pt(7.6) * 0.34, { align: 'right' })
+      cy += T.rowH
+    })
+    // Grand total row: grey fill, bold 0.6 border, bold 10.5 pt.
+    doc.setFillColor(...GREY_FILL)
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(0.6)
+    doc.roundedRect(innerX, cy, innerW, T.grandH, 1.0, 1.0, 'FD')
+    doc.setFont(font, 'normal')
+    doc.setFontSize(10.5)
+    doc.setTextColor(...BLACK)
+    strongInk('Grand Total:', innerX + 1.6, cy + T.grandH / 2 + pt(10.5) * 0.34)
+    strongInk(`${RUPEES} ${numberText(summaryGrand.value)}`, innerX + innerW - 1.6, cy + T.grandH / 2 + pt(10.5) * 0.34, { align: 'right' })
+    cy += T.grandH + T.boxPad * 0.6
+
+    if (summaryExtra.length) {
+      doc.setDrawColor(...BLACK)
+      doc.setLineWidth(0.25)
+      doc.line(innerX, cy, innerX + innerW, cy)
+      cy += 1.2
+      summaryExtra.forEach((row) => {
+        const base = cy + T.rowH / 2 + pt(7.8) * 0.34
+        doc.setFont(font, 'normal')
+        doc.setFontSize(7.8)
+        doc.setTextColor(...BLACK)
+        doc.text(row.label, innerX, base)
+        if (row.strong) strongInk(`${RUPEES} ${numberText(row.value)}`, innerX + innerW, base, { align: 'right' })
+        else doc.text(`${RUPEES} ${numberText(row.value)}`, innerX + innerW, base, { align: 'right' })
+        cy += T.rowH
+      })
+    }
+    if (T.wordsText || showSignatory) {
+      doc.setDrawColor(...BLACK)
+      doc.setLineWidth(0.25)
+      doc.line(innerX, cy, innerX + innerW, cy)
+      cy += T.dividerH
+    }
+    // Amount in words (inline label + wrapped text).
+    if (T.wordsText) {
+      doc.setFont(font, 'normal')
+      let base = cy + 2.2
+      T.wordsLines.forEach((line, i) => {
+        if (i === 0) {
+          doc.setFontSize(T.wordsSize)
+          strongInk(T.wordsLabel.trim(), innerX, base)
+          doc.setFont(font, 'normal')
+          doc.setFontSize(T.wordsSize)
+          doc.setTextColor(...BLACK)
+          doc.text(line, innerX + T.wordsLabelW, base)
+        } else {
+          doc.setFontSize(T.wordsSize)
+          doc.text(line, innerX, base)
+        }
+        base += T.wordsLineH
+      })
+      addBox('amountWords', innerX, cy, innerW, T.wordsBlockH)
+      cy += T.wordsBlockH
+    }
+    // Authorised signatory block.
+    if (showSignatory) {
+      let base = cy + 2.6
+      T.signLines.forEach((line, i) => {
+        const fs = fitShrink(line, innerW - 0.5, i === 0 ? 7.4 : 6.9, 5.6)
+        doc.setFont(font, 'normal')
+        doc.setFontSize(fs)
+        doc.setTextColor(...BLACK)
+        if (i === 0) strongInk(line, innerX + innerW, base, { align: 'right' })
+        else doc.text(line, innerX + innerW, base, { align: 'right' })
+        base += 2.9
+      })
+      addBox('signatory', innerX, cy, innerW, T.signH)
+    }
+  }
+
+  // ----- G. Page planning (measure first) -----
+  const footerLay = measureFooter()
+  const stripLay = measureStrip()
+  const rowHeights = rows.map(measureRow)
+  const totalRowsH = rowHeights.reduce((sum, h) => sum + h, 0)
+  const tableHeaderTop1 = y
+  const rowsStart1 = tableHeaderTop1 + tableHeaderH
+  const page1Avail = CONTENT_BOTTOM - rowsStart1
+  const contHeaderBottom = TOP + 8
+  const contTableHeaderTop = contHeaderBottom + 1.8
+  const contRowsStart = contTableHeaderTop + tableHeaderH
+  const freshAvail = CONTENT_BOTTOM - contRowsStart
+  const gapAfterTable = 2.0
+  const requiredEnd = totalsStripH + gapAfterTable + footerLay.height
+  const finalCount = rows.length
+
+  let pages = []
+  if (rowsStart1 + totalRowsH + requiredEnd <= CONTENT_BOTTOM + 0.01) {
+    pages = [{ rows: rows.slice(), heights: rowHeights.slice(), final: true }]
+  } else {
+    // Move the footer to the next page with the last 2 line rows (plus the
+    // group heading that belongs to them, so no page has a lone heading).
+    const tailStart = { idx: finalCount }
+    let lineRows = 0
+    for (let i = finalCount - 1; i >= 0; i -= 1) {
+      tailStart.idx = i
+      if (rows[i].type === 'line') lineRows += 1
+      if (lineRows >= 2) {
+        if (i > 0 && rows[i - 1].type === 'group') tailStart.idx = i - 1
+        break
+      }
+    }
+    const splitAt = tailStart.idx
+    const tailRows = rows.slice(splitAt)
+    const tailHeights = rowHeights.slice(splitAt)
+    const headRows = rows.slice(0, splitAt)
+    const headHeights = rowHeights.slice(0, splitAt)
+    const slices = []
+    let restRows = headRows
+    let restHeights = headHeights
+    let firstPage = true
+    while (restRows.length > 0) {
+      const avail = firstPage ? page1Avail : freshAvail
+      let used = 0
+      let take = 0
+      while (take < restRows.length && used + restHeights[take] <= avail) {
+        used += restHeights[take]
+        take += 1
+      }
+      if (take === 0) take = 1
+      while (take > 1 && take < restRows.length && restRows[take - 1].type === 'group') take -= 1
+      slices.push({ rows: restRows.slice(0, take), heights: restHeights.slice(0, take), final: false })
+      restRows = restRows.slice(take)
+      restHeights = restHeights.slice(take)
+      firstPage = false
+    }
+    pages = [...slices, { rows: tailRows, heights: tailHeights, final: true }]
+  }
+
+  function drawSlimHeader() {
+    doc.setFont(font, 'normal')
+    const nameSize = fitShrink(businessName, 92, 9.5, 7)
+    doc.setFontSize(nameSize)
+    doc.setTextColor(...BLACK)
+    strongInk(businessName, M, TOP + 4.8)
+    const nameW = doc.getTextWidth(businessName)
+    const rightText = [docNo, customerName, vehicleReg].filter(Boolean).join('  \u00B7  ')
+    const maxW = CONTENT_W - nameW - 6
+    let fs = 7.5
+    doc.setFontSize(fs)
+    while (fs > 6 && doc.getTextWidth(rightText) > maxW) {
+      fs = Math.round((fs - 0.25) * 100) / 100
+      doc.setFontSize(fs)
+    }
+    doc.text(rightText, PAGE_W - M, TOP + 4.7, { align: 'right' })
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(0.4)
+    doc.line(M, contHeaderBottom, PAGE_W - M, contHeaderBottom)
+    addBox('slimHeader', M, TOP, CONTENT_W, 8)
+  }
+
+  // ----- Draw pages -----
+  pages.forEach((page, pageIndex) => {
+    boxPage = pageIndex
+    let headerTopY
+    let rowsTopY
+    if (pageIndex === 0) {
+      headerTopY = tableHeaderTop1
+      rowsTopY = rowsStart1
+    } else {
+      doc.addPage()
+      drawSlimHeader()
+      headerTopY = contTableHeaderTop
+      rowsTopY = contRowsStart
+    }
+    drawTableHeader(headerTopY)
+    addBox(`tableHeader-${pageIndex}`, M, headerTopY, CONTENT_W, tableHeaderH)
+    let rowY = rowsTopY
+    page.rows.forEach((row, ri) => {
+      const h = page.heights[ri]
+      drawRow(row, rowY, h)
+      addBox(`row-${pageIndex}-${ri}`, M, rowY, CONTENT_W, h)
+      rowY += h
+    })
+    if (page.final) {
+      drawTotalsStrip(rowY, stripLay)
+      addBox('totalsStrip', M, rowY, CONTENT_W, totalsStripH)
+      rowY += totalsStripH + gapAfterTable
+      footerTopY = rowY
+      drawFooter(rowY, footerLay)
+    }
+  })
+
+  // ----- Bottom strip on every page: document number, footer line, Page x of y -----
+  const totalPages = pages.length
+  const footerLeftText = [docNo, footerLineText].filter(Boolean).join('  \u00B7  ') || title
+  doc.setFont(font, 'normal')
+  const leftSize = fitShrink(footerLeftText, CONTENT_W - 40, 7.6, 6.2)
+  for (let i = 1; i <= totalPages; i += 1) {
+    boxPage = i - 1
+    doc.setPage(i)
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(GRID)
+    doc.line(M, FOOTER_LINE_Y, PAGE_W - M, FOOTER_LINE_Y)
+    doc.setFont(font, 'normal')
+    doc.setFontSize(leftSize)
+    doc.setTextColor(...MUTED)
+    doc.text(footerLeftText, M, FOOTER_TEXT_Y)
+    doc.setFontSize(7.6)
+    doc.text(`Page ${i} of ${totalPages}`, PAGE_W - M, FOOTER_TEXT_Y, { align: 'right' })
+    addBox('pageFooterLeft', M, FOOTER_LINE_Y + 0.4, Math.min(CONTENT_W - 40, doc.getTextWidth(footerLeftText)), 3.2)
+    addBox('pageFooterRight', PAGE_W - M - 25, FOOTER_LINE_Y + 0.4, 25, 3.2)
+  }
+
+  if (debug && typeof debug === 'object') {
+    debug.boxes = boxes
+    debug.pageCount = totalPages
+    debug.rows = rows
+    debug.cols = cols
+    debug.rowsOnFirstPage = pages[0] ? pages[0].rows.length : 0
+    debug.rowsOnFirstPageLines = pages[0] ? pages[0].rows.filter((r) => r.type === 'line').length : 0
+    debug.lineRowsTotal = lineCount
+    debug.bodyFont = bodyFont
+    debug.footerHeight = footerLay.height
+    debug.footerTop = footerTopY
+    debug.headerHeight = headerH
+    debug.headerTextH = headerTextH
+    debug.headerOverflow = headerTextH + 2 * headerPad > 34.01
+    debug.tableHeaderTop = tableHeaderTop1
+    debug.pageHeights = pages.map((p) => p.heights.reduce((a, b) => a + b, 0))
+    debug.pages = pages.map((p) => ({ final: p.final, lineRows: p.rows.filter((r) => r.type === 'line').length, rowCount: p.rows.length, lastRowType: p.rows.length ? p.rows[p.rows.length - 1].type : '' }))
+    debug.truncatedFields = truncatedFields
+    debug.termsTruncated = false
+  }
+
+  return doc.output('blob')
+}

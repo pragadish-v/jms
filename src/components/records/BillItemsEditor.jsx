@@ -47,6 +47,11 @@ export default function BillItemsEditor({
   billType = 'gst',
 }) {
   const { settings } = useSettings()
+  const defaultHsn = (category) => {
+    const tax = (settings && settings.tax) || {}
+    const isSpares = String(category || '').toLowerCase() === 'spares'
+    return String((isSpares ? tax.hsnGoods : tax.sacServices) || '').trim()
+  }
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [collapsed, setCollapsed] = useState({})
   const [suggestAt, setSuggestAt] = useState('')
@@ -83,13 +88,13 @@ export default function BillItemsEditor({
   const addLine = (gi) => {
     updateItems((current) =>
       (current.length ? current : [EMPTY_GROUP]).map((group, index) =>
-        index === gi ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE }] } : group,
+        index === gi ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] } : group,
       ),
     )
   }
 
   const addGroup = () => {
-    updateItems((current) => [...(current.length ? current : [EMPTY_GROUP]), { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }])
+    updateItems((current) => [...(current.length ? current : [EMPTY_GROUP]), { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] }])
     setCollapsed({})
   }
 
@@ -157,11 +162,13 @@ export default function BillItemsEditor({
   }, [suggestAt, groups, savedServices, catalog])
 
   const applySuggestion = (gi, li, suggestion) => {
+    const currentLine = groups[gi] && Array.isArray(groups[gi].lines) ? groups[gi].lines[li] : null
     patchLine(gi, li, {
       description: suggestion.line.description,
       category: suggestion.line.category,
       rate: suggestion.line.rate,
       gstPercent: suggestion.line.gstPercent,
+      ...(currentLine && String(currentLine.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(suggestion.line.category) }),
       priceMode: 'priced',
     })
     setSuggestAt('')
@@ -373,7 +380,14 @@ export default function BillItemsEditor({
                             <select
                               aria-label={t(`${ns}.category`)}
                               value={line.category || 'labour'}
-                              onChange={(event) => patchLine(gi, li, { category: event.target.value, gstPercent: defaultGstPercent(event.target.value) })}
+                              onChange={(event) => {
+                                const category = event.target.value
+                                patchLine(gi, li, {
+                                  category,
+                                  gstPercent: defaultGstPercent(category),
+                                  ...(String(line.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(category) }),
+                                })
+                              }}
                               className={inputClass(false)}
                             >
                               {SERVICE_CATEGORIES.map((category) => (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, Pencil, Share2 } from 'lucide-react'
+import { ArrowLeft, Download, Pencil, Printer, Share2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
@@ -33,6 +33,7 @@ export default function EstimateDetailPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [downloading, setDownloading] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [printing, setPrinting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -66,8 +67,49 @@ export default function EstimateDetailPage() {
     return new File([blob], `${estimate.estimateNo || 'estimate'}.pdf`, { type: 'application/pdf' })
   }
 
+  const printPdf = async () => {
+    if (!estimate || printing || sharing || downloading) return
+    setPrinting(true)
+    try {
+      const file = await buildPdfFile()
+      const url = URL.createObjectURL(file)
+      const frame = document.createElement('iframe')
+      frame.setAttribute('aria-hidden', 'true')
+      frame.style.position = 'fixed'
+      frame.style.width = '0'
+      frame.style.height = '0'
+      frame.style.border = '0'
+      frame.style.visibility = 'hidden'
+      frame.onload = () => {
+        try {
+          const win = frame.contentWindow
+          if (win) {
+            win.focus()
+            win.print()
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (err) {
+          console.error('Estimate print failed:', err)
+          window.open(url, '_blank', 'noopener,noreferrer')
+        }
+        window.setTimeout(() => {
+          frame.remove()
+          URL.revokeObjectURL(url)
+        }, 60000)
+      }
+      frame.src = url
+      document.body.appendChild(frame)
+    } catch (err) {
+      console.error('PDF print failed:', err)
+      showToast(recordErrorMessage(err) || t('estimates.printFailed'))
+    } finally {
+      setPrinting(false)
+    }
+  }
+
   const sharePdf = async () => {
-    if (!estimate || sharing || downloading) return
+    if (!estimate || sharing || downloading || printing) return
     setSharing(true)
     try {
       const file = await buildPdfFile()
@@ -101,7 +143,7 @@ export default function EstimateDetailPage() {
   }
 
   const downloadPdf = async () => {
-    if (!estimate || downloading) return
+    if (!estimate || downloading || printing) return
     setDownloading(true)
     try {
       const file = await buildPdfFile()
@@ -136,10 +178,13 @@ export default function EstimateDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{estimateDocumentTypeLabel(estimate.documentType)} · {t(`estimates.status.${estimate.status}`)} · {formatDate(estimate.date)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={sharePdf} disabled={sharing || downloading} className={PRIMARY}>
+          <button type="button" onClick={sharePdf} disabled={sharing || downloading || printing} className={PRIMARY}>
             <Share2 className="h-4 w-4" /> {sharing ? t('records.loading') : t('estimates.sharePdf')}
           </button>
-          <button type="button" onClick={downloadPdf} disabled={downloading || sharing} className={SECONDARY}>
+          <button type="button" onClick={printPdf} disabled={printing || sharing || downloading} className={SECONDARY}>
+            <Printer className="h-4 w-4" /> {printing ? t('records.loading') : t('estimates.print')}
+          </button>
+          <button type="button" onClick={downloadPdf} disabled={downloading || sharing || printing} className={SECONDARY}>
             <Download className="h-4 w-4" /> {downloading ? t('records.loading') : t('estimates.downloadPdf')}
           </button>
           <Link to={`/estimates/${estimate.id}/edit`} className={SECONDARY}>

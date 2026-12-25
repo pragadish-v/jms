@@ -12,8 +12,11 @@ const POLICY_FIELDS = [
   { field: 'footerSlogan', labelKey: 'settings.policies.footerSlogan', rows: 2 },
   { field: 'invoiceFooterMessage', labelKey: 'settings.policies.invoiceFooterMessage', rows: 2 },
   { field: 'warranty', labelKey: 'settings.policies.warranty', rows: 3 },
+  { field: 'oldPartsPolicy', labelKey: 'settings.policies.oldPartsPolicy', rows: 2 },
   { field: 'returnPolicy', labelKey: 'settings.policies.returnPolicy', rows: 3 },
   { field: 'paymentTerms', labelKey: 'settings.policies.paymentTerms', rows: 3 },
+  { field: 'vehicleParkingPolicy', labelKey: 'settings.policies.vehicleParkingPolicy', rows: 2 },
+  { field: 'jurisdiction', labelKey: 'settings.policies.jurisdiction', rows: 2 },
   { field: 'salesInvoiceTerms', labelKey: 'settings.policies.salesInvoiceTerms', rows: 3 },
   { field: 'estimateFooter', labelKey: 'settings.policies.estimateFooter', rows: 2 },
   { field: 'quotationFooter', labelKey: 'settings.policies.quotationFooter', rows: 2 },
@@ -199,6 +202,9 @@ export default function PoliciesTab() {
           </FormField>
           <div className="flex items-center">
             <Toggle id="policy-showCategorySubtotals" checked={Boolean(policies.showCategorySubtotals)} onChange={(v) => setPolicy('showCategorySubtotals', v)} label={t('settings.policies.showCategorySubtotals')} hint={t('settings.policies.showCategorySubtotalsHint')} />
+          </div>
+          <div className="flex items-center">
+            <Toggle id="policy-showSignatory" checked={policies.showSignatory !== false} onChange={(v) => setPolicy('showSignatory', v)} label={t('settings.policies.showSignatory')} hint={t('settings.policies.showSignatoryHint')} />
           </div>
         </div>
       </section>

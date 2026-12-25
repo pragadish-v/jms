@@ -1,27 +1,25 @@
-// Invoice and payment receipt PDFs (Phase 9).
-// Layout follows the estimate PDF: the same header, table, summary and footer
-// come from src/pdf/estimate.js. Amounts come from the saved invoice document.
+// Invoice and payment receipt PDF entry points.
+// Invoice PDFs use the shared master layout in src/pdf/core.js. The payment
+// receipt keeps its own compact layout and reuses the paper header and
+// primitives from src/pdf/estimate.js.
 
 import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
-import { makeQrDataUrl } from '../qr/generate.js'
-import { buildUpiUri, cleanQrUrl } from '../qr/links.js'
-import { formatDate, formatIndianNumber, amountInWords } from '../utils/format.js'
-import { invoiceStatusLabel } from '../utils/invoices.js'
+import { formatDate, formatIndianNumber } from '../utils/format.js'
 import { t } from '../i18n/index.js'
+import { buildUpiUri, cleanQrUrl } from '../qr/links.js'
+import { buildPdfSummary, generateDocumentPdf, invoiceQrFlags } from './core.js'
+import { strong, fitOneLine, makeQr } from './primitives.js'
 import {
-  buildPdfRows,
-  buildPdfSummary,
   drawHeader,
   loadFont,
-  strong,
-  fitOneLine,
   drawDocIcon,
   drawPersonIcon,
   drawCarIcon,
   drawPin,
   drawPhoneIcon,
 } from './estimate.js'
+
+export { invoiceQrFlags }
 
 const PAGE_W = 210
 const M = 7
@@ -41,24 +39,8 @@ const LINE = [30, 41, 59]
 const SLATE = [30, 41, 59]
 const MUTED = [51, 65, 85]
 const DARK = [0, 0, 0]
-const GREEN = [22, 122, 88]
-let DENSITY = 'normal'
 
-let COL = [9, 68, 22, 15, 24, 27, 21]
-let LAYOUT = null
-function computeLayout(estimate) {
-  const billType = estimate && estimate.billType === 'non_gst' ? 'nongst' : 'gst'
-  const bodyshop = round2(estimate && estimate.tinkeringSubtotal) > 0 || round2(estimate && estimate.paintingSubtotal) > 0
-  if (bodyshop) {
-    if (billType === 'gst') return { cols: [7.5, 73, 13.5, 10.5, 18, 18, 18, 18.5, 19], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
-    return { cols: [8, 86, 11, 18, 18, 18, 18.5, 18.5], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Tinkering/Paint (Rs.)', 'Amount (Rs.)'], bodyshop: true }
-  }
-  if (billType === 'gst') return { cols: [8, 82, 14, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'HSN/SAC', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
-  return { cols: [8, 96, 12, 20, 20, 20, 20], headers: ['Sl.', 'Name of Work / Description', 'Qty', 'Spares (Rs.)', 'Labour (Rs.)', 'Machineries (Rs.)', 'Amount (Rs.)'], bodyshop: false }
-}
 const rupee = '\u20B9'
-
-const CATEGORY_LABELS = { spares: 'Spare Parts', labour: 'Labour', machineries: 'Machinery', tinkering: 'Tinkering', painting: 'Painting' }
 
 function numberText(value) {
   const n = Number(value)
@@ -69,10 +51,6 @@ function numberText(value) {
 function round2(value) {
   const n = Number(value)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
-}
-
-function categoryLabel(value) {
-  return CATEGORY_LABELS[String(value || '').toLowerCase()] || ''
 }
 
 function invoiceBalanceOf(invoice) {
@@ -91,8 +69,8 @@ function methodLabelOf(value) {
   return text === key ? raw : text
 }
 
-// Summary rows for an invoice PDF: tax breakdown, then Grand Total in the navy
-// band, then Paid and Balance Due under the band. Pure and unit-tested.
+// Summary rows for an invoice PDF: tax breakdown, then Grand Total, then Paid
+// and Balance Due. Pure and unit-tested (tests/share.test.js).
 export function buildInvoicePdfSummary(invoice) {
   const inv = invoice || {}
   const rows = buildPdfSummary(inv, {})
@@ -142,50 +120,13 @@ export function buildReceiptPdfSummary(payment, invoice) {
   ]
 }
 
-// ----- Shared drawing helpers -----
+// ----- Invoice PDF (shared master layout) -----
 
-function rowHeight(doc, font, row) {
-  const compact = DENSITY === 'compact'
-  doc.setFont(font, 'normal')
-  if (row.type === 'group') {
-    doc.setFontSize(compact ? 8.2 : 9)
-    const lines = doc.splitTextToSize(row.heading || ' ', COL[1] + COL[2] - 4).length
-    return Math.max(compact ? 4.0 : 4.6, lines * (compact ? 3.0 : 3.2) + 1.6)
-  }
-  doc.setFontSize(compact ? 7.2 : 8.0)
-  const lines = doc.splitTextToSize(row.description || ' ', COL[1] - 3.2).length
-  return Math.max(compact ? 3.6 : 4.2, lines * (compact ? 3.0 : 3.2) + 1.6)
+export async function generateInvoicePdf(invoice, settings, customer, vehicle, debug) {
+  return generateDocumentPdf('invoice', invoice || {}, settings, customer, vehicle, debug)
 }
 
-function bodyFor(rows) {
-  const compact = DENSITY === 'compact'
-  const fs = compact ? 7.2 : 8.0
-  return rows.map((row) => {
-    if (row.type === 'group') {
-      return [
-        { content: String(row.number), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'center' } },
-        { content: row.heading, colSpan: COL.length - 2, styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold' } },
-        { content: numberText(row.subtotal), styles: { fillColor: LIGHT_BLUE, textColor: NAVY, fontSize: compact ? 8.2 : 9, fontStyle: 'bold', halign: 'right' } },
-      ]
-    }
-    const base = row.noCharge ? { textColor: MUTED, fontStyle: 'italic' } : {}
-    const isGst = LAYOUT.headers.includes('HSN/SAC')
-    const arr = new Array(COL.length).fill(null).map(() => ({ content: '', styles: { ...base } }))
-    arr[0] = { content: '', styles: { ...base } }
-    arr[1] = { content: row.description, styles: { ...base } }
-    let idx = 2
-    if (isGst) { arr[idx] = { content: row.hsn || '', styles: { ...base, halign: 'center' } }; idx += 1 }
-    arr[idx] = { content: row.qty, styles: { ...base, halign: 'right' } }; idx += 1
-    const catValues = [row.spares, row.labour, row.machineries]
-    if (LAYOUT.bodyshop) catValues.push(row.tinkeringPaint)
-    for (let c = 0; c < catValues.length; c += 1) {
-      arr[idx + c] = { content: catValues[c], styles: { ...base, halign: 'right' } }
-    }
-    idx += catValues.length
-    arr[idx] = { content: row.amount, styles: { ...base, halign: 'right' } }
-    return arr
-  })
-}
+// ----- Payment receipt drawing helpers -----
 
 function drawSlimHeader(doc, font, businessName, lineText) {
   doc.setFillColor(255, 255, 255)
@@ -305,96 +246,6 @@ function drawDetailsCards(doc, font, y, left, right) {
   drawRows(x2, rightRows)
 
   return y + h + 5
-}
-
-function drawTableHeaderRow(doc, font, y, nonGst = false) {
-  const compact = DENSITY === 'compact'
-  const h = compact ? 6.0 : 6.6
-  doc.setFillColor(255, 255, 255)
-  doc.rect(M, y, CONTENT_W, h, 'F')
-  doc.setDrawColor(...NAVY)
-  doc.setLineWidth(0.6)
-  doc.rect(M, y, CONTENT_W, h, 'S')
-  doc.setFont(font, 'bold')
-  doc.setFontSize(compact ? 7.8 : 8.4)
-  doc.setTextColor(...NAVY)
-  const headers = LAYOUT.headers
-  let x = M
-  headers.forEach((label, i) => {
-    const align = i >= 2 && i !== 1 ? 'right' : i === 0 ? 'center' : 'left'
-    const tx = align === 'right' ? x + COL[i] - 1.6 : align === 'center' ? x + COL[i] / 2 : x + 1.6
-    doc.text(label, tx, y + h - 1.6, { align })
-    x += COL[i]
-  })
-  doc.setTextColor(0, 0, 0)
-  return y + h
-}
-
-function drawTableSlice(doc, font, slice, y) {
-  const compact = DENSITY === 'compact'
-  autoTable(doc, {
-    startY: y,
-    margin: { left: M, right: M, bottom: 0 },
-    tableWidth: CONTENT_W,
-    theme: 'grid',
-    body: bodyFor(slice),
-    styles: {
-      font,
-      fontSize: compact ? 7.2 : 8.0,
-      cellPadding: { top: compact ? 0.6 : 0.9, right: 1.6, bottom: compact ? 0.6 : 0.9, left: 1.6 },
-      lineColor: LINE,
-      lineWidth: 0.25,
-      textColor: DARK,
-      overflow: 'linebreak',
-      valign: 'middle',
-    },
-    columnStyles: COL.reduce((acc, w, i) => {
-      acc[i] = { cellWidth: w, halign: i === 1 ? 'left' : i === 0 ? 'center' : 'right', textColor: i === 5 ? DARK : undefined, fontStyle: i === 5 ? 'bold' : undefined }
-      return acc
-    }, {}),
-    rowPageBreak: 'avoid',
-    showHead: 'never',
-  })
-}
-
-function drawTable(doc, font, state, rows, reservedEnd) {
-  state.y = drawTableHeaderRow(doc, font, state.y, Boolean(state.nonGst))
-  if (rows.length === 0) return
-  const heights = rows.map((row) => rowHeight(doc, font, row))
-  let index = 0
-  while (index < rows.length) {
-    let available = BOTTOM - state.y
-    let usedAll = 0
-    let allFit = true
-    for (let k = index; k < rows.length; k += 1) {
-      usedAll += heights[k]
-      if (usedAll > available) { allFit = false; break }
-    }
-    if (allFit && usedAll + reservedEnd <= available) {
-      available = available - reservedEnd
-    }
-    const slice = []
-    let used = 0
-    while (index < rows.length) {
-      if (used + heights[index] > available && slice.length > 0) break
-      slice.push(rows[index])
-      used += heights[index]
-      index += 1
-    }
-    if (slice.length === 0) {
-      slice.push(rows[index])
-      used += heights[index]
-      index += 1
-    }
-    drawTableSlice(doc, font, slice, state.y)
-    state.y = doc.lastAutoTable.finalY
-    if (index < rows.length) {
-      doc.addPage()
-      state.y = drawSlimHeader(doc, font, state.businessName, state.lineText)
-      state.y = drawTableHeaderRow(doc, font, state.y, Boolean(state.nonGst))
-    }
-  }
-  state.y += 4
 }
 
 const ROW_H = 4.6
@@ -621,7 +472,7 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
     const lastLine = lines[lines.length - 1]
     const lastY = firstY + blockH
     const sw = doc.getTextWidth(lastLine)
-    doc.setDrawColor(...GREEN)
+    doc.setDrawColor(...BLUE)
     doc.setLineWidth(0.6)
     doc.line(cx + sloganW / 2 - sw / 2, lastY + 1.5, cx + sloganW / 2 + sw / 2, lastY + 1.5)
     doc.setTextColor(0, 0, 0)
@@ -631,60 +482,6 @@ function drawStrip(doc, font, y, reviewImage, mapsImage, slogan) {
     drawQrCard(doc, font, cx, y, cardW, cardH, mapsImage, 'Find Our Location')
   }
   return cardH
-}
-
-function categoryItems(doc, font, source, policies) {
-  const showAll = Boolean(policies && policies.showCategorySubtotals)
-  const spares = round2(source.sparesSubtotal)
-  const labour = round2(source.labourSubtotal)
-  const mach = round2(source.machineriesSubtotal)
-  const tink = round2(source.tinkeringSubtotal)
-  const paint = round2(source.paintingSubtotal)
-  const items = [
-    ['Spare Parts', spares],
-    ['Labour', labour],
-    ['Machinery', mach],
-  ]
-  if (showAll || tink !== 0) items.push(['Tinkering', tink])
-  if (showAll || paint !== 0) items.push(['Painting', paint])
-  return { items, visible: showAll || items.some(([, value]) => value !== 0) }
-}
-
-function ofWhichVisible(invoice, policies) {
-  return categoryItems(null, null, invoice || {}, policies).visible
-}
-
-// One row for the three old categories, two rows when Tinkering/Painting are
-// shown too, so long labels never run off the page.
-function drawOfWhichStrip(doc, font, x, y, width, source, policies) {
-  const { items, visible } = categoryItems(doc, font, source || {}, policies)
-  if (!visible) return 0
-  const twoRows = items.length > 3
-  const h = twoRows ? 12 : 8
-  doc.setFillColor(255, 255, 255)
-  doc.setDrawColor(...LINE)
-  doc.setLineWidth(0.4)
-  doc.roundedRect(x, y, width, h, 1.5, 1.5, 'FD')
-  doc.setFont(font, 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(...DARK)
-  doc.text('Of which:', x + 3, y + 5.6)
-  const rows = twoRows ? [items.slice(0, 3), items.slice(3)] : [items]
-  rows.forEach((row, ri) => {
-    const baseY = y + 5.6 + ri * 5.2
-    let cx = x + 24
-    row.forEach(([label, value]) => {
-      doc.setFont(font, 'bold')
-      doc.setTextColor(...DARK)
-      doc.text(`${label}:`, cx, baseY)
-      cx += doc.getTextWidth(`${label}:`) + 1.5
-      doc.text(`${rupee} ${numberText(value)}`, cx, baseY)
-      cx += doc.getTextWidth(`${rupee} ${numberText(value)}`) + 8
-    })
-  })
-  doc.setFont(font, 'normal')
-  doc.setTextColor(0, 0, 0)
-  return h
 }
 
 function drawContactBar(doc, font, businessName, profile) {
@@ -722,26 +519,6 @@ function drawFooters(doc, font, businessName, docNo) {
   }
 }
 
-async function makeQr(text) {
-  if (!text) return ''
-  try {
-    return await makeQrDataUrl(text, 240)
-  } catch {
-    return ''
-  }
-}
-
-// QR codes to draw on an invoice or receipt PDF. The UPI QR shows only when a
-// balance is left (see config/businessDefaults.js). Pure and unit-tested.
-export function invoiceQrFlags(qrConfig, balance) {
-  const cfg = qrConfig || {}
-  return {
-    upi: Boolean(cfg.upi) && Number(balance) > 0,
-    review: Boolean(cfg.review),
-    maps: Boolean(cfg.maps),
-  }
-}
-
 async function loadQrImages(qrConfig, payment, links, upiNote, upiAmount) {
   const qr = invoiceQrFlags(qrConfig, upiAmount)
   const upiUri = qr.upi
@@ -750,9 +527,9 @@ async function loadQrImages(qrConfig, payment, links, upiNote, upiAmount) {
   const reviewUrl = qr.review ? cleanQrUrl(links.reviewUrl) : ''
   const mapsUrl = qr.maps ? cleanQrUrl(links.mapsUrl) : ''
   const [upiImage, reviewImage, mapsImage] = await Promise.all([
-    makeQr(upiUri),
-    makeQr(reviewUrl),
-    makeQr(mapsUrl),
+    makeQr(upiUri, 240),
+    makeQr(reviewUrl, 240),
+    makeQr(mapsUrl, 240),
   ])
   return { upiImage, reviewImage, mapsImage }
 }
@@ -790,131 +567,6 @@ function detailsFor(invoice, customer, vehicle) {
       ],
     },
   }
-}
-
-// ----- Invoice PDF -----
-
-export async function generateInvoicePdf(invoice, settings, customer, vehicle) {
-  const inv = invoice || {}
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
-  const font = await loadFont(doc)
-
-  const profile = (settings && settings.profile) || {}
-  const policies = (settings && settings.policies) || {}
-  const payment = (settings && settings.payment) || {}
-  const links = (settings && settings.links) || {}
-  const businessName = profile.businessName || 'JMS CAR SERVICE'
-  const documentSettings = (settings && settings.documents && settings.documents.invoice) || {}
-  const qrConfig = documentSettings.qr || {}
-
-  const balance = invoiceBalanceOf(inv)
-  const { upiImage, reviewImage, mapsImage } = await loadQrImages(qrConfig, payment, links, inv.invoiceNo, balance)
-
-  const details = detailsFor(inv, customer, vehicle)
-  const rows = buildPdfRows(inv)
-  DENSITY = rows.length > 30 ? 'compact' : 'normal'
-  LAYOUT = computeLayout(inv)
-  COL = LAYOUT.cols
-  const summary = buildInvoicePdfSummary(inv)
-  // Terms come from the invoice copy only. A saved invoice never picks up later
-  // policy changes; new invoices copy the saved terms when they are created.
-  const termsText = String(inv.terms || '').trim()
-  const slogan = String(policies.invoiceFooterMessage || policies.footerSlogan || 'Drive Safe... Always!').trim()
-
-  const nonGst = inv.billType === 'non_gst'
-  const state = {
-    y: 0,
-    businessName,
-    nonGst,
-    lineText: [inv.invoiceNo, details.customerName, details.vehicleReg].filter(Boolean).join('  \u00b7  '),
-  }
-
-  const summaryH = summary.body.length * ROW_H + BAND_H + summary.extra.length * ROW_H
-  const showUpi = Boolean(upiImage)
-  const showStrip = Boolean(reviewImage || mapsImage || slogan)
-  const showOfWhich = ofWhichVisible(inv, policies)
-  const termsH = termsHeight(doc, font, termsText, CONTENT_W, true)
-  const ofWhichH = showOfWhich ? (categoryItems(null, null, inv, policies).items.length > 3 ? 7 : 5) : 0
-  const stripH = showStrip ? 14 : 0
-  const endBlockH = 46 + (showOfWhich ? 3 + ofWhichH : 0) + 4
-  const reservedEnd = Math.min(120, Math.max(summaryH + 12, endBlockH))
-
-  const header = await drawHeader(doc, settings, nonGst ? 'nongst-invoice' : 'invoice')
-  state.y = header.bottomY
-  const titleLabels = [
-    ['Invoice No.', inv.invoiceNo || '\u2014'],
-    ['Date', formatDate(inv.date) || '\u2014'],
-    ['Status', invoiceStatusLabel(inv.status || 'unpaid')],
-  ]
-  if (nonGst) titleLabels.push(['Bill type', 'Non-GST'])
-  state.y = drawTitleBar(doc, font, state.y, nonGst ? 'INVOICE' : 'TAX INVOICE', titleLabels)
-  state.y = drawDetailsCards(doc, font, state.y, details.left, details.right)
-  drawTable(doc, font, state, rows, reservedEnd)
-
-  // Unified final footer: 3 zones across the page width.
-  const zone1W = 64
-  const zone2W = 68
-  const zone3W = 64
-  const zone1X = M
-  const zone2X = M + zone1W
-  const zone3X = M + zone1W + zone2W
-  const qrCardH = 24
-  const footerH = Math.max(termsH > 0 ? termsH : 0, qrCardH, summaryH)
-  let y = state.y
-  const ensure = (needed) => {
-    if (y + needed > BOTTOM) {
-      doc.addPage()
-      state.y = drawSlimHeader(doc, font, businessName, state.lineText)
-      y = state.y
-    }
-  }
-  if (showOfWhich) {
-    const stripH = categoryItems(null, null, inv, policies).items.length > 3 ? 7 : 5
-    ensure(2.5 + stripH)
-    y += 2.5
-    drawOfWhichStrip(doc, font, M, y, CONTENT_W, inv, policies)
-    y += stripH + 2
-  }
-  ensure(footerH + 2)
-  const footerY = y
-  // Zone 1: Terms & Conditions.
-  if (termsH > 0) {
-    drawTerms(doc, font, zone1X, footerY, zone1W, termsText, 'Terms & Conditions', true)
-  }
-  // Zone 2: Payment & Review QR cards side by side.
-  if (showUpi) {
-    drawUpiCard(doc, font, zone2X, footerY, 42, UPI_H, upiImage, payment.upiId, balance)
-  }
-  if (showStrip && reviewImage) {
-    drawQrCard(doc, font, zone2X + 44, footerY, 24, qrCardH, reviewImage, 'Rate Us on Google')
-  } else if (showStrip && mapsImage) {
-    drawQrCard(doc, font, zone2X + 44, footerY, 24, qrCardH, mapsImage, 'Find Our Location')
-  }
-  // Zone 3: Totals + amount in words + signature.
-  drawSummaryPanel(doc, font, zone3X, footerY, zone3W, summary.body, summary.grand, summary.extra)
-  let ty = footerY + summaryH + 2
-  if (inv.grandTotal) {
-    doc.setFont(font, 'italic')
-    doc.setFontSize(6.5)
-    doc.setTextColor(...MUTED)
-    doc.text(fitOneLine(doc, amountInWords(round2(inv.grandTotal)), zone3W), zone3X, ty)
-    doc.setTextColor(0, 0, 0)
-    ty += 4
-  }
-  doc.setDrawColor(...LINE)
-  doc.setLineWidth(0.3)
-  doc.line(zone3X + 6, ty + 6, zone3X + zone3W - 2, ty + 6)
-  doc.setFont(font, 'normal')
-  doc.setFontSize(6.5)
-  doc.setTextColor(...SLATE)
-  doc.text('For JMS CAR SERVICE - Authorized Signatory', zone3X + zone3W - 2, ty + 10, { align: 'right' })
-  doc.setTextColor(0, 0, 0)
-  y = footerY + footerH + 2
-  state.y = y
-
-  drawContactBar(doc, font, businessName, profile)
-  drawFooters(doc, font, businessName, inv.invoiceNo || 'Invoice')
-  return doc.output('blob')
 }
 
 // ----- Payment receipt PDF -----

@@ -311,12 +311,15 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'jobCardNo', 'mechanic', 'nextService', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
           'tinkeringSubtotal', 'paintingSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
+        && (!request.resource.data.keys().hasAny(['jobCardNo']) || isOptionalText(request.resource.data.jobCardNo, 40))
+        && (!request.resource.data.keys().hasAny(['mechanic']) || isOptionalText(request.resource.data.mechanic, 80))
+        && (!request.resource.data.keys().hasAny(['nextService']) || isOptionalText(request.resource.data.nextService, 40))
         && isText(request.resource.data.estimateNo, 40)
         && (!request.resource.data.keys().hasAny(['documentType']) || request.resource.data.documentType in ['estimate', 'quotation'])
         && request.resource.data.customerId is string
@@ -355,12 +358,15 @@ service cloud.firestore {
         && request.resource.data is map
         && request.resource.data.keys().hasOnly([
           'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
-          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
+          'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'jobCardNo', 'mechanic', 'nextService', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
           'tinkeringSubtotal', 'paintingSubtotal', 'terms',
           'status', 'version', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
+        && (!request.resource.data.keys().hasAny(['jobCardNo']) || isOptionalText(request.resource.data.jobCardNo, 40))
+        && (!request.resource.data.keys().hasAny(['mechanic']) || isOptionalText(request.resource.data.mechanic, 80))
+        && (!request.resource.data.keys().hasAny(['nextService']) || isOptionalText(request.resource.data.nextService, 40))
         && isText(request.resource.data.estimateNo, 40)
         && (!request.resource.data.keys().hasAny(['documentType']) || request.resource.data.documentType in ['estimate', 'quotation'])
         && (
@@ -532,7 +538,7 @@ service cloud.firestore {
       return data is map
         && data.keys().hasOnly([
           'invoiceNo', 'customerId', 'customerName', 'customerNameLower',
-          'customerGstin', 'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
+          'customerGstin', 'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'jobCardNo', 'mechanic', 'nextService', 'items',
           'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
           'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal',
           'tinkeringSubtotal', 'paintingSubtotal', 'terms',
@@ -557,6 +563,9 @@ service cloud.firestore {
         && isText(data.customerName, 120)
         && isLowerOf(data.customerNameLower, data.customerName, 120)
         && (!data.keys().hasAny(['customerGstin']) || isOptionalText(data.customerGstin, 20))
+        && (!data.keys().hasAny(['jobCardNo']) || isOptionalText(data.jobCardNo, 40))
+        && (!data.keys().hasAny(['mechanic']) || isOptionalText(data.mechanic, 80))
+        && (!data.keys().hasAny(['nextService']) || isOptionalText(data.nextService, 40))
         && data.vehicleId is string
         && data.vehicleId.size() > 0
         && data.vehicleId.size() <= 128

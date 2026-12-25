@@ -16,6 +16,9 @@ const EMPTY_ESTIMATE = {
   vehicleId: '',
   vehicleRegNo: '',
   odometer: '',
+  jobCardNo: '',
+  mechanic: '',
+  nextService: '',
   date: new Date().toISOString().slice(0, 10),
   validTill: '',
   items: [{ heading: '', lines: [{ description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }] }],
@@ -33,6 +36,7 @@ export default function EstimateNewPage() {
   const [presetCustomer, setPresetCustomer] = useState(null)
   const [presetVehicle, setPresetVehicle] = useState(null)
   const [presetOdometer, setPresetOdometer] = useState('')
+  const [presetJobCardNo, setPresetJobCardNo] = useState('')
   const [loading, setLoading] = useState(Boolean(customerIdParam || vehicleIdParam || jobCardIdParam))
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -47,12 +51,14 @@ export default function EstimateNewPage() {
         let customer = null
         let vehicle = null
         let odometer = ''
+        let jobCardNo = ''
         if (jobCardIdParam) {
           const jobCard = await getJobCard(jobCardIdParam)
           if (!jobCard) throw new Error('not-found')
           if (jobCard.vehicleId) vehicle = await getVehicle(jobCard.vehicleId)
           if (jobCard.customerId) customer = await getCustomer(jobCard.customerId)
           if (jobCard.odometer !== null && jobCard.odometer !== undefined) odometer = String(jobCard.odometer)
+          jobCardNo = jobCard.jobCardNo || ''
         } else if (vehicleIdParam) {
           vehicle = await getVehicle(vehicleIdParam)
           if (!vehicle) throw new Error('not-found')
@@ -65,6 +71,7 @@ export default function EstimateNewPage() {
         setPresetCustomer(customer)
         setPresetVehicle(vehicle)
         setPresetOdometer(odometer)
+        setPresetJobCardNo(jobCardNo)
         setLoading(false)
       } catch (err) {
         if (!active) return
@@ -92,6 +99,7 @@ export default function EstimateNewPage() {
     vehicleId: presetVehicle ? presetVehicle.id : '',
     vehicleRegNo: presetVehicle ? presetVehicle.regNo : '',
     odometer: presetOdometer,
+    jobCardNo: presetJobCardNo,
   }
   const fromJob = Boolean(jobCardIdParam)
   return <EstimateForm initial={initial} presetCustomer={presetCustomer} presetVehicle={presetVehicle} lockCustomer={Boolean(presetCustomer && (customerIdParam || fromJob))} lockVehicle={Boolean(presetVehicle && (vehicleIdParam || fromJob))} />

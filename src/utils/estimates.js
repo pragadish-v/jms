@@ -59,6 +59,9 @@ export function normalizeEstimateInput(input) {
   const dateText = str(source.date).trim()
   const validTillText = str(source.validTill).trim()
   const odometerText = str(source.odometer).trim()
+  const jobCardNo = str(source.jobCardNo).trim()
+  const mechanic = str(source.mechanic).trim()
+  const nextService = str(source.nextService).trim()
   const items = Array.isArray(source.items) ? source.items.map(normalizeEstimateGroup) : []
   return {
     customerId: str(source.customerId).trim(),
@@ -69,6 +72,9 @@ export function normalizeEstimateInput(input) {
     date: dateText,
     validTill: validTillText,
     odometer: odometerText === '' ? null : Number(odometerText),
+    jobCardNo,
+    mechanic,
+    nextService,
     items,
     discount: discountText === '' ? 0 : Number(discountText),
     terms,
@@ -133,6 +139,9 @@ export function validateEstimate(estimate) {
     if (!Number.isFinite(o) || !Number.isInteger(o) || o < 0 || o > 999999) errors.odometer = 'jobs.invalid.odometer'
   }
   if (str(e.terms).trim().length > 4000) errors.terms = 'records.invalid.tooLong'
+  if (str(e.jobCardNo).trim().length > 40) errors.jobCardNo = 'records.invalid.tooLong'
+  if (str(e.mechanic).trim().length > 80) errors.mechanic = 'records.invalid.tooLong'
+  if (str(e.nextService).trim().length > 40) errors.nextService = 'records.invalid.tooLong'
   return errors
 }
 

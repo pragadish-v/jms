@@ -46,6 +46,9 @@ const EMPTY_ESTIMATE = {
   vehicleId: '',
   vehicleRegNo: '',
   odometer: '',
+  jobCardNo: '',
+  mechanic: '',
+  nextService: '',
   date: new Date().toISOString().slice(0, 10),
   validTill: '',
   items: [{ ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }],
@@ -72,6 +75,11 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
   const { showToast } = useToast()
   const { settings } = useSettings()
   const navigate = useNavigate()
+  const defaultHsn = (category) => {
+    const tax = (settings && settings.tax) || {}
+    const isSpares = String(category || '').toLowerCase() === 'spares'
+    return String((isSpares ? tax.hsnGoods : tax.sacServices) || '').trim()
+  }
 
   const cancelTo = isEdit ? `/estimates/${estimateId}` : '/estimates'
 
@@ -150,7 +158,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
     })
   }
   const addGroup = () => {
-    setValues((c) => ({ ...c, items: [...(c.items || []), { heading: '', lines: [{ ...EMPTY_LINE }] }] }))
+    setValues((c) => ({ ...c, items: [...(c.items || []), { heading: '', lines: [{ ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] }] }))
   }
   const removeGroup = (gi) => {
     setValues((c) => {
@@ -161,7 +169,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
   const addLine = (gi) => {
     setValues((c) => {
       const groups = [...(c.items || [])]
-      groups[gi] = { ...groups[gi], lines: [...(groups[gi].lines || []), { ...EMPTY_LINE }] }
+      groups[gi] = { ...groups[gi], lines: [...(groups[gi].lines || []), { ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] }
       return { ...c, items: groups }
     })
   }
@@ -249,7 +257,14 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
       id={id}
       aria-label={t('estimates.form.category')}
       value={line.category || 'labour'}
-      onChange={(event) => updateLine(gi, li, { category: event.target.value, gstPercent: defaultGstPercent(event.target.value) })}
+      onChange={(event) => {
+        const category = event.target.value
+        updateLine(gi, li, {
+          category,
+          gstPercent: defaultGstPercent(category),
+          ...(String(line.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(category) }),
+        })
+      }}
       className={inputClass(false)}
     >
       {ESTIMATE_CATEGORIES.map((c) => (
@@ -355,6 +370,18 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
               error={errors.odometer}
             />
           </FormField>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormField label={t('estimates.form.jobCardNo')} htmlFor="est-job-card" error={fieldError(errors, 'jobCardNo')}>
+              <TextInput id="est-job-card" value={values.jobCardNo ?? ''} onChange={set('jobCardNo')} maxLength={40} />
+            </FormField>
+            <FormField label={t('estimates.form.mechanic')} htmlFor="est-mechanic" error={fieldError(errors, 'mechanic')}>
+              <TextInput id="est-mechanic" value={values.mechanic ?? ''} onChange={set('mechanic')} maxLength={80} />
+            </FormField>
+            <FormField label={t('estimates.form.nextService')} htmlFor="est-next-service" error={fieldError(errors, 'nextService')}>
+              <TextInput id="est-next-service" value={values.nextService ?? ''} onChange={set('nextService')} maxLength={40} />
+            </FormField>
+          </div>
         </div>
 
         {/* Items */}
@@ -432,6 +459,16 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                           </FormField>
                           <FormField label={t('estimates.form.category')} htmlFor={`m-est-cat-${gi}-${li}`}>
                             {categorySelect(gi, li, line, `m-est-cat-${gi}-${li}`)}
+                          </FormField>
+                          <FormField label="HSN/SAC" htmlFor={`m-est-hsn-${gi}-${li}`}>
+                            <input
+                              id={`m-est-hsn-${gi}-${li}`}
+                              type="text"
+                              value={line.hsnSac ?? ''}
+                              onChange={(e) => updateLine(gi, li, { hsnSac: e.target.value })}
+                              className={inputClass(false)}
+                              maxLength={20}
+                            />
                           </FormField>
                           <div className="grid grid-cols-2 gap-3">
                             <div className="min-w-0">

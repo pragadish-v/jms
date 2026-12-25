@@ -23,7 +23,7 @@ export function isNonGstAllowed(settings) {
 // src/services/firebase/invoices.js and the firestore.rules invoice section.
 export const INVOICE_FIELDS = [
   'invoiceNo', 'customerId', 'customerName', 'customerNameLower', 'customerGstin',
-  'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'items',
+  'vehicleId', 'vehicleRegNo', 'date', 'odometer', 'jobCardNo', 'mechanic', 'nextService', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
   'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'tinkeringSubtotal', 'paintingSubtotal', 'terms', 'taxTreatment', 'billType',
   'status', 'paidAmount', 'balance', 'version',
@@ -38,6 +38,9 @@ export function normalizeInvoiceInput(input) {
   const discountText = str(source.discount).trim()
   const dateText = str(source.date).trim()
   const odometerText = str(source.odometer).trim()
+  const jobCardNo = str(source.jobCardNo).trim()
+  const mechanic = str(source.mechanic).trim()
+  const nextService = str(source.nextService).trim()
   const items = Array.isArray(source.items) ? source.items.map((g) => ({
     heading: normalizeName(g && g.heading),
     lines: Array.isArray(g && g.lines) ? g.lines.map((l) => {
@@ -69,6 +72,9 @@ export function normalizeInvoiceInput(input) {
     vehicleRegNo: normalizeRegNo(source.vehicleRegNo),
     date: dateText,
     odometer: odometerText === '' ? null : Number(odometerText),
+    jobCardNo,
+    mechanic,
+    nextService,
     items,
     discount: discountText === '' ? 0 : Number(discountText),
     terms,
@@ -135,6 +141,9 @@ export function validateInvoice(invoice, settings) {
     if (!Number.isFinite(o) || !Number.isInteger(o) || o < 0 || o > 999999) errors.odometer = 'jobs.invalid.odometer'
   }
   if (str(i.terms).trim().length > 4000) errors.terms = 'records.invalid.tooLong'
+  if (str(i.jobCardNo).trim().length > 40) errors.jobCardNo = 'records.invalid.tooLong'
+  if (str(i.mechanic).trim().length > 80) errors.mechanic = 'records.invalid.tooLong'
+  if (str(i.nextService).trim().length > 40) errors.nextService = 'records.invalid.tooLong'
   const treatment = str(i.taxTreatment).trim()
   if (treatment && treatment !== 'cgst_sgst' && treatment !== 'igst') {
     errors.taxTreatment = 'invoices.invalid.taxTreatment'

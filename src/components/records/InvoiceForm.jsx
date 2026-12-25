@@ -43,6 +43,9 @@ const EMPTY_INVOICE = {
   vehicleId: '',
   vehicleRegNo: '',
   odometer: '',
+  jobCardNo: '',
+  mechanic: '',
+  nextService: '',
   date: new Date().toISOString().slice(0, 10),
   items: [{ ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }],
   discount: '',
@@ -422,6 +425,17 @@ export default function InvoiceForm({ initial, presetCustomer = null, presetVehi
               <option value="igst">{t('settings.tax.treatment.igst')}</option>
             </select>
           </FormField>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormField label={t('invoices.form.jobCardNo')} htmlFor="inv-job-card" error={fieldError(errors, 'jobCardNo')}>
+              <TextInput id="inv-job-card" value={values.jobCardNo ?? ''} onChange={set('jobCardNo')} maxLength={40} />
+            </FormField>
+            <FormField label={t('invoices.form.mechanic')} htmlFor="inv-mechanic" error={fieldError(errors, 'mechanic')}>
+              <TextInput id="inv-mechanic" value={values.mechanic ?? ''} onChange={set('mechanic')} maxLength={80} />
+            </FormField>
+            <FormField label={t('invoices.form.nextService')} htmlFor="inv-next-service" error={fieldError(errors, 'nextService')}>
+              <TextInput id="inv-next-service" value={values.nextService ?? ''} onChange={set('nextService')} maxLength={40} />
+            </FormField>
+          </div>
           <FormField label={t('invoices.form.terms')} htmlFor="inv-terms" error={fieldError(errors, 'terms')}>
             <TextArea id="inv-terms" value={values.terms} onChange={set('terms')} rows={3} maxLength={4000} />
           </FormField>

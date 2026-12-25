@@ -17,6 +17,7 @@ function normalizeProfile(draft) {
       tradeName: clean(p.tradeName),
       contactPerson: clean(p.contactPerson),
       designation: clean(p.designation),
+      signatoryName: clean(p.signatoryName),
       address: clean(p.address),
       phone: normalizeMobile(p.phone),
       email: clean(p.email),
@@ -102,6 +103,15 @@ export default function ProfileTab() {
             id="profile-designation"
             value={p.designation}
             onChange={set('designation')}
+            maxLength={80}
+          />
+        </FormField>
+
+        <FormField label={t('settings.profile.signatoryName')} htmlFor="profile-signatoryName">
+          <TextInput
+            id="profile-signatoryName"
+            value={p.signatoryName || ''}
+            onChange={set('signatoryName')}
             maxLength={80}
           />
         </FormField>

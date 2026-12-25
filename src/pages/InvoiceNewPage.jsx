@@ -6,6 +6,7 @@ import { getVehicle } from '../services/firebase/vehicles.js'
 import { getJobCard } from '../services/firebase/jobCards.js'
 import { getEstimate } from '../services/firebase/estimates.js'
 import { useSettings } from '../contexts/SettingsContext.jsx'
+import { composePolicyTerms } from '../utils/settings.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import InvoiceForm from '../components/records/InvoiceForm.jsx'
 import LoadError from '../components/records/LoadError.jsx'
@@ -20,6 +21,9 @@ const EMPTY_INVOICE = {
   vehicleId: '',
   vehicleRegNo: '',
   odometer: '',
+  jobCardNo: '',
+  mechanic: '',
+  nextService: '',
   date: TODAY,
   items: [{ heading: '', lines: [{ description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }] }],
   discount: '',
@@ -31,7 +35,7 @@ const EMPTY_INVOICE = {
 
 export default function InvoiceNewPage() {
   const { settings, loading: settingsLoading } = useSettings()
-  const defaultTerms = (settings && settings.policies && settings.policies.salesInvoiceTerms) || ''
+  const defaultTerms = composePolicyTerms(settings && settings.policies, 'invoice')
   const [searchParams] = useSearchParams()
   const customerIdParam = (searchParams.get('customer') || '').trim()
   const vehicleIdParam = (searchParams.get('vehicle') || '').trim()
@@ -41,6 +45,9 @@ export default function InvoiceNewPage() {
   const [presetCustomer, setPresetCustomer] = useState(null)
   const [presetVehicle, setPresetVehicle] = useState(null)
   const [presetOdometer, setPresetOdometer] = useState('')
+  const [presetJobCardNo, setPresetJobCardNo] = useState('')
+  const [presetMechanic, setPresetMechanic] = useState('')
+  const [presetNextService, setPresetNextService] = useState('')
   const [presetItems, setPresetItems] = useState(null)
   const [presetTerms, setPresetTerms] = useState('')
   const [presetDiscount, setPresetDiscount] = useState('')
@@ -61,6 +68,9 @@ export default function InvoiceNewPage() {
         let items = null
         let terms = defaultTerms
         let discount = ''
+        let jobCardNo = ''
+        let mechanic = ''
+        let nextService = ''
         if (estimateIdParam) {
           const estimate = await getEstimate(estimateIdParam)
           if (!estimate) throw new Error('not-found')
@@ -70,12 +80,16 @@ export default function InvoiceNewPage() {
           if (Array.isArray(estimate.items) && estimate.items.length > 0) items = estimate.items
           terms = estimate.terms || defaultTerms
           discount = estimate.discount != null ? String(estimate.discount) : ''
+          jobCardNo = estimate.jobCardNo || ''
+          mechanic = estimate.mechanic || ''
+          nextService = estimate.nextService || ''
         } else if (jobCardIdParam) {
           const jobCard = await getJobCard(jobCardIdParam)
           if (!jobCard) throw new Error('not-found')
           if (jobCard.vehicleId) vehicle = await getVehicle(jobCard.vehicleId)
           if (jobCard.customerId) customer = await getCustomer(jobCard.customerId)
           if (jobCard.odometer !== null && jobCard.odometer !== undefined) odometer = String(jobCard.odometer)
+          jobCardNo = jobCard.jobCardNo || ''
         } else if (vehicleIdParam) {
           vehicle = await getVehicle(vehicleIdParam)
           if (!vehicle) throw new Error('not-found')
@@ -88,6 +102,9 @@ export default function InvoiceNewPage() {
         setPresetCustomer(customer)
         setPresetVehicle(vehicle)
         setPresetOdometer(odometer)
+        setPresetJobCardNo(jobCardNo)
+        setPresetMechanic(mechanic)
+        setPresetNextService(nextService)
         setPresetItems(items)
         setPresetTerms(terms)
         setPresetDiscount(discount)
@@ -123,6 +140,9 @@ export default function InvoiceNewPage() {
     vehicleId: presetVehicle ? presetVehicle.id : '',
     vehicleRegNo: presetVehicle ? presetVehicle.regNo : '',
     odometer: presetOdometer,
+    jobCardNo: presetJobCardNo,
+    mechanic: presetMechanic,
+    nextService: presetNextService,
     items: presetItems || EMPTY_INVOICE.items,
     terms: presetTerms,
     discount: presetDiscount,

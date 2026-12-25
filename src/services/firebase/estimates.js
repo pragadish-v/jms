@@ -45,7 +45,7 @@ function fail(code, extra) {
 
 const EDITABLE_FIELDS = [
   'estimateNo', 'documentType', 'customerId', 'customerName', 'customerNameLower',
-  'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'items',
+  'vehicleId', 'vehicleRegNo', 'date', 'validTill', 'odometer', 'jobCardNo', 'mechanic', 'nextService', 'items',
   'subtotal', 'gstByRate', 'totalGst', 'discount', 'roundOff', 'grandTotal',
   'sparesSubtotal', 'labourSubtotal', 'machineriesSubtotal', 'tinkeringSubtotal', 'paintingSubtotal', 'terms', 'status',
 ]
@@ -122,6 +122,9 @@ export async function createEstimate(input, userEmail, settings) {
       date: data.date || new Date().toISOString().slice(0, 10),
       validTill,
       odometer: data.odometer,
+      jobCardNo: data.jobCardNo,
+      mechanic: data.mechanic,
+      nextService: data.nextService,
       ...totals,
       terms: data.terms,
       status: data.status,
@@ -200,6 +203,9 @@ export async function updateEstimate(estimateId, patch, userEmail, expectedVersi
       date: data.date || current.date,
       validTill,
       odometer: data.odometer,
+      jobCardNo: data.jobCardNo,
+      mechanic: data.mechanic,
+      nextService: data.nextService,
       ...totals,
       terms: data.terms,
       status: data.status,
