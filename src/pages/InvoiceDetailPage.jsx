@@ -20,12 +20,13 @@ import { invoiceBalance } from '../utils/customerVehicle.js'
 import { invoiceStatusLabel, invoiceTaxRows, INVOICE_STATUSES } from '../utils/invoices.js'
 import { formatDate, formatCurrency } from '../utils/format.js'
 import { buildWhatsAppUrl, buildInvoiceMessage, buildReceiptMessage } from '../utils/share.js'
+import { businessDate } from '../utils/format.js'
 import { FormField, InfoNote, inputClass } from '../components/settings/Fields.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
 import { t } from '../i18n/index.js'
 
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = businessDate()
 const PRIMARY =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand-800 px-5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50'
 const SECONDARY =

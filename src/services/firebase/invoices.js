@@ -18,7 +18,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
-import { financialYearShort, localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
+import { businessDate, financialYearShort, localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { findRecordsByVehicleTerm } from './vehicles.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
 import { documentNumbering } from '../../utils/settings.js'
@@ -54,7 +54,9 @@ function fail(code, extra) {
 
 const PAGE = 20
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100
-const today = () => new Date().toISOString().slice(0, 10)
+// Default date for a new payment or credit note: India local date.
+// Never the UTC date: between 00:00 and 05:30 IST the UTC day is earlier.
+const today = () => businessDate()
 
 export const PAYMENT_METHODS = ['cash', 'upi', 'card', 'bank', 'cheque', 'other']
 

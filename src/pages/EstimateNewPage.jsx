@@ -5,6 +5,7 @@ import { getCustomer } from '../services/firebase/customers.js'
 import { getVehicle } from '../services/firebase/vehicles.js'
 import { getJobCard } from '../services/firebase/jobCards.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
+import { businessDate } from '../utils/format.js'
 import EstimateForm from '../components/records/EstimateForm.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
@@ -19,7 +20,7 @@ const EMPTY_ESTIMATE = {
   jobCardNo: '',
   mechanic: '',
   nextService: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: businessDate(),
   validTill: '',
   items: [{ heading: '', lines: [{ description: '', category: 'labour', qty: '1', rate: '', gstPercent: '', priceMode: 'priced' }] }],
   discount: '',

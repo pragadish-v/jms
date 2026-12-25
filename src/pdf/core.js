@@ -19,6 +19,7 @@ import { formatDate, formatIndianNumber, amountInWords } from '../utils/format.j
 import { invoiceStatusLabel } from '../utils/invoices.js'
 import { estimateStatusLabel, isNoChargeLine } from '../utils/estimates.js'
 import { loadFont, imageAspect, makeQr } from './primitives.js'
+import { itemClassification } from '../utils/hsn.js'
 
 export const PAGE_W = 210
 export const PAGE_H = 297
@@ -122,11 +123,16 @@ export function buildPdfRows(record) {
       const rate = noCharge ? 'Incl.' : hasRate ? numberText(line.rate) : ''
       const categoryCell = (cat) => (key === cat ? (noCharge ? 'Incl.' : amount) : '')
       const rawHsn = String((line && (line.hsnSac || line.hsn)) || '').trim()
+      // The label follows the item category, not the saved text. So a saved
+      // "SAC 8708" or a spare-part line that only carries a code prints the
+      // right prefix. The code value itself is never changed.
+      const classification = itemClassification(line && line.category)
+      const codeLabel = classification === 'goods' ? 'HSN' : 'SAC'
       const hsnLabel = nonGst || noCharge || !rawHsn
         ? ''
         : /^(hsn|sac)\b/i.test(rawHsn)
           ? rawHsn
-          : `${key === 'spares' ? 'HSN' : 'SAC'} ${rawHsn}`
+          : `${codeLabel} ${rawHsn}`
       rows.push({
         type: 'line',
         lineNo,

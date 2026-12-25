@@ -788,6 +788,51 @@ test('Column layout keeps amount columns compact and gives the description the r
   assert.equal(Math.round(tp.defs.reduce((s, c) => s + c.width, 0) * 100) / 100, CONTENT_W)
 })
 
+test('GST invoice: a machineries part prints HSN and a labour line prints SAC', async () => {
+  // The audit sample 07 case. The machineries line is a part, so its HSN
+  // code 8708 must print as HSN. Labour is a service, so 998714 prints as SAC.
+  const invoice = makeInvoice({
+    items: [
+      { heading: 'ADDITIONAL WORKS', lines: [
+        { description: 'Wheel bearing', category: 'machineries', qty: 1, rate: 2100, amount: 2100, gstPercent: 18, hsnSac: '8708', priceMode: 'priced' },
+        { description: 'Coolant flush', category: 'labour', qty: 1, rate: 900, amount: 900, gstPercent: 18, hsnSac: '998714', priceMode: 'priced' },
+      ] },
+    ],
+    terms: 'Payment due on delivery.',
+  })
+  const { debug } = await renderInvoice(invoice)
+  const lines = debug.rows.filter((r) => r.type === 'line')
+  assert.deepEqual(lines.map((row) => row.hsnLabel), ['HSN 8708', 'SAC 998714'])
+  // The saved row data keeps its own code; only the printed label changes.
+  assert.deepEqual(lines.map((row) => row.hsn), ['8708', '998714'])
+  assertLayout(debug, 'gst-machineries-part')
+})
+
+test('Non-GST estimate and quotation keep the no-code column and stay on one page', async () => {
+  // The non-GST path must not print HSN/SAC even when a code is saved.
+  const nonGst = makeInvoice({
+    billType: 'non_gst',
+    items: [{ heading: '', lines: [
+      { description: 'Wheel bearing', category: 'machineries', qty: 1, rate: 2100, amount: 2100, gstPercent: 18, hsnSac: '8708', priceMode: 'priced' },
+    ] }],
+    terms: 'Non-GST work.',
+  })
+  const gst = makeInvoice({
+    items: [{ heading: '', lines: [
+      { description: 'Wheel bearing', category: 'machineries', qty: 1, rate: 2100, amount: 2100, gstPercent: 18, hsnSac: '8708', priceMode: 'priced' },
+    ] }],
+    terms: 'Payment due on delivery.',
+  })
+  const ng = await renderInvoice(nonGst)
+  const g = await renderInvoice(gst)
+  const ngLines = ng.debug.rows.filter((r) => r.type === 'line')
+  const gLines = g.debug.rows.filter((r) => r.type === 'line')
+  assert.equal(ngLines[0].hsnLabel, '')
+  assert.equal(gLines[0].hsnLabel, 'HSN 8708')
+  assert.equal(ng.debug.cols.gst, false)
+  assert.equal(g.debug.cols.gst, true)
+})
+
 test('Rows builder: no-charge lines print Incl., empty headings flatten numbering, HSN/SAC prefixes', () => {
   const rec = {
     billType: 'gst',

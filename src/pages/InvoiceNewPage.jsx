@@ -7,13 +7,14 @@ import { getJobCard } from '../services/firebase/jobCards.js'
 import { getEstimate } from '../services/firebase/estimates.js'
 import { useSettings } from '../contexts/SettingsContext.jsx'
 import { composePolicyTerms } from '../utils/settings.js'
+import { businessDate } from '../utils/format.js'
 import { recordErrorMessage } from '../utils/customerVehicle.js'
 import InvoiceForm from '../components/records/InvoiceForm.jsx'
 import LoadError from '../components/records/LoadError.jsx'
 import LoadingCard from '../components/records/LoadingCard.jsx'
 import { t } from '../i18n/index.js'
 
-const TODAY = new Date().toISOString().slice(0, 10)
+const TODAY = businessDate()
 
 const EMPTY_INVOICE = {
   customerId: '',

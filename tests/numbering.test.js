@@ -128,6 +128,83 @@ test('sequential allocations continue the counter without repeats', () => {
   assert.equal(nextFy.number, 'RCP/28-29/0001')
 })
 
+test('a document just after midnight IST uses the new FY, not the UTC day', () => {
+  // 2026-04-01T00:10:00Z is 05:40 IST on 1 Apr 2026. The UTC date is still
+  // 1 Apr, but a UTC-midnight timestamp can also read as 31 Mar in some
+  // timezones. The India date must be 1 Apr and the counter must be 26-27.
+  const indiaDate = '2026-04-01'
+  assert.equal(counterDocumentId('invoice', numbering(), indiaDate), 'invoice_26-27')
+  assert.equal(documentNumbering({ kind: 'invoice', numbering: numbering(), date: indiaDate, counterValue: 0 }).number, 'JMS/26-27/0001')
+  // 2026-03-31T18:30:00Z is 1 Apr 2026 00:00 IST. Its India date is 1 Apr.
+  const instant = new Date('2026-03-31T18:30:00.000Z')
+  const ist = new Date(instant.getTime() + 5.5 * 60 * 60 * 1000)
+  const key = `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`
+  assert.equal(key, '2026-04-01')
+  assert.equal(counterDocumentId('invoice', numbering(), key), 'invoice_26-27')
+})
+
+test('all series keep independent counters on the same date', () => {
+  const date = '2026-07-15'
+  const kinds = ['invoice', 'nonGst', 'creditNote', 'estimate', 'quotation', 'receipt', 'jobCard']
+  const counters = new Map()
+  const numbers = []
+  for (const kind of kinds) {
+    const plan = documentNumbering({ kind, numbering: numbering(), date, counterValue: 0 })
+    counters.set(kind, plan.counterId)
+    numbers.push(plan.number)
+  }
+  // Six distinct FY counters for seven document kinds. Quotations share the
+  // estimate counter in shared mode, which is the existing business rule: one
+  // quotation numbering series. Job cards have their own counter.
+  const distinctCounters = new Set(counters.values())
+  assert.equal(distinctCounters.size, 6, 'six FY counters; quotations share the estimate counter')
+  assert.equal(counters.get('quotation'), counters.get('estimate'))
+  assert.ok(counters.has('jobCard'), 'job cards use their own FY counter')
+  assert.notEqual(counters.get('quotation'), counters.get('invoice'))
+  assert.notEqual(counters.get('quotation'), counters.get('receipt'))
+  // Every series produces a number. In shared mode the quotation number is
+  // the same as the estimate number, because it is the same series; that is
+  // the existing rule, not a duplicate bug. In separate mode it differs.
+  assert.equal(new Set(numbers).size, 6, 'six distinct numbers; quotation shares the estimate number in shared mode')
+  assert.ok(numbers.every((n) => n.includes('/26-27/')), 'every number must use the document date FY')
+  // In separate mode quotations get their own counter too.
+  const separate = { ...numbering(), quotationMode: 'separate' }
+  assert.equal(counterDocumentId('quotation', separate, date), 'quotation_26-27')
+  assert.notEqual(counterDocumentId('quotation', separate, date), counterDocumentId('estimate', separate, date))
+  const separateNumbers = kinds.map((kind) => documentNumbering({ kind, numbering: separate, date, counterValue: 0 }).number)
+  assert.equal(new Set(separateNumbers).size, 7, 'separate mode gives quotations their own number')
+})
+
+test('April 1 starts a fresh series and a historical date uses its own counter', () => {
+  const date = '2027-04-01'
+  assert.equal(counterDocumentId('invoice', numbering(), date), 'invoice_27-28')
+  assert.equal(documentNumbering({ kind: 'invoice', numbering: numbering(), date, counterValue: 0 }).number, 'JMS/27-28/0001')
+  // The same invoice number space before April belongs to the earlier FY.
+  assert.equal(counterDocumentId('invoice', numbering(), '2027-03-31'), 'invoice_26-27')
+  assert.equal(documentNumbering({ kind: 'invoice', numbering: numbering(), date: '2027-03-31', counterValue: 42 }).number, 'JMS/26-27/0043')
+})
+
+test('a new counter starts at the configured number and never reuses an old one', () => {
+  const date = '2026-06-10'
+  const first = documentNumbering({ kind: 'invoice', numbering: numbering(), date, counterValue: 0 })
+  assert.equal(first.serial, numbering().invoiceStart)
+  // A counter that already has a value continues from there, even if the start
+  // number would be smaller.
+  const second = documentNumbering({ kind: 'invoice', numbering: numbering(), date, counterValue: first.serial })
+  assert.equal(second.serial, first.serial + 1)
+  assert.notEqual(second.number, first.number)
+})
+
+test('a failed creation does not move the next allocation in the pure plan', () => {
+  // The plan is read-only: a failed write leaves the stored counter unchanged,
+  // so the retry gets the same serial and the transaction either commits both
+  // writes or neither.
+  const date = '2026-08-01'
+  const plan = documentNumbering({ kind: 'invoice', numbering: numbering(), date, counterValue: 9 })
+  assert.equal(plan.serial, 10)
+  assert.equal(documentNumbering({ kind: 'invoice', numbering: numbering(), date, counterValue: 9 }).number, plan.number)
+})
+
 test('numbering plan does not mutate the settings object', () => {
   const n = numbering()
   const before = JSON.stringify(n)

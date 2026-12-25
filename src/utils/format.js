@@ -87,6 +87,35 @@ export function localDateString(value = new Date()) {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+// India is UTC+05:30 with no daylight saving. The calendar date of a new bill,
+// estimate, payment or credit note must be that date, not the UTC date.
+// Between 00:00 and 05:30 IST the UTC day is still the previous day, so a
+// toISOString().slice(0, 10) default is wrong there.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
+
+// India local calendar date key: YYYY-MM-DD in IST. Pure and deterministic,
+// so tests can fix the input and never depend on the machine timezone.
+export function indiaLocalDateString(value = new Date()) {
+  const date = parseDocumentDate(value)
+  if (!date) return ''
+  const ist = new Date(date.getTime() + IST_OFFSET_MS)
+  const month = String(ist.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(ist.getUTCDate()).padStart(2, '0')
+  return `${ist.getUTCFullYear()}-${month}-${day}`
+}
+
+// India local calendar date, as the date part used in business documents.
+// Default is now. Never shifts a date-only value: a YYYY-MM-DD string is
+// returned unchanged, so historical document dates stay exactly as saved.
+export function businessDate(value = new Date()) {
+  const text = value == null ? '' : String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  return indiaLocalDateString(value instanceof Date ? value : new Date())
+}
+
+// Same as indiaLocalDateString, kept as an alias for existing imports.
+export const localIndiaDateString = indiaLocalDateString
+
 // Financial year label with April start: 18-Dec-2026 -> "2026-27" style short "26-27".
 // A document date in YYYY-MM-DD form is read as a local date.
 export function financialYearShort(value = new Date()) {
@@ -95,6 +124,13 @@ export function financialYearShort(value = new Date()) {
   const startYear = date.getMonth() + 1 >= 4 ? year : year - 1
   const short = (y) => String(y % 100).padStart(2, '0')
   return `${short(startYear)}-${short(startYear + 1)}`
+}
+
+// Financial year of a YYYY-MM-DD date key in India local time. The date text
+// is already the calendar date, so a UTC timestamp cannot shift the year.
+export function financialYearShortFromDateKey(text) {
+  const parsed = parseDocumentDate(text)
+  return financialYearShort(parsed || text)
 }
 
 export function financialYearLong(value = new Date()) {

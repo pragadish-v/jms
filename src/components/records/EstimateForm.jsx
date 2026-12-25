@@ -19,7 +19,7 @@ import {
 } from '../../utils/estimates.js'
 import { addCatalogLine, addPackageGroups } from '../../utils/serviceCatalog.js'
 import { defaultHsnForCategory, nextHsnForCategory } from '../../utils/hsn.js'
-import { formatCurrency } from '../../utils/format.js'
+import { businessDate, formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
 import VehiclePicker from './VehiclePicker.jsx'
 import ServiceCataloguePicker from './ServiceCataloguePicker.jsx'
@@ -50,7 +50,7 @@ const EMPTY_ESTIMATE = {
   jobCardNo: '',
   mechanic: '',
   nextService: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: businessDate(),
   validTill: '',
   items: [{ ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }],
   discount: '',

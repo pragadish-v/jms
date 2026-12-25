@@ -16,7 +16,7 @@ import {
   normalizeInvoiceInput,
   validateInvoice,
 } from '../../utils/invoices.js'
-import { formatCurrency } from '../../utils/format.js'
+import { businessDate, formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
 import VehiclePicker from './VehiclePicker.jsx'
 import BillItemsEditor from './BillItemsEditor.jsx'
@@ -46,7 +46,7 @@ const EMPTY_INVOICE = {
   jobCardNo: '',
   mechanic: '',
   nextService: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: businessDate(),
   items: [{ ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }],
   discount: '',
   terms: '',

@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
-import { localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
+import { businessDate, localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { findRecordsByVehicleTerm } from './vehicles.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
 import { counterDocumentId, documentNumbering } from '../../utils/settings.js'
@@ -106,8 +106,9 @@ export async function createEstimate(input, userEmail, settings) {
 
     // validity days
     const validityDays = Number(resolvedSettings.policies && resolvedSettings.policies.estimateValidityDays) || 7
-    const baseDate = data.date ? new Date(data.date) : new Date()
-    const validTill = data.validTill || new Date(baseDate.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const baseDate = data.date ? new Date(`${data.date}T00:00:00+05:30`) : new Date()
+    // Default valid till is India local, so a day can be missed at UTC midnight.
+    const validTill = data.validTill || businessDate(new Date(baseDate.getTime() + validityDays * 24 * 60 * 60 * 1000))
 
     transaction.set(estimateRef, {
       estimateNo,
@@ -187,8 +188,9 @@ export async function updateEstimate(estimateId, patch, userEmail, expectedVersi
     const totals = computeEstimateTotals(withNames, resolvedSettings)
 
     const validityDays = Number(resolvedSettings.policies && resolvedSettings.policies.estimateValidityDays) || 7
-    const baseDate = data.date ? new Date(data.date) : new Date()
-    const validTill = data.validTill || new Date(baseDate.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const baseDate = data.date ? new Date(`${data.date}T00:00:00+05:30`) : new Date()
+    // Default valid till is India local, so a day can be missed at UTC midnight.
+    const validTill = data.validTill || businessDate(new Date(baseDate.getTime() + validityDays * 24 * 60 * 60 * 1000))
 
     const update = {
       estimateNo: current.estimateNo || data.estimateNo || '',

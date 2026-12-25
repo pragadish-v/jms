@@ -15,7 +15,7 @@ import {
   defaultDocuments,
 } from '../config/businessDefaults.js'
 import { isLegacyDefaultLogo } from '../config/defaultLogo.js'
-import { financialYearShort, normalizeMobile } from './format.js'
+import { financialYearShort, financialYearShortFromDateKey, normalizeMobile } from './format.js'
 import {
   cloneDefaultCatalog,
   cloneDefaultPackages,
@@ -484,18 +484,28 @@ export function resolveNumberingSeries(kind, numbering) {
 // numbering mode is shared.
 export function counterDocumentId(kind, numbering, date) {
   const series = resolveNumberingSeries(kind, numbering)
-  return `${series.counterKey}_${financialYearShort(date || new Date())}`
+  return `${series.counterKey}_${financialYearForDocumentDate(date)}`
+}
+
+// Financial year of a document date in India local time. A document date is a
+// YYYY-MM-DD string, so this is exact and never depends on the server or
+// browser timezone. A Date is converted with its IST calendar day first.
+export function financialYearForDocumentDate(date) {
+  const text = date == null ? '' : String(date).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return financialYearShortFromDateKey(text)
+  return financialYearShort(date == null ? new Date() : date)
 }
 
 // Full numbering plan for one document series on its document date.
-// The financial year comes from the document date (April to March), not the
-// computer clock, so a retrospective document uses its own FY counter. The
-// serial always continues an existing counter and starts at the configured
-// start number when the counter is missing. Old issued numbers never change.
+// The financial year comes from the document date (April to March) in India
+// local time, not the computer clock, so a retrospective document uses its own
+// FY counter. The serial always continues an existing counter and starts at the
+// configured start number when the counter is missing. Old issued numbers never
+// change.
 export function documentNumbering({ kind, numbering, date, counterValue } = {}) {
   const n = numbering || {}
   const series = resolveNumberingSeries(kind, n)
-  const fy = financialYearShort(date || new Date())
+  const fy = financialYearForDocumentDate(date)
   const rawDigits = Number(n.digits)
   const digits = Number.isInteger(rawDigits) && rawDigits >= 3 && rawDigits <= 6 ? rawDigits : 4
   const prefix = str(series.prefix).trim().toUpperCase()
