@@ -686,6 +686,25 @@ export default {
   'settings.backup.resultFailed': 'Failed',
   'settings.backup.failedNote':
     'Some records could not be added. Records that were added are kept. Check the internet connection and the rules, then try again.',
+  'settings.backup.issuesNote':
+    '{count} record(s) in this file will be skipped. Check the reasons below before you restore.',
+  'settings.backup.issueLine': '{collection} · {id} · {reason}',
+  'settings.backup.moreIssues': 'and {count} more',
+  'settings.backup.skippedDetailsTitle': 'Skipped records and reasons',
+  'settings.backup.failureDetailsTitle': 'Failed records',
+  'settings.backup.failureLine': '{collection} · {id} · {stage} · {code}',
+  'settings.backup.stage.create': 'write failed',
+  'settings.backup.stage.counter': 'counter update failed',
+  'settings.backup.stage.payment-summary': 'invoice added but payment details failed',
+  'settings.backup.skip.missingNumber': 'document number is missing',
+  'settings.backup.skip.duplicateNumber': 'duplicate document number',
+  'settings.backup.skip.missingCustomer': 'customer is missing',
+  'settings.backup.skip.missingVehicle': 'vehicle is missing',
+  'settings.backup.skip.missingInvoice': 'invoice is missing',
+  'settings.backup.skip.missingField': 'required field is missing',
+  'settings.backup.skip.invalidCounter': 'counter value is not valid',
+  'settings.backup.skip.invalidSettings': 'this settings record is not allowed',
+  'settings.backup.skip.invalidRecord': 'record is damaged',
   'settings.backup.rulesTitle': 'How restore stays safe',
   'settings.backup.rule1': 'Restore only adds records that are missing. It never changes or deletes existing records.',
   'settings.backup.rule2':
@@ -697,6 +716,10 @@ export default {
   'settings.backup.error.invalidFile': 'This file is not a valid JSON backup.',
   'settings.backup.error.invalidFormat': 'This file is not a JMS CAR SERVICE backup, or its records are damaged.',
   'settings.backup.error.invalidVersion': 'This backup file is from a newer app version. Update the app and try again.',
+  'settings.backup.error.invalidBackup':
+    'This backup file has damaged records. Restore was stopped before any write.',
+  'settings.backup.error.checksum':
+    'Integrity check failed. This backup file is damaged or was changed. Restore was stopped.',
   'settings.backup.error.tooBig': 'This file is too large to restore (over 50 MB).',
   'settings.backup.error.read': 'Could not read this file. Try again.',
   'settings.backup.error.offline': 'You are offline. Connect to the internet and try again.',

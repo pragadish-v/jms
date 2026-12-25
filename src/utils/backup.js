@@ -205,34 +205,230 @@ export function prepareRestoreData(data, userEmail, timestampValue) {
   return out
 }
 
+// Document number field for each archived series. Duplicate numbers are
+// detected inside the backup and against the records already in the cloud.
+export const NUMBER_FIELDS = {
+  invoices: 'invoiceNo',
+  estimates: 'estimateNo',
+  jobCards: 'jobCardNo',
+  payments: 'receiptNo',
+  creditNotes: 'creditNoteNo',
+}
+
+// Parent record each collection needs. A record whose parent is missing from
+// both the backup and the cloud is not written. Old records without the link
+// field stay compatible and are tried normally.
+export const DEPENDENCY_FIELDS = {
+  vehicles: [{ field: 'customerId', collection: 'customers', reason: 'missingCustomer' }],
+  jobCards: [
+    { field: 'customerId', collection: 'customers', reason: 'missingCustomer' },
+    { field: 'vehicleId', collection: 'vehicles', reason: 'missingVehicle' },
+  ],
+  estimates: [
+    { field: 'customerId', collection: 'customers', reason: 'missingCustomer' },
+    { field: 'vehicleId', collection: 'vehicles', reason: 'missingVehicle' },
+  ],
+  invoices: [
+    { field: 'customerId', collection: 'customers', reason: 'missingCustomer' },
+    { field: 'vehicleId', collection: 'vehicles', reason: 'missingVehicle' },
+  ],
+  payments: [{ field: 'invoiceId', collection: 'invoices', reason: 'missingInvoice' }],
+  creditNotes: [{ field: 'invoiceId', collection: 'invoices', reason: 'missingInvoice' }],
+}
+
+// Key text field checked before a record is written.
+const REQUIRED_TEXT_FIELDS = {
+  customers: 'name',
+  vehicles: 'regNo',
+  jobCards: 'jobCardNo',
+  estimates: 'estimateNo',
+  invoices: 'invoiceNo',
+  payments: 'receiptNo',
+  creditNotes: 'creditNoteNo',
+}
+
+function numberText(value) {
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return ''
+}
+
+function isBlank(value) {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
+}
+
+// Validate the backup object before any write starts. Returns { ok, errors }
+// where each error is { code, collection, id }. A hard error stops the restore.
+export function validateBackupStructure(backup) {
+  const errors = []
+  const add = (code, collection = '', id = '') => errors.push({ code, collection, id })
+  if (!isPlainObject(backup)) return { ok: false, errors: [{ code: 'invalidFormat', collection: '', id: '' }] }
+  if (backup.app !== BACKUP_APP || backup.kind !== BACKUP_KIND) add('invalidFormat')
+  if (backup.formatVersion !== BACKUP_FORMAT_VERSION) {
+    add(Number(backup.formatVersion) > BACKUP_FORMAT_VERSION ? 'invalidVersion' : 'invalidFormat')
+  }
+  if (!isPlainObject(backup.collections)) {
+    add('invalidFormat')
+    return { ok: false, errors }
+  }
+  for (const name of EXPORT_COLLECTIONS) {
+    const source = backup.collections[name]
+    if (source === undefined || source === null) continue
+    if (!Array.isArray(source)) {
+      add('invalidFormat', name)
+      continue
+    }
+    const seen = new Set()
+    for (const entry of source) {
+      const id = entry && entry.id
+      if (!isPlainObject(entry) || !isValidDocId(id) || !isPlainObject(entry.data)) {
+        add('invalidRecord', name, typeof id === 'string' ? id : '')
+        continue
+      }
+      if (name === 'settings' && id !== BACKUP_SETTINGS_ID) {
+        add('invalidRecord', name, id)
+        continue
+      }
+      if (seen.has(id)) {
+        add('duplicateId', name, id)
+        continue
+      }
+      seen.add(id)
+    }
+  }
+  return { ok: errors.length === 0, errors }
+}
+
+// Problems inside the backup file that can be seen without the cloud copy:
+// duplicate document numbers, missing document numbers and bad counter values.
+// These records are skipped by planRestore; the preview can show this list.
+export function findBackupIssues(backup) {
+  const issues = []
+  const cols = (backup && backup.collections) || {}
+  for (const name of RESTORE_ORDER) {
+    const source = Array.isArray(cols[name]) ? cols[name] : []
+    if (name === 'counters') {
+      for (const entry of source) {
+        const value = Number(entry && entry.data && entry.data.value)
+        if (!Number.isInteger(value) || value < 1) {
+          issues.push({ collection: name, id: entry.id, reason: 'invalidCounter' })
+        }
+      }
+      continue
+    }
+    if (name === 'settings') {
+      for (const entry of source) {
+        if (!entry || entry.id !== BACKUP_SETTINGS_ID) {
+          issues.push({ collection: name, id: (entry && entry.id) || '', reason: 'invalidSettings' })
+        }
+      }
+      continue
+    }
+    const numberField = NUMBER_FIELDS[name]
+    const textField = REQUIRED_TEXT_FIELDS[name]
+    const seenNumbers = new Set()
+    for (const entry of source) {
+      const data = (entry && entry.data) || {}
+      if (textField && isBlank(data[textField])) {
+        issues.push({ collection: name, id: entry.id, reason: numberField ? 'missingNumber' : 'missingField', detail: textField })
+        continue
+      }
+      if (numberField) {
+        const number = numberText(data[numberField])
+        if (!number) {
+          issues.push({ collection: name, id: entry.id, reason: 'missingNumber', detail: numberField })
+          continue
+        }
+        if (seenNumbers.has(number)) {
+          issues.push({ collection: name, id: entry.id, reason: 'duplicateNumber', detail: number })
+          continue
+        }
+        seenNumbers.add(number)
+      }
+    }
+  }
+  return issues
+}
+
 // Decide what to do with every record in the backup.
 // existingByCollection: { collectionName: { docId: data } } for the cloud copy.
 // Actions: create | raiseCounter | skipExisting | skipImmutable | skipInvalid.
+// skipInvalid items carry a reason: missingNumber | duplicateNumber |
+// missingCustomer | missingVehicle | missingInvoice | missingField |
+// invalidCounter | invalidSettings.
 export function planRestore(backup, existingByCollection = {}) {
   const cols = (backup && backup.collections) || {}
   const existingAll = existingByCollection || {}
   const plan = []
+  const existingOf = (name) => (isPlainObject(existingAll[name]) ? existingAll[name] : {})
+
+  // IDs that already exist or will be created by earlier rows, plus the
+  // document numbers already used in the cloud and in this plan.
+  const available = {}
+  const usedNumbers = {}
+  for (const name of RESTORE_ORDER) {
+    const existing = existingOf(name)
+    available[name] = new Set(Object.keys(existing))
+    usedNumbers[name] = new Map()
+    const numberField = NUMBER_FIELDS[name]
+    if (numberField) {
+      for (const [id, data] of Object.entries(existing)) {
+        const number = numberText(data && data[numberField])
+        if (number && !usedNumbers[name].has(number)) usedNumbers[name].set(number, id)
+      }
+    }
+  }
 
   for (const name of RESTORE_ORDER) {
     const source = Array.isArray(cols[name]) ? cols[name] : []
-    const existingRaw = existingAll[name]
-    const existing = isPlainObject(existingRaw) ? existingRaw : {}
+    const existing = existingOf(name)
+    const numberField = NUMBER_FIELDS[name]
+    const textField = REQUIRED_TEXT_FIELDS[name]
+    const skip = (id, reason, detail) => ({ id, action: 'skipInvalid', reason, ...(detail ? { detail } : {}) })
     const items = source.map((entry) => {
-      const exists = Object.prototype.hasOwnProperty.call(existing, entry.id)
+      const id = entry.id
+      const data = entry.data || {}
+      const exists = Object.prototype.hasOwnProperty.call(existing, id)
+
       if (name === 'counters') {
-        const value = Number(entry.data && entry.data.value)
-        if (!Number.isInteger(value) || value < 1) {
-          return { id: entry.id, action: 'skipInvalid' }
-        }
-        if (!exists) return { id: entry.id, action: 'create', data: entry.data }
-        const current = Number(existing[entry.id] && existing[entry.id].value) || 0
-        if (value > current) {
-          return { id: entry.id, action: 'raiseCounter', data: entry.data, value }
-        }
-        return { id: entry.id, action: 'skipExisting' }
+        const value = Number(data.value)
+        if (!Number.isInteger(value) || value < 1) return skip(id, 'invalidCounter')
+        if (!exists) return { id, action: 'create', data }
+        const current = Number(existing[id] && existing[id].value) || 0
+        if (value > current) return { id, action: 'raiseCounter', data, value }
+        return { id, action: 'skipExisting' }
       }
-      if (exists) return { id: entry.id, action: 'skipExisting' }
-      return { id: entry.id, action: 'create', data: entry.data }
+
+      if (name === 'settings') {
+        if (id !== BACKUP_SETTINGS_ID) return skip(id, 'invalidSettings')
+        // Existing business settings are never overwritten.
+        if (exists) return { id, action: 'skipExisting' }
+        return { id, action: 'create', data }
+      }
+
+      if (exists) return { id, action: 'skipExisting' }
+
+      if (textField && isBlank(data[textField])) {
+        return skip(id, numberField ? 'missingNumber' : 'missingField', textField)
+      }
+      if (numberField) {
+        const number = numberText(data[numberField])
+        if (!number) return skip(id, 'missingNumber', numberField)
+        const owner = usedNumbers[name].get(number)
+        if (owner && owner !== id) return skip(id, 'duplicateNumber', number)
+      }
+      for (const dep of DEPENDENCY_FIELDS[name] || []) {
+        const ref = data[dep.field]
+        // Old records without the link field stay compatible.
+        if (isBlank(ref)) continue
+        if (typeof ref !== 'string' || !available[dep.collection].has(ref.trim())) {
+          return skip(id, dep.reason, dep.field)
+        }
+      }
+
+      if (numberField) usedNumbers[name].set(numberText(data[numberField]), id)
+      available[name].add(id)
+      return { id, action: 'create', data }
     })
     plan.push({ collection: name, total: source.length, items })
   }
@@ -279,10 +475,12 @@ const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100
 // write is enough.
 export function invoiceRestoreSteps(data) {
   const source = data || {}
-  const grandTotal = Number(source.grandTotal) || 0
-  const paidAmount = Number(source.paidAmount) || 0
+  const grandTotal = Math.max(0, round2(Number(source.grandTotal) || 0))
+  const paidAmount = Math.min(grandTotal, Math.max(0, round2(Number(source.paidAmount) || 0)))
   const savedBalance = Number(source.balance)
-  const balance = Number.isFinite(savedBalance) ? savedBalance : Math.max(0, grandTotal - paidAmount)
+  const balance = Number.isFinite(savedBalance)
+    ? Math.min(grandTotal, Math.max(0, round2(savedBalance)))
+    : Math.max(0, round2(grandTotal - paidAmount))
   const version = Number(source.version) || 1
   const status = source.status || 'unpaid'
   const needsSummary =
@@ -291,8 +489,8 @@ export function invoiceRestoreSteps(data) {
 
   const initial = { ...source, status: 'unpaid', paidAmount: 0, balance: grandTotal, version: 1 }
   const summary = {
-    paidAmount: Math.max(0, round2(paidAmount)),
-    balance: Math.min(grandTotal, Math.max(0, round2(balance))),
+    paidAmount,
+    balance,
     status,
     version: version > 1 ? Math.floor(version) : 2,
   }

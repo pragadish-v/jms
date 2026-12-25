@@ -11,11 +11,13 @@ import {
   backupCounts,
   backupFilename,
   backupReminder,
-  parseBackupText,
+  findBackupIssues,
 } from '../../utils/backup.js'
 import {
+  addBackupChecksum,
   backupSizeText,
   driveErrorKey,
+  parseDownloadedBackupText,
   parseDriveBackupText,
 } from '../../utils/driveBackup.js'
 import { formatDateTime } from '../../utils/format.js'
@@ -48,11 +50,24 @@ function collectionLabel(name) {
   return text === key ? name : text
 }
 
+function backupReasonText(reason) {
+  const key = `settings.backup.skip.${reason}`
+  const text = t(key)
+  return text === key ? reason : text
+}
+
+function backupStageText(stage) {
+  const key = `settings.backup.stage.${stage}`
+  const text = t(key)
+  return text === key ? stage : text
+}
+
 function backupErrorMessage(error) {
   const code = error && error.code ? String(error.code) : ''
   if (code === 'offline' || code === 'unavailable' || code === 'failed-precondition') {
     return t('settings.backup.error.offline')
   }
+  if (code === 'invalid-backup') return t('settings.backup.error.invalidBackup')
   if (code === 'permission-denied') return t('settings.backup.error.permission')
   return t('settings.backup.error.failed')
 }
@@ -166,7 +181,8 @@ export default function BackupTab() {
         setError(t('settings.backup.emptyFile'))
         return
       }
-      setFile({ name: item.name, backup: parsed.backup, rows, source: 'drive' })
+      const issues = findBackupIssues(parsed.backup)
+      setFile({ name: item.name, backup: parsed.backup, rows, issues, source: 'drive' })
     } catch (e) {
       setError(t(driveErrorKey(e)))
     } finally {
@@ -189,7 +205,10 @@ export default function BackupTab() {
       const backup = await exportBackup(email, {
         onProgress: (done, total) => setExportStep(`${done}/${total}`),
       })
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+      // Add a SHA-256 checksum so a damaged or changed manual backup file is
+      // refused on restore. Old files without a checksum still load.
+      const fileText = JSON.stringify(await addBackupChecksum(backup), null, 2)
+      const blob = new Blob([fileText], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -236,7 +255,7 @@ export default function BackupTab() {
         return
       }
       const text = await picked.text()
-      const parsed = parseBackupText(text)
+      const parsed = await parseDownloadedBackupText(text)
       if (!parsed.ok) {
         setError(t(parsed.error))
         return
@@ -246,7 +265,8 @@ export default function BackupTab() {
         setError(t('settings.backup.emptyFile'))
         return
       }
-      setFile({ name: picked.name, backup: parsed.backup, rows, source: 'manual' })
+      const issues = findBackupIssues(parsed.backup)
+      setFile({ name: picked.name, backup: parsed.backup, rows, issues, source: 'manual' })
     } catch {
       setError(t('settings.backup.error.read'))
     } finally {
@@ -607,6 +627,31 @@ export default function BackupTab() {
                 <p className="mt-3 text-xs text-slate-600">{t('settings.backup.stockNote')}</p>
               )}
 
+              {file.issues && file.issues.length > 0 && (
+                <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-100">
+                  <p className="font-semibold">
+                    {t('settings.backup.issuesNote', { count: file.issues.length })}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {file.issues.slice(0, 12).map((issue, index) => (
+                      <li key={`${issue.collection}-${issue.id}-${index}`} className="break-words">
+                        {t('settings.backup.issueLine', {
+                          collection: collectionLabel(issue.collection),
+                          id: issue.id,
+                          reason: backupReasonText(issue.reason),
+                        })}
+                        {issue.detail ? ` (${issue.detail})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                  {file.issues.length > 12 && (
+                    <p className="mt-1">
+                      {t('settings.backup.moreIssues', { count: file.issues.length - 12 })}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -687,6 +732,54 @@ export default function BackupTab() {
                 tone={result.failed > 0 ? 'bad' : 'slate'}
               />
             </div>
+            {result.skippedItems && result.skippedItems.length > 0 && (
+              <div className="mt-3 border-t border-slate-200 pt-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {t('settings.backup.skippedDetailsTitle')}
+                </p>
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                  {result.skippedItems.slice(0, 20).map((item, index) => (
+                    <li key={`${item.collection}-${item.id}-${index}`} className="break-words">
+                      {t('settings.backup.issueLine', {
+                        collection: collectionLabel(item.collection),
+                        id: item.id,
+                        reason: backupReasonText(item.reason),
+                      })}
+                      {item.detail ? ` (${item.detail})` : ''}
+                    </li>
+                  ))}
+                </ul>
+                {result.skippedItems.length > 20 && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t('settings.backup.moreIssues', { count: result.skippedItems.length - 20 })}
+                  </p>
+                )}
+              </div>
+            )}
+            {result.failures && result.failures.length > 0 && (
+              <div className="mt-3 border-t border-slate-200 pt-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">
+                  {t('settings.backup.failureDetailsTitle')}
+                </p>
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-700">
+                  {result.failures.slice(0, 20).map((failure, index) => (
+                    <li key={`${failure.collection}-${failure.id}-${index}`} className="break-words">
+                      {t('settings.backup.failureLine', {
+                        collection: collectionLabel(failure.collection),
+                        id: failure.id,
+                        stage: backupStageText(failure.stage),
+                        code: failure.code,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+                {result.failures.length > 20 && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t('settings.backup.moreIssues', { count: result.failures.length - 20 })}
+                  </p>
+                )}
+              </div>
+            )}
           </section>
         )}
 

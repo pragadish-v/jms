@@ -17,6 +17,7 @@ import {
   prepareRestoreData,
   summarizeRestore,
   toBackupValue,
+  validateBackupStructure,
 } from '../../utils/backup.js'
 
 const CHUNK_SIZE = 400
@@ -97,10 +98,28 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
   if (!db) throw fail('not-configured')
   if (!userEmail) throw fail('not-signed-in')
 
+  // Validate the whole file before anything is read or written.
+  const structure = validateBackupStructure(backup)
+  if (!structure.ok) throw fail('invalid-backup', { errors: structure.errors })
+
   const existing = await readExisting()
   const plan = planRestore(backup, existing)
   const summary = summarizeRestore(plan)
   const timestamp = serverTimestamp()
+
+  const skippedItems = []
+  for (const row of plan) {
+    for (const item of row.items) {
+      if (item.action === 'skipInvalid') {
+        skippedItems.push({
+          collection: row.collection,
+          id: item.id,
+          reason: item.reason || 'invalidRecord',
+          ...(item.detail ? { detail: item.detail } : {}),
+        })
+      }
+    }
+  }
 
   const writes = []
   for (const row of plan) {
@@ -126,10 +145,12 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
   }
 
   const failures = []
-  const failureOf = (write, error) => ({
+  const failureOf = (write, error, stage) => ({
     collection: write.collection,
     id: write.id,
+    stage,
     code: (error && error.code) || 'error',
+    message: String((error && error.message) || '').slice(0, 200),
   })
   let done = 0
   for (let index = 0; index < writes.length; index += CHUNK_SIZE) {
@@ -151,12 +172,13 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
           done += 1
           committed.push(write)
         } catch (error) {
-          failures.push(failureOf(write, error))
+          failures.push(failureOf(write, error, write.kind === 'counter' ? 'counter' : 'create'))
         }
       }
     }
     // A paid or partial invoice is created unpaid first, then its saved
-    // payment summary is written in a second step (security rule).
+    // payment summary is written in a second step (security rule). A failed
+    // second step is reported with its own stage so the record can be found.
     for (const write of committed) {
       if (!write.followUp) continue
       try {
@@ -168,7 +190,7 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
         })
         await single.commit()
       } catch (error) {
-        failures.push(failureOf(write, error))
+        failures.push(failureOf(write, error, 'payment-summary'))
       }
     }
     if (onProgress) onProgress(done, writes.length)
@@ -198,5 +220,6 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
     skipped: summary.skipped,
     failed: failures.length,
     failures,
+    skippedItems,
   }
 }
