@@ -71,7 +71,7 @@ function headRight(text) {
 
 // Right-aligned value cell with navy text so the figures stand out.
 function valueCell(text, extra) {
-  return { content: text, styles: { halign: 'right', textColor: NAVY, ...(extra || {}) } }
+  return { content: text, styles: { halign: 'right', textColor: NAVY, fontStyle: 'bold', ...(extra || {}) } }
 }
 
 // Same slim header as the invoice PDF, used on every page after the first.
