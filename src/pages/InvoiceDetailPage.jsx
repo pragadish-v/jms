@@ -262,6 +262,47 @@ export default function InvoiceDetailPage() {
     }
   }
 
+  const printReceipt = async (paymentRecord) => {
+    if (receiptBusy) return
+    setReceiptBusy(`${paymentRecord.id}:print`)
+    try {
+      const file = await buildReceiptFile(paymentRecord)
+      const url = URL.createObjectURL(file)
+      const frame = document.createElement('iframe')
+      frame.setAttribute('aria-hidden', 'true')
+      frame.style.position = 'fixed'
+      frame.style.width = '0'
+      frame.style.height = '0'
+      frame.style.border = '0'
+      frame.style.visibility = 'hidden'
+      frame.onload = () => {
+        try {
+          const win = frame.contentWindow
+          if (win) {
+            win.focus()
+            win.print()
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (err) {
+          console.error('Receipt print failed:', err)
+          window.open(url, '_blank', 'noopener,noreferrer')
+        }
+        window.setTimeout(() => {
+          frame.remove()
+          URL.revokeObjectURL(url)
+        }, 60000)
+      }
+      frame.src = url
+      document.body.appendChild(frame)
+    } catch (err) {
+      console.error('Receipt PDF failed:', err)
+      showToast(recordErrorMessage(err) || t('invoices.receipt.failed'))
+    } finally {
+      setReceiptBusy('')
+    }
+  }
+
   const submitPayment = async () => {
     if (!invoice || paying || settled) return
     const errors = {}
@@ -527,6 +568,16 @@ export default function InvoiceDetailPage() {
                     className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
                   >
                     <FileText className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void printReceipt(p)}
+                    disabled={Boolean(receiptBusy)}
+                    aria-label={t('invoices.receipt.print')}
+                    title={t('invoices.receipt.print')}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <Printer className="h-4 w-4" />
                   </button>
                   <button
                     type="button"

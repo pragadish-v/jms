@@ -990,6 +990,7 @@ export default {
   'invoices.print': 'Print',
   'invoices.printFailed': 'Could not open the bill for printing.',
   'invoices.receipt.download': 'Download receipt PDF',
+  'invoices.receipt.print': 'Print receipt',
   'invoices.receipt.share': 'Send receipt on WhatsApp',
   'invoices.receipt.failed': 'Could not make the receipt PDF.',
   'invoices.form.newTitle': 'Create Bill',
