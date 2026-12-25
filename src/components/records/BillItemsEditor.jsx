@@ -21,12 +21,12 @@ const defaultGstPercent = (category) => DEFAULT_GST_BY_CATEGORY[String(category 
 const EMPTY_LINE = { description: '', hsnSac: '', category: 'labour', qty: '1', rate: '', gstPercent: defaultGstPercent('labour'), priceMode: 'priced' }
 const EMPTY_GROUP = { heading: '', lines: [{ ...EMPTY_LINE }] }
 
-// Small field label shown above inputs on tablets and phones. On wide screens
-// the single header row above the items labels the same columns.
+// Small field label shown above each input so every value is easy to read
+// on phones, tablets and desktop.
 function Cell({ label, children, className = '' }) {
   return (
     <div className={`min-w-0 ${className}`}>
-      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500 xl:hidden">
+      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
         {label}
       </span>
       {children}
@@ -47,11 +47,6 @@ export default function BillItemsEditor({
   billType = 'gst',
 }) {
   const { settings } = useSettings()
-  const defaultHsn = (category) => {
-    const tax = (settings && settings.tax) || {}
-    const isSpares = String(category || '').toLowerCase() === 'spares'
-    return String((isSpares ? tax.hsnGoods : tax.sacServices) || '').trim()
-  }
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [collapsed, setCollapsed] = useState({})
   const [suggestAt, setSuggestAt] = useState('')
@@ -88,13 +83,13 @@ export default function BillItemsEditor({
   const addLine = (gi) => {
     updateItems((current) =>
       (current.length ? current : [EMPTY_GROUP]).map((group, index) =>
-        index === gi ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] } : group,
+        index === gi ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE }] } : group,
       ),
     )
   }
 
   const addGroup = () => {
-    updateItems((current) => [...(current.length ? current : [EMPTY_GROUP]), { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] }])
+    updateItems((current) => [...(current.length ? current : [EMPTY_GROUP]), { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }])
     setCollapsed({})
   }
 
@@ -162,13 +157,11 @@ export default function BillItemsEditor({
   }, [suggestAt, groups, savedServices, catalog])
 
   const applySuggestion = (gi, li, suggestion) => {
-    const currentLine = groups[gi] && Array.isArray(groups[gi].lines) ? groups[gi].lines[li] : null
     patchLine(gi, li, {
       description: suggestion.line.description,
       category: suggestion.line.category,
       rate: suggestion.line.rate,
       gstPercent: suggestion.line.gstPercent,
-      ...(currentLine && String(currentLine.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(suggestion.line.category) }),
       priceMode: 'priced',
     })
     setSuggestAt('')
@@ -261,21 +254,7 @@ export default function BillItemsEditor({
 
               {!isCollapsed && (
                 <>
-                  {/* Column headings for wide screens */}
-                  {groupLines.length > 0 && (
-                    <div className="mt-2 hidden grid-cols-[minmax(0,1fr)_8rem_4.5rem_5.75rem_5.25rem_5rem_6.5rem_2.75rem] items-center gap-2 px-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-slate-500 xl:grid">
-                      <span>{t(`${ns}.description`)}</span>
-                      <span>{t(`${ns}.category`)}</span>
-                      <span className="text-right">{t(`${ns}.qty`)}</span>
-                      <span className="text-right">{t(`${ns}.rate`)}</span>
-                      <span className="text-right">{t(`${ns}.gst`)}</span>
-                      <span className="text-center">{t(`${ns}.included`)}</span>
-                      <span className="text-right">{t(`${ns}.amount`)}</span>
-                      <span><span className="sr-only">{t(`${ns}.removeLine`)}</span></span>
-                    </div>
-                  )}
-
-                  <div className={multi ? 'mt-2 space-y-3' : 'mt-2 space-y-3 xl:space-y-0 xl:overflow-hidden xl:rounded-2xl xl:border xl:border-slate-200 xl:bg-white'}>
+                  <div className="mt-2 space-y-3">
                     {groupLines.map((line, li) => {
                       const computedGroup = computedItems[gi]
                       const computed = (computedGroup && computedGroup.lines && computedGroup.lines[li]) || {}
@@ -290,17 +269,14 @@ export default function BillItemsEditor({
                           ? '—'
                           : formatCurrency(computed.amount != null ? computed.amount : 0)
                       return (
-                        <div
-                          key={li}
-                          className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-white p-3 xl:grid-cols-[minmax(0,1fr)_8rem_4.5rem_5.75rem_5.25rem_5rem_6.5rem_2.75rem] xl:items-center xl:gap-2 xl:rounded-none xl:border-0 xl:border-b xl:border-slate-100 xl:p-2 xl:last:border-b-0"
-                        >
-                          {/* Description with type-ahead */}
-                          <div className="col-span-2 min-w-0 xl:col-span-1">
-                            <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500 xl:hidden">
-                              {t(`${ns}.description`)}
-                            </span>
-                            <div className="relative flex items-start gap-2">
-                              <div className="relative min-w-0 flex-1">
+                        <div key={li} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+                          {/* Description with type-ahead and remove action */}
+                          <div className="flex items-start gap-2">
+                            <div className="min-w-0 flex-1">
+                              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                                {t(`${ns}.description`)}
+                              </span>
+                              <div className="relative">
                                 <input
                                   type="text"
                                   value={line.description ?? ''}
@@ -348,39 +324,44 @@ export default function BillItemsEditor({
                                   </ul>
                                 )}
                               </div>
-                              {billType !== 'non_gst' && (
-                                <input
-                                  type="text"
-                                  aria-label="HSN/SAC"
-                                  placeholder="HSN/SAC"
-                                  value={line.hsnSac ?? ''}
-                                  onChange={(event) => patchLine(gi, li, { hsnSac: event.target.value })}
-                                  className={`${inputClass(false)} mt-1`}
-                                  maxLength={20}
-                                />
+                              {fieldError(errors, `items.${gi}.${li}.description`) && (
+                                <p className="mt-1 text-xs font-medium text-red-600" role="alert">
+                                  {t(fieldError(errors, `items.${gi}.${li}.description`))}
+                                </p>
                               )}
-                              {/* Remove button on the description row for tablets and phones */}
-                              <button
-                                type="button"
-                                onClick={() => removeLine(gi, li)}
-                                aria-label={t(`${ns}.removeLine`)}
-                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-700 xl:hidden"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </button>
                             </div>
-                            {fieldError(errors, `items.${gi}.${li}.description`) && (
-                              <p className="mt-1 text-xs font-medium text-red-600" role="alert">
-                                {t(fieldError(errors, `items.${gi}.${li}.description`))}
-                              </p>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeLine(gi, li)}
+                              aria-label={t(`${ns}.removeLine`)}
+                              className="mt-5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-700"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
                           </div>
 
-                          <Cell label={t(`${ns}.category`)}>
-                            <select
-                              aria-label={t(`${ns}.category`)}
-                              value={line.category || 'labour'}
-                              onChange={(event) => {
+                          {/* Simple field grid: one field per cell with a clear label */}
+                          <div className={`mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 ${billType === 'non_gst' ? 'lg:grid-cols-5' : 'lg:grid-cols-6'}`}>
+                            {billType !== 'non_gst' && (
+                              <Cell label="HSN / SAC">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  aria-label="HSN / SAC"
+                                  placeholder="Optional"
+                                  value={line.hsnSac ?? ''}
+                                  onChange={(event) => patchLine(gi, li, { hsnSac: event.target.value })}
+                                  className={inputClass(false)}
+                                  maxLength={8}
+                                />
+                              </Cell>
+                            )}
+
+                            <Cell label={t(`${ns}.category`)}>
+                              <select
+                                aria-label={t(`${ns}.category`)}
+                                value={line.category || 'labour'}
+                                onChange={(event) => {
                                 const category = event.target.value
                                 patchLine(gi, li, {
                                   category,
@@ -388,95 +369,84 @@ export default function BillItemsEditor({
                                   ...(String(line.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(category) }),
                                 })
                               }}
-                              className={inputClass(false)}
-                            >
-                              {SERVICE_CATEGORIES.map((category) => (
-                                <option key={category} value={category}>
-                                  {t(`settings.services.categoryValue.${category}`)}
-                                </option>
-                              ))}
-                            </select>
-                          </Cell>
+                                className={inputClass(false)}
+                              >
+                                {SERVICE_CATEGORIES.map((category) => (
+                                  <option key={category} value={category}>
+                                    {t(`settings.services.categoryValue.${category}`)}
+                                  </option>
+                                ))}
+                              </select>
+                            </Cell>
 
-                          <Cell label={t(`${ns}.qty`)}>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min="0"
-                              step="1"
-                              aria-label={t(`${ns}.qty`)}
-                              value={line.qty ?? ''}
-                              onChange={(event) => patchLine(gi, li, { qty: event.target.value })}
-                              className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.qty`)))} text-right tabular-nums`}
-                            />
-                          </Cell>
-
-                          <Cell label={t(`${ns}.rate`)}>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              inputMode="decimal"
-                              aria-label={t(`${ns}.rate`)}
-                              value={line.rate ?? ''}
-                              readOnly={noCharge}
-                              placeholder={noCharge ? t(`${ns}.incl`) : ''}
-                              onChange={(event) => patchLine(gi, li, { rate: event.target.value })}
-                              onFocus={() => {
-                                if (noCharge) patchLine(gi, li, { priceMode: 'priced' })
-                              }}
-                              style={noCharge ? { backgroundColor: '#f1f5f9', color: '#94a3b8' } : undefined}
-                              className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.rate`)))} text-right tabular-nums${noCharge ? ' cursor-pointer' : ''}`}
-                            />
-                          </Cell>
-
-                          <Cell label={t(`${ns}.gst`)}>
-                            <select
-                              aria-label={t(`${ns}.gst`)}
-                              value={billType === 'non_gst' ? '0' : line.gstPercent === null || line.gstPercent === '' || line.gstPercent === undefined ? '' : line.gstPercent}
-                              onChange={(event) => patchLine(gi, li, { gstPercent: event.target.value })}
-                              disabled={gstOff}
-                              className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.gst`)))} text-right tabular-nums${gstOff ? ' cursor-not-allowed opacity-50' : ''}`}
-                            >
-                              <option value="">{t(`${ns}.gstDefault`)}</option>
-                              {gstRates.map((rate) => (
-                                <option key={rate.id} value={rate.percent}>{rate.label}</option>
-                              ))}
-                            </select>
-                          </Cell>
-
-                          <Cell label={t(`${ns}.included`)}>
-                            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-700 xl:justify-center">
+                            <Cell label={t(`${ns}.qty`)}>
                               <input
-                                type="checkbox"
-                                checked={noCharge}
-                                onChange={(event) => toggleNoCharge(gi, li, event.target.checked)}
-                                aria-label={t(`${ns}.included`)}
-                                className="h-5 w-5 accent-brand-800"
+                                type="number"
+                                inputMode="numeric"
+                                min="0"
+                                step="1"
+                                aria-label={t(`${ns}.qty`)}
+                                value={line.qty ?? ''}
+                                onChange={(event) => patchLine(gi, li, { qty: event.target.value })}
+                                className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.qty`)))} text-right tabular-nums`}
                               />
-                              <span className="sr-only">{t(`${ns}.included`)}</span>
-                            </label>
-                          </Cell>
+                            </Cell>
 
-                          <Cell label={t(`${ns}.amount`)} className="text-right">
-                            <span className="block py-2 text-sm font-semibold tabular-nums text-slate-900 xl:py-0">
-                              {amountLabel}
-                            </span>
-                          </Cell>
+                            <Cell label={t(`${ns}.rate`)}>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                inputMode="decimal"
+                                aria-label={t(`${ns}.rate`)}
+                                value={line.rate ?? ''}
+                                readOnly={noCharge}
+                                placeholder={noCharge ? t(`${ns}.incl`) : ''}
+                                onChange={(event) => patchLine(gi, li, { rate: event.target.value })}
+                                onFocus={() => {
+                                  if (noCharge) patchLine(gi, li, { priceMode: 'priced' })
+                                }}
+                                style={noCharge ? { backgroundColor: '#f1f5f9', color: '#94a3b8' } : undefined}
+                                className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.rate`)))} text-right tabular-nums${noCharge ? ' cursor-pointer' : ''}`}
+                              />
+                            </Cell>
 
-                          <div className="hidden justify-center xl:flex">
-                            <button
-                              type="button"
-                              onClick={() => removeLine(gi, li)}
-                              aria-label={t(`${ns}.removeLine`)}
-                              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                            <Cell label={t(`${ns}.gst`)}>
+                              <select
+                                aria-label={t(`${ns}.gst`)}
+                                value={billType === 'non_gst' ? '0' : line.gstPercent === null || line.gstPercent === '' || line.gstPercent === undefined ? '' : line.gstPercent}
+                                onChange={(event) => patchLine(gi, li, { gstPercent: event.target.value })}
+                                disabled={gstOff}
+                                className={`${inputClass(Boolean(fieldError(errors, `items.${gi}.${li}.gst`)))} text-right tabular-nums${gstOff ? ' cursor-not-allowed opacity-50' : ''}`}
+                              >
+                                <option value="">{t(`${ns}.gstDefault`)}</option>
+                                {gstRates.map((rate) => (
+                                  <option key={rate.id} value={rate.percent}>{rate.label}</option>
+                                ))}
+                              </select>
+                            </Cell>
+
+                            <Cell label={t(`${ns}.included`)}>
+                              <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white hover:bg-slate-50">
+                                <input
+                                  type="checkbox"
+                                  checked={noCharge}
+                                  onChange={(event) => toggleNoCharge(gi, li, event.target.checked)}
+                                  aria-label={t(`${ns}.included`)}
+                                  className="h-5 w-5 accent-brand-800"
+                                />
+                                <span className="sr-only">{t(`${ns}.included`)}</span>
+                              </label>
+                            </Cell>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                            <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{t(`${ns}.amount`)}</span>
+                            <span className="text-sm font-semibold tabular-nums text-slate-900">{amountLabel}</span>
                           </div>
 
                           {(fieldError(errors, `items.${gi}.${li}.qty`) || fieldError(errors, `items.${gi}.${li}.rate`) || fieldError(errors, `items.${gi}.${li}.gst`)) && (
-                            <p role="alert" className="col-span-full mt-1 text-xs font-medium text-red-600 xl:col-span-8">
+                            <p role="alert" className="mt-2 text-xs font-medium text-red-600">
                               {t(fieldError(errors, `items.${gi}.${li}.qty`) || fieldError(errors, `items.${gi}.${li}.rate`) || fieldError(errors, `items.${gi}.${li}.gst`))}
                             </p>
                           )}

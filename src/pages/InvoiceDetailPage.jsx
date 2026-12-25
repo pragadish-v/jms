@@ -198,9 +198,10 @@ export default function InvoiceDetailPage() {
     setSharingInvoice(true)
     try {
       const file = await buildInvoiceFile()
+      const message = buildInvoiceMessage(settings, invoice, customer, vehicle)
       if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: invoice.invoiceNo || 'Invoice' })
+          await navigator.share({ files: [file], title: invoice.invoiceNo || 'Invoice', text: message })
           return
         } catch (err) {
           if (err && err.name === 'AbortError') return
@@ -208,7 +209,7 @@ export default function InvoiceDetailPage() {
       }
       // Fallback: download the PDF, then open WhatsApp with the saved template.
       saveFile(file)
-      openWhatsApp(mobileOf(), buildInvoiceMessage(settings, invoice, customer, vehicle))
+      openWhatsApp(mobileOf(), message)
     } catch (err) {
       console.error('Invoice PDF share failed:', err)
       showToast(recordErrorMessage(err) || t('invoices.sharePdfFailed'))
@@ -241,16 +242,17 @@ export default function InvoiceDetailPage() {
     setReceiptBusy(`${paymentRecord.id}:share`)
     try {
       const file = await buildReceiptFile(paymentRecord)
+      const message = buildReceiptMessage(settings, paymentRecord, invoice, customer, vehicle)
       if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: paymentRecord.receiptNo || 'Receipt' })
+          await navigator.share({ files: [file], title: paymentRecord.receiptNo || 'Receipt', text: message })
           return
         } catch (err) {
           if (err && err.name === 'AbortError') return
         }
       }
       saveFile(file)
-      openWhatsApp(mobileOf(), buildReceiptMessage(settings, paymentRecord, invoice, customer, vehicle))
+      openWhatsApp(mobileOf(), message)
     } catch (err) {
       console.error('Receipt share failed:', err)
       showToast(recordErrorMessage(err) || t('invoices.receipt.failed'))

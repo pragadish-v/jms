@@ -15,8 +15,6 @@ export const EXPORT_COLLECTIONS = [
   'customers',
   'lookups',
   'vehicles',
-  'parts',
-  'stockMovements',
   'jobCards',
   'estimates',
   'invoices',
@@ -32,7 +30,6 @@ export const RESTORE_ORDER = [
   'customers',
   'lookups',
   'vehicles',
-  'parts',
   'jobCards',
   'estimates',
   'invoices',
@@ -41,10 +38,9 @@ export const RESTORE_ORDER = [
   'counters',
 ]
 
-// Immutable stock history is kept in the file but not written back. Summary
-// figures (stats) are read-only in the rules and no screen writes them, so
-// restore does not write them back either.
-export const SKIPPED_RESTORE = ['stockMovements', 'stats']
+// Summary figures (stats) are read-only in the rules and no screen writes them,
+// so restore does not write them back.
+export const SKIPPED_RESTORE = ['stats']
 
 // The only settings document that belongs in a backup. settings/access is
 // private and is never exported or restored.

@@ -603,10 +603,6 @@ export default function BackupTab() {
                 </table>
               </div>
 
-              {file.rows.some((row) => row.collection === 'stockMovements') && (
-                <p className="mt-3 text-xs text-slate-600">{t('settings.backup.stockNote')}</p>
-              )}
-
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"

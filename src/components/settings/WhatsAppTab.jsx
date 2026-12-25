@@ -2,6 +2,7 @@ import useSettingsForm from '../../hooks/useSettingsForm.js'
 import {
   WHATSAPP_KEYS,
   PLACEHOLDER_KEYS,
+  DEFAULT_WHATSAPP,
 } from '../../config/businessDefaults.js'
 import { fillTemplate, validateWhatsApp } from '../../utils/settings.js'
 import {
@@ -31,6 +32,10 @@ export default function WhatsAppTab() {
   const templates = draft.whatsapp
   const setTemplate = (key, value) => {
     setDraft((d) => ({ ...d, whatsapp: { ...d.whatsapp, [key]: value } }))
+  }
+
+  const resetTemplates = () => {
+    setDraft((d) => ({ ...d, whatsapp: { ...DEFAULT_WHATSAPP } }))
   }
 
   const sampleValues = {
@@ -79,11 +84,11 @@ export default function WhatsAppTab() {
                   maxLength={500}
                 />
               </FormField>
-              <div className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-950 ring-1 ring-emerald-100">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              <div className="mt-2 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-950 ring-1 ring-emerald-100">
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
                   {t('settings.whatsapp.preview')}
                 </span>
-                <span className="mt-1 block whitespace-pre-wrap break-words">
+                <span className="mt-0.5 block whitespace-pre-wrap break-words">
                   {fillTemplate(text, sampleValues) || '—'}
                 </span>
               </div>
@@ -96,6 +101,16 @@ export default function WhatsAppTab() {
         <InfoNote tone="amber">{t('settings.whatsapp.noAutoSend')}</InfoNote>
       </div>
 
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={resetTemplates}
+          disabled={!dirty || saving}
+          className="inline-flex min-h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {t('settings.whatsapp.reset')}
+        </button>
+      </div>
       <SaveBar dirty={dirty} saving={saving} onSave={save} onCancel={cancel} error={saveError} conflict={conflict} onReload={reloadLatest} />
     </div>
   )

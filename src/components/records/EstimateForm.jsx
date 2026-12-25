@@ -457,18 +457,20 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                               maxLength={200}
                             />
                           </FormField>
-                          <FormField label={t('estimates.form.category')} htmlFor={`m-est-cat-${gi}-${li}`}>
-                            {categorySelect(gi, li, line, `m-est-cat-${gi}-${li}`)}
-                          </FormField>
-                          <FormField label="HSN/SAC" htmlFor={`m-est-hsn-${gi}-${li}`}>
+                          <FormField label="HSN / SAC" htmlFor={`m-est-hsn-${gi}-${li}`}>
                             <input
                               id={`m-est-hsn-${gi}-${li}`}
                               type="text"
+                              inputMode="numeric"
+                              placeholder="Optional"
                               value={line.hsnSac ?? ''}
                               onChange={(e) => updateLine(gi, li, { hsnSac: e.target.value })}
                               className={inputClass(false)}
-                              maxLength={20}
+                              maxLength={8}
                             />
+                          </FormField>
+                          <FormField label={t('estimates.form.category')} htmlFor={`m-est-cat-${gi}-${li}`}>
+                            {categorySelect(gi, li, line, `m-est-cat-${gi}-${li}`)}
                           </FormField>
                           <div className="grid grid-cols-2 gap-3">
                             <div className="min-w-0">
@@ -565,14 +567,18 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
                               className={inputClass(Boolean(lineError(gi, li, 'description')))}
                               maxLength={200}
                             />
+                            <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                              HSN / SAC
+                            </span>
                             <input
                               type="text"
-                              aria-label="HSN/SAC"
-                              placeholder="HSN/SAC"
+                              inputMode="numeric"
+                              aria-label="HSN / SAC"
+                              placeholder="Optional"
                               value={line.hsnSac ?? ''}
                               onChange={(e) => updateLine(gi, li, { hsnSac: e.target.value })}
                               className={inputClass(false)}
-                              maxLength={20}
+                              maxLength={8}
                             />
                           </div>
                           <div role="cell" className="min-w-0">

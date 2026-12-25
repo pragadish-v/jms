@@ -4,7 +4,7 @@
 
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
 import { db } from './firebase.js'
-import { OUTSTANDING_LIMIT, PARTS_LIMIT, readDated } from './reports.js'
+import { OUTSTANDING_LIMIT, readDated } from './reports.js'
 import { listInvoices } from './invoices.js'
 
 function toRecord(snapshot) {
@@ -21,7 +21,7 @@ function fail(code) {
 // Returns raw records; src/utils/dashboard.js builds the figures.
 export async function loadDashboardData(from, to) {
   if (!db) throw fail('not-configured')
-  const [invoices, payments, creditNotes, outstandingSnap, partsSnap, recent] = await Promise.all([
+  const [invoices, payments, creditNotes, outstandingSnap, recent] = await Promise.all([
     readDated('invoices', from, to),
     readDated('payments', from, to),
     readDated('creditNotes', from, to),
@@ -33,7 +33,6 @@ export async function loadDashboardData(from, to) {
         limit(OUTSTANDING_LIMIT),
       ),
     ),
-    getDocs(query(collection(db, 'parts'), limit(PARTS_LIMIT))),
     listInvoices({ pageSize: 5 }),
   ])
 
@@ -46,8 +45,6 @@ export async function loadDashboardData(from, to) {
     creditNotesTruncated: creditNotes.truncated,
     outstanding: outstandingSnap.docs.map(toRecord),
     outstandingTruncated: outstandingSnap.docs.length >= OUTSTANDING_LIMIT,
-    parts: partsSnap.docs.map(toRecord),
-    partsTruncated: partsSnap.docs.length >= PARTS_LIMIT,
     recentInvoices: recent.items,
   }
 }

@@ -1,6 +1,6 @@
 // Report PDF (Phase 10). Same layout as the invoice and receipt PDFs: paper
 // header, navy title band, tables with navy heads, bottom contact bar and
-// footer. Bodies: summary, payments by method, outstanding invoices, stock.
+// footer. Bodies: summary, tax, payments by method and outstanding invoices.
 
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -145,7 +145,6 @@ export async function generateReportPdf(report, settings) {
   const methods = Array.isArray(data.methods) ? data.methods : []
   const billTypes = Array.isArray(data.billTypes) ? data.billTypes : []
   const outstanding = data.outstanding || { count: 0, total: 0, rows: [] }
-  const stock = data.stock || { partCount: 0, lowCount: 0, low: [], purchaseValue: 0, sellingValue: 0 }
   const profile = (settings && settings.profile) || {}
   const businessName = profile.businessName || t('app.name')
 

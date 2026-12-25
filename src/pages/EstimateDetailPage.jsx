@@ -113,17 +113,6 @@ export default function EstimateDetailPage() {
     setSharing(true)
     try {
       const file = await buildPdfFile()
-      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: estimate.estimateNo || 'Estimate' })
-          return
-        } catch (err) {
-          if (err && err.name === 'AbortError') return
-          // Fall through to the download + WhatsApp fallback.
-        }
-      }
-      // Fallback: download the PDF, then open WhatsApp with the saved template.
-      await downloadPdf()
       const mobile = (customer && customer.mobile) || estimate.customerMobile || ''
       const template = (settings && settings.whatsapp && settings.whatsapp.quotationReady) || ''
       const message = fillTemplate(template, {
@@ -132,6 +121,17 @@ export default function EstimateDetailPage() {
         amount: formatCurrency(estimate.grandTotal),
         shop: (settings && settings.profile && settings.profile.businessName) || '',
       })
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: estimate.estimateNo || 'Estimate', text: message })
+          return
+        } catch (err) {
+          if (err && err.name === 'AbortError') return
+          // Fall through to the download + WhatsApp fallback.
+        }
+      }
+      // Fallback: download the PDF, then open WhatsApp with the saved template.
+      await downloadPdf()
       const url = `https://wa.me/${toWhatsAppNumber(mobile)}?text=${encodeURIComponent(message)}`
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (err) {

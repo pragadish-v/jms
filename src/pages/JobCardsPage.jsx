@@ -44,7 +44,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
   const makeModel = [job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ').trim()
 
   return (
-    <article className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200">
+    <article className="rounded-2xl bg-white p-3 shadow-card ring-1 ring-slate-200 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/jobs/${job.id}`}
@@ -93,7 +93,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         <span className="text-[11px] font-medium text-slate-500">
           {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
           <Link
             to={`/jobs/${job.id}`}
             className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
@@ -318,15 +318,14 @@ export default function JobCardsPage() {
       )}
 
       {total === 0 && !error ? (
-        <div className="mt-5 rounded-2xl bg-white p-6 shadow-card ring-1 ring-slate-200">
-          <div className="flex items-center gap-3 text-slate-500">
-            <ClipboardList className="h-5 w-5" aria-hidden="true" />
-            <p className="text-sm">{t('jobs.empty')}</p>
-          </div>
+        <div className="mt-5 rounded-2xl bg-white p-8 text-center shadow-card ring-1 ring-slate-200">
+          <ClipboardList className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
+          <p className="mt-3 text-sm font-medium text-slate-700">{t('jobs.empty')}</p>
         </div>
       ) : filteredTotal === 0 ? (
-        <div className="mt-5 rounded-2xl bg-white p-6 shadow-card ring-1 ring-slate-200">
-          <p className="text-sm text-slate-500">{t('jobs.noResults')}</p>
+        <div className="mt-5 rounded-2xl bg-white p-8 text-center shadow-card ring-1 ring-slate-200">
+          <Search className="mx-auto h-10 w-10 text-slate-300" aria-hidden="true" />
+          <p className="mt-3 text-sm font-medium text-slate-700">{t('jobs.noResults')}</p>
         </div>
       ) : (
         <>
@@ -368,15 +367,15 @@ export default function JobCardsPage() {
             </div>
           </div>
 
-          {/* Desktop: Kanban columns */}
-          <div className="mt-5 hidden overflow-x-auto pb-2 md:block">
-            <div className="flex min-w-max gap-4">
+          {/* Desktop: responsive status grid */}
+          <div className="mt-5 hidden md:block">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
               {JOB_CARD_STATUSES.map((status) => {
                 const items = filteredColumns[status] || []
                 return (
                   <section
                     key={status}
-                    className="w-80 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
+                    className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
                   >
                     <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                       <h2 className="text-sm font-semibold text-slate-900">

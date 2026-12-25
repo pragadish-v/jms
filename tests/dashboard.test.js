@@ -18,10 +18,6 @@ const raw = {
     { id: 'i1', invoiceNo: 'JMS/1', balance: 780, date: '2026-12-22', status: 'partial' },
     { id: 'i2', invoiceNo: 'JMS/2', balance: 0, date: '2026-12-22', status: 'paid' },
   ],
-  parts: [
-    { id: 'p1', name: 'Oil filter', qty: 10, minQty: 2, purchasePrice: 100, sellingPrice: 150 },
-    { id: 'p2', name: 'Brake pad', qty: 1, minQty: 2, purchasePrice: 500, sellingPrice: 800 },
-  ],
   recentInvoices: [
     { id: 'i2', invoiceNo: 'JMS/2', customerName: 'Ravi', date: '2026-12-22', grandTotal: 500, status: 'paid' },
     { id: 'i1', invoiceNo: 'JMS/1', customerName: 'Kumar', date: '2026-12-22', grandTotal: 1180, status: 'partial' },
@@ -51,13 +47,11 @@ test('dashboard month totals match the report helpers', () => {
   assert.equal(board.month.credited, 100)
 })
 
-test('dashboard outstanding and stock use the same rules as reports', () => {
+test('dashboard outstanding uses the same rules as reports', () => {
   assert.equal(board.outstanding.count, 2)
   assert.equal(board.outstanding.total, 2780)
   assert.equal(board.outstanding.rows[0].invoiceNo, 'JMS/3')
-  assert.equal(board.stock.partCount, 2)
-  assert.equal(board.stock.lowCount, 1)
-  assert.equal(board.stock.low[0].name, 'Brake pad')
+  assert.equal(board.stock, undefined)
 })
 
 test('dashboard keeps at most five recent invoices', () => {
@@ -72,6 +66,5 @@ test('dashboard handles empty data', () => {
   assert.equal(empty.today.invoiced, 0)
   assert.equal(empty.month.received, 0)
   assert.equal(empty.outstanding.total, 0)
-  assert.equal(empty.stock.lowCount, 0)
   assert.deepEqual(empty.recent, [])
 })

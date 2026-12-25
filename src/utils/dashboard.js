@@ -1,4 +1,4 @@
-// Dashboard helpers: today's activity, month totals, outstanding and stock.
+// Dashboard helpers: today's activity, month totals and outstanding.
 // Pure functions built on the report helpers, so the dashboard and the
 // Reports screen always show the same figures for the same records.
 
@@ -6,19 +6,17 @@ import {
   filterByDate,
   summarizeRevenue,
   summarizeOutstanding,
-  summarizeStock,
   toDateInput,
 } from './reports.js'
 
 // raw: invoices, payments and creditNotes for the current month; outstanding
-// invoices (balance > 0) and parts as loaded from Firestore; recentInvoices.
+// invoices (balance > 0) as loaded from Firestore; recentInvoices.
 export function buildDashboard(
   {
     invoices = [],
     payments = [],
     creditNotes = [],
     outstanding = [],
-    parts = [],
     recentInvoices = [],
   } = {},
   today = new Date(),
@@ -47,7 +45,6 @@ export function buildDashboard(
       credited: monthSummary.credited,
     },
     outstanding: summarizeOutstanding(outstanding),
-    stock: summarizeStock(parts),
     recent: (Array.isArray(recentInvoices) ? recentInvoices : []).slice(0, 5).map((invoice) => ({
       id: invoice.id || '',
       invoiceNo: invoice.invoiceNo || '',

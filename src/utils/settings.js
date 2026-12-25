@@ -14,6 +14,7 @@ import {
   createDefaultSettings,
   defaultDocuments,
 } from '../config/businessDefaults.js'
+import { isLegacyDefaultLogo } from '../config/defaultLogo.js'
 import { normalizeMobile } from './format.js'
 import {
   cloneDefaultCatalog,
@@ -103,11 +104,14 @@ export function normalizeSettings(stored) {
   if (!stored || typeof stored !== 'object') return base
   const src = stored
   const storedRates = src.tax && Array.isArray(src.tax.rates) ? src.tax.rates : null
-  const storedTax = src.tax && typeof src.tax === 'object' ? src.tax : {}
+  const rawStoredTax = src.tax && typeof src.tax === 'object' ? src.tax : {}
+  // Drop the obsolete CA confirmation fields so they are not carried forward.
+  const { caStatus, caConfirmedOn, caNotes, ...storedTax } = rawStoredTax
+  const storedLogo = typeof src.logo === 'string' ? src.logo : base.logo
   return {
     ...base,
     profile: { ...base.profile, ...(src.profile && typeof src.profile === 'object' ? src.profile : {}) },
-    logo: typeof src.logo === 'string' ? src.logo : base.logo,
+    logo: isLegacyDefaultLogo(storedLogo) ? base.logo : storedLogo,
     logoVersionId: str(src.logoVersionId),
     payment: { ...base.payment, ...(src.payment && typeof src.payment === 'object' ? src.payment : {}) },
     links: { ...base.links, ...(src.links && typeof src.links === 'object' ? src.links : {}) },

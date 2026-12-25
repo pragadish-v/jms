@@ -1,7 +1,7 @@
 // Firestore reads and writes for backup and restore (Phase 11).
 // Export reads every collection once and returns one plain JSON object.
 // Restore adds only missing documents. Existing records are never updated,
-// except counters which only go up. Stock movements stay in the file only.
+// except counters which only go up.
 
 import { collection, doc, getDoc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from './firebase.js'

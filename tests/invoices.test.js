@@ -63,7 +63,7 @@ test('non-GST bills are allowed when the option is on, with no CA gate', () => {
   const plain = makeInvoice([{ description: 'Oil', qty: '1', rate: '500', priceMode: 'priced', gstPercent: '18' }])
   const nonGst = normalizeInvoiceInput({ ...plain, billType: 'non_gst' })
   const off = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: false } }
-  const onPendingCa = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true, caStatus: 'pending' } }
+  const onPendingCa = { tax: { ...SETTINGS.tax, nonGstReceiptEnabled: true } }
 
   assert.equal(isNonGstAllowed(SETTINGS), false)
   assert.equal(isNonGstAllowed(off), false)

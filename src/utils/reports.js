@@ -1,8 +1,7 @@
 // Report helpers: date ranges, summaries, Excel export. Pure functions, unit-tested.
-// All figures come from saved invoices, payments, credit notes and parts.
+// All figures come from saved invoices, payments and credit notes.
 
 import { formatIndianNumber } from './format.js'
-import { isLowStock } from './parts.js'
 import { invoiceStatusLabel, invoiceTaxRows } from './invoices.js'
 import { buildXlsx, XLSX_STYLES } from './xlsx.js'
 import { t } from '../i18n/index.js'
@@ -142,43 +141,6 @@ export function summarizeOutstanding(invoices = []) {
     .sort((a, b) => b.balance - a.balance || String(a.invoiceNo).localeCompare(String(b.invoiceNo)))
   const total = r2(rows.reduce((sum, row) => sum + row.balance, 0))
   return { count: rows.length, total, rows }
-}
-
-// Stock in hand from the parts list. Low-stock rule comes from parts.js.
-export function summarizeStock(parts = []) {
-  let purchaseValue = 0
-  let sellingValue = 0
-  let totalQty = 0
-  const low = []
-  for (const part of Array.isArray(parts) ? parts : []) {
-    if (!part) continue
-    const qty = num(part.qty)
-    const minQty = num(part.minQty)
-    const purchasePrice = num(part.purchasePrice)
-    const sellingPrice = num(part.sellingPrice)
-    totalQty += qty
-    purchaseValue += qty * purchasePrice
-    sellingValue += qty * sellingPrice
-    if (isLowStock(part)) {
-      low.push({
-        id: part.id || '',
-        name: part.name || '',
-        qty,
-        minQty,
-        purchasePrice: r2(purchasePrice),
-        sellingPrice: r2(sellingPrice),
-      })
-    }
-  }
-  low.sort((a, b) => a.qty - b.qty || a.name.localeCompare(b.name))
-  return {
-    partCount: Array.isArray(parts) ? parts.length : 0,
-    totalQty,
-    purchaseValue: r2(purchaseValue),
-    sellingValue: r2(sellingValue),
-    lowCount: low.length,
-    low,
-  }
 }
 
 // GST summary from saved invoices: one row per GST rate, split into CGST,
@@ -388,7 +350,7 @@ export function reportFilterLabels(billType = '', status = '') {
 // When showCreditNotes is false, credit notes are left out of the report and
 // its exported files, so the screen, PDF and Excel all show the same figures.
 export function buildReport(
-  { invoices = [], payments = [], creditNotes = [], outstanding = [], parts = [], customers = [] } = {},
+  { invoices = [], payments = [], creditNotes = [], outstanding = [], customers = [] } = {},
   { from = '', to = '' } = {},
   { showCreditNotes = true, billType = '', status = '' } = {},
 ) {
@@ -419,7 +381,6 @@ export function buildReport(
     creditNoteList: showCreditNotes !== false ? summarizeCreditNoteList(rangeCredits) : [],
     methods: summarizeByMethod(rangePayments),
     outstanding: summarizeOutstanding(outstanding),
-    stock: summarizeStock(parts),
   }
 }
 
@@ -437,7 +398,6 @@ export function buildReportXlsx(report) {
   const revenue = data.revenue || {}
   const methods = Array.isArray(data.methods) ? data.methods : []
   const outstanding = data.outstanding || { count: 0, total: 0, rows: [] }
-  const stock = data.stock || { partCount: 0, lowCount: 0, low: [], purchaseValue: 0, sellingValue: 0 }
   const businessName = data.businessName || t('app.name')
   const S = XLSX_STYLES
   const cell = (v, s = S.default) => ({ v, s })
@@ -665,3 +625,56 @@ export function reportFilename(from, to, ext) {
 export function reportAmountText(value) {
   return `\u20B9 ${formatIndianNumber(Number(value) || 0, 2)}`
 }
+
+// Indian financial year helpers. The Indian financial year runs from April to
+// March. January 2027 belongs to FY 2026-27.
+export function indianFinancialYearStart(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return new Date().getFullYear()
+  return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1
+}
+
+export function indianFinancialYearLabel(start) {
+  const s = Number(start)
+  return `${s}-${String(s + 1).slice(-2)}`
+}
+
+export function gstMonthRange(fyStart, month) {
+  const start = Number(fyStart)
+  const m = Number(month)
+  const calendarYear = m >= 4 ? start : start + 1
+  const mm = String(m).padStart(2, '0')
+  const lastDay = new Date(calendarYear, m, 0).getDate()
+  const from = `${calendarYear}-${mm}-01`
+  const to = `${calendarYear}-${mm}-${String(lastDay).padStart(2, '0')}`
+  return { from, to }
+}
+
+export function financialYearStartsFromInvoices(invoices, now = new Date()) {
+  const set = new Set()
+  set.add(indianFinancialYearStart(now))
+  for (const inv of Array.isArray(invoices) ? invoices : []) {
+    if (!inv || inv.billType !== 'gst') continue
+    const text = String(inv.date || '').trim()
+    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    if (!match) continue
+    const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    if (Number.isNaN(d.getTime())) continue
+    set.add(indianFinancialYearStart(d))
+  }
+  return Array.from(set).sort((a, b) => b - a)
+}
+
+export function gstInvoicesInPeriod(invoices, from, to) {
+  return (Array.isArray(invoices) ? invoices : []).filter((inv) => {
+    if (!inv || inv.billType !== 'gst') return false
+    return inDateRange(inv.date, from, to)
+  })
+}
+
+// Aliases for compatibility with other callers and tests.
+export const currentIndianFinancialYear = indianFinancialYearStart
+export const getIndianFinancialYear = indianFinancialYearStart
+export const financialYearForDate = indianFinancialYearStart
+export const buildGstMonthRange = gstMonthRange
+export const gstDateRangeForMonth = gstMonthRange

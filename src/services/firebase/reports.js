@@ -1,7 +1,7 @@
 // Read-only Firestore queries for the Reports screen.
 // Every report run reads only what it needs: three date-range queries (read in
-// pages until the full period is covered), open invoices, the parts list and
-// the customer list (for the GSTIN column in the Excel export).
+// pages until the full period is covered), open invoices and the customer list
+// (for the GSTIN column in the Excel export).
 
 import {
   collection,
@@ -18,7 +18,6 @@ import { db } from './firebase.js'
 export const REPORT_PAGE_SIZE = 500
 export const REPORT_ROW_LIMIT = 5000
 export const OUTSTANDING_LIMIT = 100
-export const PARTS_LIMIT = 1000
 export const CUSTOMER_ROW_LIMIT = 5000
 
 function toRecord(snapshot) {
@@ -74,7 +73,7 @@ export async function readCustomers() {
 // One report run. Returns raw records; src/utils/reports.js builds the figures.
 export async function loadReportData(from, to) {
   if (!db) throw fail('not-configured')
-  const [invoices, payments, creditNotes, outstandingSnap, partsSnap, customers] = await Promise.all([
+  const [invoices, payments, creditNotes, outstandingSnap, customers] = await Promise.all([
     readDated('invoices', from, to),
     readDated('payments', from, to),
     readDated('creditNotes', from, to),
@@ -86,7 +85,6 @@ export async function loadReportData(from, to) {
         limit(OUTSTANDING_LIMIT),
       ),
     ),
-    getDocs(query(collection(db, 'parts'), limit(PARTS_LIMIT))),
     readCustomers().catch(() => []),
   ])
 
@@ -99,8 +97,6 @@ export async function loadReportData(from, to) {
     creditNotesTruncated: creditNotes.truncated,
     outstanding: outstandingSnap.docs.map(toRecord),
     outstandingTruncated: outstandingSnap.docs.length >= OUTSTANDING_LIMIT,
-    parts: partsSnap.docs.map(toRecord),
-    partsTruncated: partsSnap.docs.length >= PARTS_LIMIT,
     customers,
   }
 }

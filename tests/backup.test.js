@@ -24,14 +24,15 @@ function makeBackup(collections = {}) {
 }
 
 test('backup collections cover every data area and restore order puts parents first', () => {
-  for (const name of ['customers', 'vehicles', 'jobCards', 'estimates', 'invoices', 'payments', 'creditNotes', 'parts', 'stockMovements', 'settingsVersions', 'counters', 'stats', 'lookups']) {
+  for (const name of ['customers', 'vehicles', 'jobCards', 'estimates', 'invoices', 'payments', 'creditNotes', 'settingsVersions', 'counters', 'stats', 'lookups']) {
     assert.ok(EXPORT_COLLECTIONS.includes(name), name)
   }
+  assert.ok(!EXPORT_COLLECTIONS.includes('parts'))
+  assert.ok(!EXPORT_COLLECTIONS.includes('stockMovements'))
   assert.ok(RESTORE_ORDER.indexOf('customers') < RESTORE_ORDER.indexOf('vehicles'))
   assert.ok(RESTORE_ORDER.indexOf('vehicles') < RESTORE_ORDER.indexOf('jobCards'))
   assert.ok(RESTORE_ORDER.indexOf('invoices') < RESTORE_ORDER.indexOf('payments'))
-  assert.deepEqual(SKIPPED_RESTORE, ['stockMovements', 'stats'])
-  assert.ok(!RESTORE_ORDER.includes('stockMovements'))
+  assert.deepEqual(SKIPPED_RESTORE, ['stats'])
   assert.ok(!RESTORE_ORDER.includes('stats'))
   assert.ok(EXPORT_COLLECTIONS.includes('stats'))
 })
@@ -120,7 +121,6 @@ test('planRestore adds missing records and skips existing ones', () => {
       { id: 'c1', data: { name: 'Existing' } },
       { id: 'c2', data: { name: 'Missing' } },
     ],
-    stockMovements: [{ id: 'm1', data: { partId: 'p1' } }],
   })
   const plan = planRestore(backup, { customers: { c1: { name: 'Existing' } } })
   const customers = plan.find((row) => row.collection === 'customers')
@@ -128,14 +128,12 @@ test('planRestore adds missing records and skips existing ones', () => {
     customers.items.map((item) => [item.id, item.action]),
     [['c1', 'skipExisting'], ['c2', 'create']],
   )
-  const movements = plan.find((row) => row.collection === 'stockMovements')
-  assert.deepEqual(movements.items.map((item) => item.action), ['skipImmutable'])
 
   const summary = summarizeRestore(plan)
   assert.equal(summary.add, 1)
   assert.equal(summary.existed, 1)
-  assert.equal(summary.skipped, 1)
-  assert.equal(summary.total, 3)
+  assert.equal(summary.skipped, 0)
+  assert.equal(summary.total, 2)
 })
 
 test('counters are created when missing, raised when higher, and never lowered', () => {

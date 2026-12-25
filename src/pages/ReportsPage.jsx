@@ -80,7 +80,7 @@ function SummaryCard({ label, value, hint }) {
   )
 }
 
-// Reports: revenue, payments, outstanding and stock for a date range.
+// Reports: revenue, payments and outstanding for a date range.
 // Read-only. Data loads when the range changes; PDF and Excel are made in the browser.
 export default function ReportsPage() {
   const { user } = useAuth()

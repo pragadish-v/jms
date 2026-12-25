@@ -354,16 +354,17 @@ export default function CustomerDetailPage() {
                   setReceiptBusy(`${payment.id}:share`)
                   try {
                     const file = await buildReceiptFile()
+                    const message = buildReceiptMessage(settings, payment, invoice, data.customer, vehicle)
                     if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
                       try {
-                        await navigator.share({ files: [file], title: payment.receiptNo || 'Receipt' })
+                        await navigator.share({ files: [file], title: payment.receiptNo || 'Receipt', text: message })
                         return
                       } catch (err) {
                         if (err && err.name === 'AbortError') return
                       }
                     }
                     saveFile(file)
-                    openWhatsApp(data.customer.mobile || '', buildReceiptMessage(settings, payment, invoice, data.customer, vehicle))
+                    openWhatsApp(data.customer.mobile || '', message)
                   } catch (err) {
                     console.error('Receipt share failed:', err)
                     showToast(err && err.message ? err.message : t('invoices.receipt.failed'))

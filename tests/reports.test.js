@@ -9,7 +9,6 @@ import {
   summarizeRevenue,
   summarizeByMethod,
   summarizeOutstanding,
-  summarizeStock,
   summarizeTax,
   summarizeBillTypes,
   summarizeInvoiceDetails,
@@ -84,21 +83,6 @@ test('summarizeOutstanding keeps only invoices with a balance, highest first', (
   assert.equal(out.rows[1].invoiceNo, 'JMS/1')
 })
 
-test('summarizeStock adds stock value and lists low-stock parts', () => {
-  const stock = summarizeStock([
-    { id: 'p1', name: 'Oil filter', qty: 10, minQty: 2, purchasePrice: 100, sellingPrice: 150 },
-    { id: 'p2', name: 'Brake pad', qty: 1, minQty: 2, purchasePrice: 500, sellingPrice: 800 },
-    { id: 'p3', name: 'Wiper', qty: 0, minQty: 0, purchasePrice: 200, sellingPrice: 300 },
-  ])
-  assert.equal(stock.partCount, 3)
-  assert.equal(stock.totalQty, 11)
-  assert.equal(stock.purchaseValue, 1500)
-  assert.equal(stock.sellingValue, 2300)
-  assert.equal(stock.lowCount, 2)
-  assert.equal(stock.low[0].name, 'Wiper')
-  assert.equal(stock.low[1].name, 'Brake pad')
-})
-
 test('buildReport filters dated records and keeps all open invoices', () => {
   const report = buildReport(
     {
@@ -112,7 +96,6 @@ test('buildReport filters dated records and keeps all open invoices', () => {
       ],
       creditNotes: [{ date: '2026-12-07', amount: 50 }],
       outstanding: [{ id: 'x', invoiceNo: 'JMS/9', balance: 600, date: '2026-10-01' }],
-      parts: [{ name: 'Oil', qty: 2, minQty: 0, purchasePrice: 100, sellingPrice: 150 }],
     },
     { from: '2026-12-01', to: '2026-12-31' },
   )
@@ -124,7 +107,7 @@ test('buildReport filters dated records and keeps all open invoices', () => {
   assert.equal(report.methods[0].method, 'cash')
   assert.equal(report.outstanding.count, 1)
   assert.equal(report.outstanding.total, 600)
-  assert.equal(report.stock.partCount, 1)
+  assert.equal(report.stock, undefined)
 })
 
 test('buildReport leaves out credit notes when showCreditNotes is false and marks the report', () => {
@@ -412,7 +395,6 @@ test('buildReportXlsx makes a valid zip with the report sections', async () => {
       payments: [{ date: '2026-12-06', method: 'cash', amount: 400 }],
       creditNotes: [],
       outstanding: [{ id: 'x', invoiceNo: 'JMS/26-27/0001', customerName: 'Ravi', vehicleRegNo: 'TN01AB1234', date: '2026-12-05', grandTotal: 1180, paidAmount: 400, balance: 780 }],
-      parts: [{ name: 'Brake pad', qty: 1, minQty: 2, purchasePrice: 500, sellingPrice: 800 }],
     },
     { from: '2026-12-01', to: '2026-12-31' },
   )

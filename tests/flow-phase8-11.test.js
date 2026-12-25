@@ -345,7 +345,6 @@ test('dashboard and reports agree on the same dummy records', () => {
     outstanding: [
       { id: 'i1', invoiceNo: partial.invoiceNo, date: partial.date, balance: 1070, status: 'partial' },
     ],
-    parts: [],
     recentInvoices: [partial, paid],
   }
   const dashboard = buildDashboard(raw, new Date(2026, 11, 22))

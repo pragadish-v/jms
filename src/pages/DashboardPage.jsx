@@ -88,7 +88,7 @@ function ResultRow({ to, title, sub, right }) {
 }
 
 // Dashboard: search first, then quick actions, today's summary, this month's
-// totals, outstanding invoices, low stock and the latest invoices. Read-only.
+// totals, outstanding invoices and the latest invoices. Read-only.
 export default function DashboardPage() {
   const [raw, setRaw] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -415,47 +415,6 @@ export default function DashboardPage() {
                   <div className="mt-3"><InfoNote>{t('reports.outstandingTop', { count: board.outstanding.count })}</InfoNote></div>
                 )}
               </>
-            )}
-          </Card>
-
-          {/* Low stock */}
-          <Card
-            title={t('dashboard.lowStockTitle')}
-            action={
-              <Link to="/parts" className="inline-flex min-h-10 items-center text-sm font-medium text-brand-800 hover:underline">
-                {t('dashboard.viewAllParts')}
-              </Link>
-            }
-          >
-            {board.stock.low.length === 0 ? (
-              <div className="mt-3"><InfoNote>{t('reports.lowStockEmpty')}</InfoNote></div>
-            ) : (
-              <>
-                <p className="mt-2 text-sm text-slate-600">
-                  {t('dashboard.lowStockCount', { count: board.stock.lowCount })}
-                </p>
-                <ul className="mt-2 divide-y divide-slate-100">
-                  {board.stock.low.slice(0, 5).map((part) => (
-                    <li key={part.id || part.name}>
-                      <Link
-                        to={part.id ? `/parts/${part.id}` : '/parts'}
-                        className="flex min-h-14 items-center gap-3 py-2 hover:bg-slate-50"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-slate-900">{part.name}</span>
-                          <span className="block text-xs text-slate-500 tabular-nums">
-                            {t('reports.qty')}: {part.qty} · {t('reports.minQty')}: {part.minQty}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-right text-sm tabular-nums text-slate-700">{formatCurrency(part.sellingPrice)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {raw.partsTruncated && (
-              <div className="mt-3"><InfoNote>{t('reports.partsLimit', { count: raw.parts.length })}</InfoNote></div>
             )}
           </Card>
 
