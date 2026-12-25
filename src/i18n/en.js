@@ -835,6 +835,7 @@ export default {
   'jobs.columnEmpty': 'No job cards in this status.',
   'jobs.search': 'Search by registration, customer, model or job card number',
   'jobs.noResults': 'No job cards match your search.',
+  'jobs.boardHint': 'Scroll sideways to see all status columns.',
   'jobs.backToList': 'Job Cards',
   'jobs.notFound': 'Job card not found.',
   'jobs.created': 'Job card saved.',

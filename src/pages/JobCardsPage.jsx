@@ -26,6 +26,16 @@ const STATUS_STYLE = {
   delivered: 'bg-green-50 text-green-700 ring-green-200',
 }
 
+const STATUS_DOT = {
+  draft: 'bg-slate-400',
+  received: 'bg-sky-500',
+  estimate_sent: 'bg-violet-500',
+  approved: 'bg-indigo-500',
+  in_progress: 'bg-amber-500',
+  ready: 'bg-emerald-500',
+  delivered: 'bg-green-600',
+}
+
 function statusStyle(status) {
   return STATUS_STYLE[status] || 'bg-slate-100 text-slate-700 ring-slate-200'
 }
@@ -35,20 +45,30 @@ function hasNotes(value) {
   return text !== '' && text.toLowerCase() !== 'none'
 }
 
-function JobCardItem({ job, changingId, onChangeStatus }) {
+function JobCardItem({ job, changingId, onChangeStatus, compact = false }) {
   const created = job.createdAt && job.createdAt.toDate ? job.createdAt.toDate() : null
   const createdLabel = created ? formatDate(created.toISOString().slice(0, 10)) : ''
   const isBusy = changingId === job.id
   const phone = (job.customerPhone || '').trim()
   const digits = phone.replace(/\D/g, '')
   const makeModel = [job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ').trim()
+  const actionBase = compact ? 'min-h-9' : 'min-h-11'
+  const contactBase = compact ? 'h-9 w-9' : 'min-h-11 min-w-11'
 
   return (
-    <article className="rounded-2xl bg-white p-3 shadow-card ring-1 ring-slate-200 sm:p-4">
+    <article
+      className={
+        compact
+          ? 'min-w-0 rounded-xl bg-white p-3 shadow-card ring-1 ring-slate-200'
+          : 'rounded-2xl bg-white p-3 shadow-card ring-1 ring-slate-200 sm:p-4'
+      }
+    >
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/jobs/${job.id}`}
-          className="inline-flex min-h-11 min-w-0 items-center text-base font-bold tracking-tight text-brand-800 hover:underline"
+          className={`inline-flex min-w-0 items-center font-bold tracking-tight text-brand-800 hover:underline ${
+            compact ? 'min-h-9 text-sm' : 'min-h-11 text-base'
+          }`}
         >
           {job.jobCardNo || t('records.noNumber')}
         </Link>
@@ -56,7 +76,9 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
           value={job.status}
           disabled={isBusy}
           onChange={(event) => void onChangeStatus(job, event.target.value)}
-          className={`min-h-10 shrink-0 rounded-full border-0 px-3 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60`}
+          className={`shrink-0 rounded-full border-0 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60 ${
+            compact ? 'min-h-9 min-w-0 max-w-[8.75rem] pl-2.5 pr-2' : 'min-h-10 px-3'
+          }`}
           aria-label={t('jobs.changeStatus')}
         >
           {JOB_CARD_STATUSES.map((statusOption) => (
@@ -67,9 +89,15 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         </select>
       </div>
 
-      <p className="mt-1.5 truncate text-sm font-bold text-slate-900">
-        {job.customerName || '—'}
-      </p>
+      {compact ? (
+        <p className="mt-1 line-clamp-2 break-words text-sm font-bold leading-5 text-slate-900" title={job.customerName || ''}>
+          {job.customerName || '—'}
+        </p>
+      ) : (
+        <p className="mt-1.5 truncate text-sm font-bold text-slate-900" title={job.customerName || ''}>
+          {job.customerName || '—'}
+        </p>
+      )}
 
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
         {makeModel ? <span className="truncate font-medium">{makeModel}</span> : null}
@@ -81,7 +109,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         ) : null}
       </div>
 
-      <div className="mt-2">
+      <div className={compact ? 'mt-2' : 'mt-2'}>
         {hasNotes(job.serviceNotes) ? (
           <p className="line-clamp-2 text-xs leading-5 text-slate-600">{job.serviceNotes}</p>
         ) : (
@@ -89,45 +117,87 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-slate-500">
-          {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
-        </span>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <Link
-            to={`/jobs/${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
-          >
-            {t('jobs.edit')}
-          </Link>
-          <Link
-            to={`/estimates/new?job=${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
-          >
-            {t('jobs.createEstimate')}
-          </Link>
-          {digits ? (
-            <>
-              <a
-                href={`https://wa.me/${digits}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
-                aria-label="WhatsApp"
-              >
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <a
-                href={`tel:${phone}`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
-                aria-label="Call"
-              >
-                <Phone className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </>
+      {compact ? (
+        <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+          {createdLabel ? (
+            <p className="text-[11px] font-medium text-slate-500">{t('jobs.createdOn', { date: createdLabel })}</p>
           ) : null}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Link
+              to={`/jobs/${job.id}`}
+              className={`inline-flex ${actionBase} items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200`}
+            >
+              {t('jobs.edit')}
+            </Link>
+            <Link
+              to={`/estimates/new?job=${job.id}`}
+              className={`inline-flex ${actionBase} items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100`}
+            >
+              {t('jobs.createEstimate')}
+            </Link>
+            {digits ? (
+              <>
+                <a
+                  href={`https://wa.me/${digits}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex ${contactBase} items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100`}
+                  aria-label="WhatsApp"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href={`tel:${phone}`}
+                  className={`inline-flex ${contactBase} items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100`}
+                  aria-label="Call"
+                >
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500">
+            {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
+          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Link
+              to={`/jobs/${job.id}`}
+              className={`inline-flex ${actionBase} items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200`}
+            >
+              {t('jobs.edit')}
+            </Link>
+            <Link
+              to={`/estimates/new?job=${job.id}`}
+              className={`inline-flex ${actionBase} items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100`}
+            >
+              {t('jobs.createEstimate')}
+            </Link>
+            {digits ? (
+              <>
+                <a
+                  href={`https://wa.me/${digits}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex ${contactBase} items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100`}
+                  aria-label="WhatsApp"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                </a>
+                <a
+                  href={`tel:${phone}`}
+                  className={`inline-flex ${contactBase} items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100`}
+                  aria-label="Call"
+                >
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
     </article>
   )
 }
@@ -275,7 +345,7 @@ export default function JobCardsPage() {
   const filteredTotal = Object.values(filteredColumns).reduce((sum, items) => sum + (items ? items.length : 0), 0)
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t('jobs.title')}</h1>
@@ -367,41 +437,53 @@ export default function JobCardsPage() {
             </div>
           </div>
 
-          {/* Desktop: responsive status grid */}
-          <div className="mt-5 hidden md:block">
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
-              {JOB_CARD_STATUSES.map((status) => {
-                const items = filteredColumns[status] || []
-                return (
-                  <section
-                    key={status}
-                    className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
-                  >
-                    <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                      <h2 className="text-sm font-semibold text-slate-900">
-                        {t(`jobs.status.${status}`)}
-                      </h2>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                        {items.length}
-                      </span>
-                    </header>
-                    <div className="max-h-[62vh] space-y-3 overflow-y-auto p-3">
-                      {items.length === 0 ? (
-                        <p className="px-1 py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
-                      ) : (
-                        items.map((job) => (
-                          <JobCardItem
-                            key={job.id}
-                            job={job}
-                            changingId={changingId}
-                            onChangeStatus={changeStatus}
+          {/* Desktop: responsive horizontal Kanban board, one column per status.
+              Columns grow to fill a wide screen and scroll sideways on a narrow
+              one. There is no inner vertical scroll; the page scrolls normally. */}
+          <div className="mt-5 hidden min-w-0 md:block">
+            <p className="mb-2 text-xs text-slate-500 xl:hidden">{t('jobs.boardHint')}</p>
+            <div className="min-w-0 overflow-x-auto pb-2 [scrollbar-width:thin]">
+              <div className="grid auto-cols-[minmax(14.5rem,1fr)] grid-flow-col items-start gap-3">
+                {JOB_CARD_STATUSES.map((status) => {
+                  const items = filteredColumns[status] || []
+                  return (
+                    <section
+                      key={status}
+                      className="flex min-w-0 flex-col rounded-2xl bg-slate-50 ring-1 ring-slate-200"
+                    >
+                      <header className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-slate-200 bg-white px-3 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[status] || 'bg-slate-400'}`}
+                            aria-hidden="true"
                           />
-                        ))
-                      )}
-                    </div>
-                  </section>
-                )
-              })}
+                          <h2 className="truncate text-[13px] font-semibold text-slate-900">
+                            {t(`jobs.status.${status}`)}
+                          </h2>
+                        </div>
+                        <span className="inline-flex min-w-6 shrink-0 justify-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                          {items.length}
+                        </span>
+                      </header>
+                      <div className="space-y-2.5 p-2.5">
+                        {items.length === 0 ? (
+                          <p className="px-1 py-1 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
+                        ) : (
+                          items.map((job) => (
+                            <JobCardItem
+                              key={job.id}
+                              job={job}
+                              changingId={changingId}
+                              onChangeStatus={changeStatus}
+                              compact
+                            />
+                          ))
+                        )}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
             </div>
           </div>
         </>
