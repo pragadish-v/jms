@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, Pencil, Printer, Share2 } from 'lucide-react'
+import { ArrowLeft, Download, FilePlus2, Pencil, Printer, Share2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { useSync } from '../contexts/SyncContext.jsx'
 import { useToast } from '../contexts/ToastContext.jsx'
@@ -34,6 +34,8 @@ export default function EstimateDetailPage() {
   const [downloading, setDownloading] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [printing, setPrinting] = useState(false)
+  // One lock per open page: a second click can not start a second bill.
+  const [converting, setConverting] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -190,7 +192,25 @@ export default function EstimateDetailPage() {
           <Link to={`/estimates/${estimate.id}/edit`} className={SECONDARY}>
             <Pencil className="h-4 w-4" /> {t('estimates.edit')}
           </Link>
+          <Link
+            to={`/invoices/new?estimate=${estimate.id}`}
+            onClick={(event) => {
+              if (converting) {
+                event.preventDefault()
+                return
+              }
+              setConverting(true)
+            }}
+            aria-disabled={converting}
+            className={`${PRIMARY} ${converting ? 'opacity-50' : ''}`}
+          >
+            <FilePlus2 className="h-4 w-4" aria-hidden="true" /> {t('estimates.createBill')}
+          </Link>
         </div>
+      </div>
+
+      <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
+        {t('estimates.createBillHint', { number: estimate.estimateNo || '' })}
       </div>
 
       <div className="mt-5 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 sm:p-5">

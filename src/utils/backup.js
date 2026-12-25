@@ -10,6 +10,20 @@ export const BACKUP_APP = 'JMS CAR SERVICE'
 export const BACKUP_KIND = 'backup'
 export const BACKUP_FORMAT_VERSION = 1
 
+// The oldest file this build can still read. Early backup files had no
+// formatVersion number; they are read as version 0 and upgraded in memory.
+// A file from a newer build is always refused, because it may hold fields
+// this build does not know.
+export const BACKUP_OLDEST_FORMAT_VERSION = 0
+
+// Number in a backup file. A missing or empty version counts as the oldest
+// known version. A value that is not a whole number is not valid.
+export function backupFormatVersion(raw) {
+  if (raw === undefined || raw === null || raw === '') return BACKUP_OLDEST_FORMAT_VERSION
+  const value = Number(raw)
+  return Number.isInteger(value) ? value : NaN
+}
+
 // Collections written to a backup file, in file order.
 export const EXPORT_COLLECTIONS = [
   'settingsVersions',
@@ -182,9 +196,10 @@ export function validateBackupStructure(backup) {
   const add = (code, collection = '', id = '') => errors.push({ code, collection, id })
   if (!isPlainObject(backup)) return { ok: false, errors: [{ code: 'invalidFormat', collection: '', id: '' }] }
   if (backup.app !== BACKUP_APP || backup.kind !== BACKUP_KIND) add('invalidFormat')
-  if (backup.formatVersion !== BACKUP_FORMAT_VERSION) {
-    add(Number(backup.formatVersion) > BACKUP_FORMAT_VERSION ? 'invalidVersion' : 'invalidFormat')
-  }
+  const version = backupFormatVersion(backup.formatVersion)
+  if (Number.isNaN(version)) add('invalidFormat')
+  else if (version > BACKUP_FORMAT_VERSION) add('invalidVersion')
+  else if (version < BACKUP_OLDEST_FORMAT_VERSION) add('invalidFormat')
   if (!isPlainObject(backup.collections)) {
     add('invalidFormat')
     return { ok: false, errors }
@@ -245,14 +260,14 @@ export function parseBackupText(text) {
   if (!isPlainObject(raw) || raw.app !== BACKUP_APP || raw.kind !== BACKUP_KIND) {
     return { ok: false, error: 'settings.backup.error.invalidFormat' }
   }
-  if (raw.formatVersion !== BACKUP_FORMAT_VERSION) {
-    return {
-      ok: false,
-      error:
-        Number(raw.formatVersion) > BACKUP_FORMAT_VERSION
-          ? 'settings.backup.error.invalidVersion'
-          : 'settings.backup.error.invalidFormat',
-    }
+  // An older file is upgraded in memory: a missing collection becomes empty
+  // and every record keeps its document ID. A newer file is refused.
+  const version = backupFormatVersion(raw.formatVersion)
+  if (Number.isNaN(version) || version < BACKUP_OLDEST_FORMAT_VERSION) {
+    return { ok: false, error: 'settings.backup.error.invalidFormat' }
+  }
+  if (version > BACKUP_FORMAT_VERSION) {
+    return { ok: false, error: 'settings.backup.error.invalidVersion' }
   }
   if (!isPlainObject(raw.collections)) {
     return { ok: false, error: 'settings.backup.error.invalidFormat' }
@@ -684,8 +699,9 @@ export function normalizeRestoreRecord(collection, data, context = {}) {
   }
   switch (collection) {
     case 'settingsVersions':
-      if (typeof d.logo !== 'string') return invalid('missingField', 'logo')
-      return ok({ ...d })
+      // An early settings version may have no logo string. It is still a valid
+      // historical version, so the missing value is filled instead of skipped.
+      return ok({ ...d, logo: typeof d.logo === 'string' ? d.logo : '' })
     case 'settings':
       return ok({ ...d })
     case 'lookups':
