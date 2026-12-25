@@ -18,6 +18,7 @@ import {
   validateEstimate,
 } from '../../utils/estimates.js'
 import { addCatalogLine, addPackageGroups } from '../../utils/serviceCatalog.js'
+import { defaultHsnForCategory, nextHsnForCategory } from '../../utils/hsn.js'
 import { formatCurrency } from '../../utils/format.js'
 import CustomerPicker from './CustomerPicker.jsx'
 import VehiclePicker from './VehiclePicker.jsx'
@@ -75,11 +76,8 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
   const { showToast } = useToast()
   const { settings } = useSettings()
   const navigate = useNavigate()
-  const defaultHsn = (category) => {
-    const tax = (settings && settings.tax) || {}
-    const isSpares = String(category || '').toLowerCase() === 'spares'
-    return String((isSpares ? tax.hsnGoods : tax.sacServices) || '').trim()
-  }
+  const tax = (settings && settings.tax) || {}
+  const defaultHsn = (category) => defaultHsnForCategory(tax, category)
 
   const cancelTo = isEdit ? `/estimates/${estimateId}` : '/estimates'
 
@@ -262,7 +260,7 @@ export default function EstimateForm({ estimateId = '', initial, presetCustomer 
         updateLine(gi, li, {
           category,
           gstPercent: defaultGstPercent(category),
-          ...(String(line.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(category) }),
+          hsnSac: nextHsnForCategory(line.hsnSac, tax, line.category || 'labour', category),
         })
       }}
       className={inputClass(false)}

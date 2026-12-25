@@ -326,6 +326,11 @@ export default function InvoiceTaxTab() {
             />
           </FormField>
         </div>
+        {String(tax.hsnGoods || '').trim() === '8705' && (
+          <div className="mt-3">
+            <InfoNote tone="amber">{t('settings.tax.hsnGoods8705Note')}</InfoNote>
+          </div>
+        )}
         <p className="mt-2 text-xs text-slate-500">{t('settings.tax.caNote')}</p>
       </section>
 
