@@ -319,7 +319,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     ['Mobile:', customerMobile || '-'],
     ['Address:', customerAddress || '-'],
   ]
-  if (customerGstin) leftRows.push(['Customer GSTIN:', customerGstin])
+  if (customerGstin) leftRows.push(['GSTIN:', customerGstin])
 
   let rightColA
   let rightColB
@@ -630,29 +630,29 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   // ----- C. Details box (one rounded box, left details and right pairs) -----
   {
     const detailsY = y
-    const padD = 2.2
+    const padD = 2.9
     const innerX = M + padD
-    const innerW = CONTENT_W - 2 * padD
-    const leftW = Math.min(88, innerW * 0.46)
+    const leftW = 84
     const dividerX = innerX + leftW
-    const rightX = dividerX + 3.2
+    const rightX = dividerX + 3.6
     const rightW = M + CONTENT_W - padD - rightX
-    const rightColGap = 3
+    const rightColGap = 3.4
     const rightColW = (rightW - rightColGap) / 2
+    const LABEL_SIZE = 7.0
+    const LABEL_GAP = 1.6
+    const LEFT_VALUE_SIZE = 8.2
+    const RIGHT_VALUE_SIZE = 8.0
+    const MULTI_LINE = { 'Name:': 2, 'Address:': 3, 'Make & Model:': 2, 'MEC:': 2 }
 
-    doc.setFont(font, 'normal')
-    let labelWLeft = 0
-    leftRows.forEach(([label]) => {
-      doc.setFontSize(7.6)
-      labelWLeft = Math.max(labelWLeft, doc.getTextWidth(label))
-    })
-    labelWLeft = Math.ceil((labelWLeft + 1.4) * 10) / 10
-    let labelWRight = 0
-    ;[...rightColA, ...rightColB].forEach(([label]) => {
-      doc.setFontSize(7.2)
-      labelWRight = Math.max(labelWRight, doc.getTextWidth(label))
-    })
-    labelWRight = Math.ceil((labelWRight + 1.2) * 10) / 10
+    const labelWidth = (pairs) => {
+      doc.setFont(font, 'normal')
+      doc.setFontSize(LABEL_SIZE)
+      let w = 0
+      pairs.forEach(([label]) => { w = Math.max(w, doc.getTextWidth(label)) })
+      return Math.ceil((w + LABEL_GAP) * 10) / 10
+    }
+    const labelWLeft = labelWidth(leftRows)
+    const rightLabelW = [labelWidth(rightColA), labelWidth(rightColB)]
 
     truncatedFields = []
     const wrapValue = (value, width, maxLines, startSize, fieldName) => {
@@ -672,58 +672,62 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
         truncated = true
         truncatedFields.push(fieldName)
       }
-      return { lines, size: fs, truncated }
+      return { lines, size: fs, truncated, fieldName }
     }
 
     const left = leftRows.map(([label, value]) => ({
       label,
-      ...wrapValue(value, leftW - labelWLeft, label === 'Address:' ? 3 : 2, 8.2, label),
+      bold: label === 'Name:',
+      ...wrapValue(value, leftW - labelWLeft, MULTI_LINE[label] || 1, LEFT_VALUE_SIZE, label),
     }))
-    const rightCols = [rightColA, rightColB].map((pairs) =>
+    const rightCols = [rightColA, rightColB].map((pairs, ci) =>
       pairs.map(([label, value]) => ({
         label,
-        ...wrapValue(value, rightColW - labelWRight, 2, 7.8, label),
+        bold: label === docLabel,
+        ...wrapValue(value, rightColW - rightLabelW[ci], MULTI_LINE[label] || 1, RIGHT_VALUE_SIZE, label),
       })),
     )
     const leftLines = left.reduce((sum, r) => sum + r.lines.length, 0)
     const rightLines = Math.max(...rightCols.map((colRows) => colRows.reduce((sum, r) => sum + r.lines.length, 0)))
-    const maxLines = Math.max(leftLines, rightLines)
-    let lineH = 3.15
-    let boxH = padD * 2 + maxLines * lineH
-    if (boxH > 22) {
-      lineH = Math.max(2.55, (22 - padD * 2) / Math.max(1, maxLines))
-      boxH = padD * 2 + maxLines * lineH
+    const maxLines = Math.max(leftLines, rightLines, 1)
+    let rowLineH = 3.45
+    const maxDetailsH = 28
+    if (padD * 2 + maxLines * rowLineH > maxDetailsH) {
+      rowLineH = Math.max(2.9, (maxDetailsH - padD * 2) / maxLines)
     }
-    boxH = Math.min(22, Math.max(16, boxH))
+    const boxH = Math.max(19, padD * 2 + maxLines * rowLineH)
+    const contentTop = detailsY + (boxH - maxLines * rowLineH) / 2
 
-    rounded(M, detailsY, CONTENT_W, boxH, 1.5, 'FD', 0.4, false)
+    rounded(M, detailsY, CONTENT_W, boxH, 1.8, 'FD', 0.4, false)
     doc.setDrawColor(...BLACK)
     doc.setLineWidth(GRID)
-    doc.line(dividerX, detailsY + 1.2, dividerX, detailsY + boxH - 1.2)
+    doc.line(dividerX, detailsY + 1.8, dividerX, detailsY + boxH - 1.8)
 
-    const drawPairRows = (x, rowsList, labelWidth, valueSize, rowLineH) => {
-      let cy = detailsY + (boxH - rowsList.reduce((sum, r) => sum + r.lines.length * rowLineH, 0)) / 2
-      const top = cy
+    // Labels sit on the first value line of their pair. Every column starts at
+    // the same top edge so the rows read as a clean grid.
+    const drawPairRows = (x, rowsList, labelWidthPx, valueColor) => {
+      let cy = contentTop
       rowsList.forEach((row) => {
-        const rowH = row.lines.length * rowLineH
+        const base = cy + rowLineH / 2 + pt(row.size) * 0.34
         doc.setFont(font, 'normal')
-        doc.setFontSize(7.2)
+        doc.setFontSize(LABEL_SIZE)
         doc.setTextColor(...MUTED)
-        doc.text(row.label, x, cy + rowH / 2 + pt(7.2) * 0.34)
+        doc.text(row.label, x, base)
         doc.setFontSize(row.size)
-        doc.setTextColor(...BLACK)
+        doc.setTextColor(...(valueColor || BLACK))
         row.lines.forEach((line, i) => {
-          doc.text(line, x + labelWidth, cy + rowH / 2 - ((row.lines.length - 1) * rowLineH) / 2 + pt(row.size) * 0.34 + i * rowLineH)
+          if (row.bold) strongInk(line, x + labelWidthPx, base + i * rowLineH)
+          else doc.text(line, x + labelWidthPx, base + i * rowLineH)
         })
-        cy += rowH
+        cy += row.lines.length * rowLineH
       })
-      return { top, height: cy - top }
+      return { top: contentTop, height: cy - contentTop }
     }
-    const leftBox = drawPairRows(innerX, left, labelWLeft, 8.2, lineH)
-    addBox('detailsLeft', innerX, leftBox.top, leftW - labelWLeft * 0, leftBox.height)
+    const leftBox = drawPairRows(innerX, left, labelWLeft)
+    addBox('detailsLeft', innerX, leftBox.top, leftW - 0.5, leftBox.height)
     rightCols.forEach((colRows, ci) => {
       const rx = rightX + ci * (rightColW + rightColGap)
-      const rb = drawPairRows(rx, colRows, labelWRight, 7.8, lineH)
+      const rb = drawPairRows(rx, colRows, rightLabelW[ci])
       addBox(`detailsRight-${ci}`, rx, rb.top, rightColW, rb.height)
     })
     y = detailsY + boxH + 2
