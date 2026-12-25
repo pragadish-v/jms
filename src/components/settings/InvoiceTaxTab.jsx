@@ -331,7 +331,6 @@ export default function InvoiceTaxTab() {
             <InfoNote tone="amber">{t('settings.tax.hsnGoods8705Note')}</InfoNote>
           </div>
         )}
-        <p className="mt-2 text-xs text-slate-500">{t('settings.tax.caNote')}</p>
       </section>
 
       <section className="mt-6 space-y-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
