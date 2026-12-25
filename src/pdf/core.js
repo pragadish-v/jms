@@ -464,21 +464,20 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   doc.setLineWidth(0.4)
   doc.rect(M, headerTop, CONTENT_W, bannerH, 'FD')
 
-  // Circular logo badge, 21 mm wide, at x = 10 mm, y = top + 2 mm.
+  // Logo image fitted inside the 21 mm slot, at x = 10 mm, y = top + 2 mm. No circle frame.
   if (logo) {
     const logoAspect = await imageAspect(logo)
-    const cx = logoX + logoSize / 2
-    const cy = logoY + logoSize / 2
-    const r = logoSize / 2
-    doc.setFillColor(255, 255, 255)
-    doc.setDrawColor(...BLACK)
-    doc.setLineWidth(0.4)
-    doc.circle(cx, cy, r, 'FD')
-    const innerR = r - 1.1
-    const drawW = Math.min(logoSize - 2.4, (2 * innerR * logoAspect) / Math.sqrt(1 + logoAspect * logoAspect))
-    const drawH = drawW / logoAspect
-    const lx = cx - drawW / 2
-    const ly = cy - drawH / 2
+    let drawW
+    let drawH
+    if (logoAspect > 1) {
+      drawW = logoSize
+      drawH = logoSize / logoAspect
+    } else {
+      drawH = logoSize
+      drawW = logoSize * logoAspect
+    }
+    const lx = logoX + (logoSize - drawW) / 2
+    const ly = logoY + (logoSize - drawH) / 2
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
@@ -486,7 +485,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     } catch {
       // Ignore a broken logo.
     }
-    addBox('logo', logoX, logoY, logoSize, logoSize)
+    addBox('logo', lx, ly, drawW, drawH)
   }
 
   // Maps QR (18 mm) at the right edge of the banner, with its label under it.
