@@ -60,7 +60,9 @@ export async function createEstimate(input, userEmail, settings) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
-  const fy = financialYearShort()
+  // The financial year comes from the document date, so boundary dates and
+  // back-dated estimates use the correct yearly counter series.
+  const fy = financialYearShort(data.date || new Date().toISOString().slice(0, 10))
   const estimateRef = doc(estimatesCol())
   let estimateNo = ''
   let customerName = data.customerName

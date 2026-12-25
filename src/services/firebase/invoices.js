@@ -107,7 +107,9 @@ export async function createInvoice(input, userEmail, settings) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
-  const fy = financialYearShort()
+  // The financial year comes from the invoice date, so a back-dated bill or a
+  // boundary date goes into the correct yearly counter series.
+  const fy = financialYearShort(data.date || today())
   const isNonGst = data.billType === 'non_gst'
   const counterRef = doc(db, 'counters', isNonGst ? `nonGstReceipt_${fy}` : `invoice_${fy}`)
   const invoiceRef = doc(invoicesCol())
@@ -305,7 +307,8 @@ export async function recordPayment(invoiceId, input, userEmail) {
 
   const invoiceRef = doc(db, 'invoices', invoiceId)
   const paymentRef = doc(paymentsCol())
-  const fy = financialYearShort()
+  // The receipt series follows the payment date.
+  const fy = financialYearShort(data.date || today())
   const counterRef = doc(db, 'counters', `receipt_${fy}`)
   let receiptNo = ''
 
@@ -404,7 +407,8 @@ export async function createCreditNote(invoiceId, input, userEmail) {
 
   const invoiceRef = doc(db, 'invoices', invoiceId)
   const creditNoteRef = doc(creditNotesCol())
-  const fy = financialYearShort()
+  // The credit note series follows the credit note date.
+  const fy = financialYearShort(data.date || today())
   const counterRef = doc(db, 'counters', `creditNote_${fy}`)
   let creditNoteNo = ''
 
