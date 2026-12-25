@@ -52,9 +52,34 @@ export function formatDateTime(value) {
   return `${formatDate(date)} ${hours}:${minutes}`
 }
 
+// Date-only strings (YYYY-MM-DD) are treated as local calendar dates, so a
+// document dated 01-Apr-2027 never moves to the previous financial year on a
+// computer set to a timezone behind UTC.
+function toFinancialYearDate(value) {
+  if (typeof value === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+    if (match) {
+      const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+      if (!Number.isNaN(date.getTime())) return date
+    }
+  }
+  return toDate(value)
+}
+
+// Local calendar date key: YYYY-MM-DD in the computer's own timezone.
+export function localDateString(value = new Date()) {
+  const date = value instanceof Date ? value : toDate(value)
+  if (!date || Number.isNaN(date.getTime())) return ''
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
 // Financial year label with April start: 18-Dec-2026 -> "2026-27" style short "26-27".
+// The financial year runs from 1 April to 31 March and comes from the date
+// passed in (the document date), not from the computer clock.
 export function financialYearShort(value = new Date()) {
-  const date = toDate(value) || new Date()
+  const date = toFinancialYearDate(value) || new Date()
   const year = date.getFullYear()
   const startYear = date.getMonth() + 1 >= 4 ? year : year - 1
   const short = (y) => String(y % 100).padStart(2, '0')
@@ -62,7 +87,7 @@ export function financialYearShort(value = new Date()) {
 }
 
 export function financialYearLong(value = new Date()) {
-  const date = toDate(value) || new Date()
+  const date = toFinancialYearDate(value) || new Date()
   const year = date.getFullYear()
   const startYear = date.getMonth() + 1 >= 4 ? year : year - 1
   return `${startYear}-${startYear + 1}`

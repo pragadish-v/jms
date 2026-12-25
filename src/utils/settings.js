@@ -14,7 +14,7 @@ import {
   createDefaultSettings,
   defaultDocuments,
 } from '../config/businessDefaults.js'
-import { normalizeMobile } from './format.js'
+import { financialYearShort, normalizeMobile } from './format.js'
 import {
   cloneDefaultCatalog,
   cloneDefaultPackages,
@@ -472,6 +472,39 @@ export function resolveNumberingSeries(kind, numbering) {
       return { prefix: n.jobCardPrefix, start: n.jobCardStart, counterKey: 'jobCard' }
     default:
       throw new Error(`Unknown numbering series: ${kind}`)
+  }
+}
+
+// Counter document id for a series on a document date. The financial year
+// comes from the date, and quotations follow the estimate counter when the
+// numbering mode is shared.
+export function counterDocumentId(kind, numbering, date) {
+  const series = resolveNumberingSeries(kind, numbering)
+  return `${series.counterKey}_${financialYearShort(date || new Date())}`
+}
+
+// Full numbering plan for one document series on its document date.
+// The financial year comes from the document date (April to March), not the
+// computer clock, so a retrospective document uses its own FY counter. The
+// serial always continues an existing counter and starts at the configured
+// start number when the counter is missing. Old issued numbers never change.
+export function documentNumbering({ kind, numbering, date, counterValue } = {}) {
+  const n = numbering || {}
+  const series = resolveNumberingSeries(kind, n)
+  const fy = financialYearShort(date || new Date())
+  const rawDigits = Number(n.digits)
+  const digits = Number.isInteger(rawDigits) && rawDigits >= 3 && rawDigits <= 6 ? rawDigits : 4
+  const prefix = str(series.prefix).trim().toUpperCase()
+  const serial = nextSerialFromCounter(counterValue, series.start)
+  return {
+    fy,
+    counterKey: series.counterKey,
+    counterId: `${series.counterKey}_${fy}`,
+    prefix,
+    start: series.start,
+    digits,
+    serial,
+    number: buildDocumentNumber(prefix, fy, serial, digits),
   }
 }
 
