@@ -1,7 +1,7 @@
 // Firestore reads and writes for backup and restore (Phase 11).
 // Export reads every collection once and returns one plain JSON object.
-// Restore adds only missing documents. Existing records are never updated,
-// except counters which only go up.
+// Restore validates the backup first, adds only missing documents, and never
+// updates existing records, except counters which only go up.
 
 import { collection, doc, getDoc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { db } from './firebase.js'
@@ -12,9 +12,8 @@ import {
   BACKUP_SETTINGS_ID,
   EXPORT_COLLECTIONS,
   RESTORE_ORDER,
-  invoiceRestoreSteps,
+  buildRestoreWrites,
   planRestore,
-  prepareRestoreData,
   summarizeRestore,
   toBackupValue,
 } from '../../utils/backup.js'
@@ -26,6 +25,20 @@ function fail(code, extra) {
   error.code = code
   if (extra) Object.assign(error, extra)
   return error
+}
+
+function isBackupObject(backup) {
+  return (
+    Boolean(backup) &&
+    typeof backup === 'object' &&
+    !Array.isArray(backup) &&
+    backup.app === BACKUP_APP &&
+    backup.kind === BACKUP_KIND &&
+    backup.formatVersion === BACKUP_FORMAT_VERSION &&
+    Boolean(backup.collections) &&
+    typeof backup.collections === 'object' &&
+    !Array.isArray(backup.collections)
+  )
 }
 
 // Read all collections, one after the other. settings/access is left out.
@@ -90,85 +103,85 @@ function addWrite(batch, write) {
   }
 }
 
-// Add missing records from a validated backup.
-// Writes go in batches of CHUNK_SIZE. If a batch is refused as a whole,
-// each record is tried alone so one bad record does not block the rest.
-export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
-  if (!db) throw fail('not-configured')
-  if (!userEmail) throw fail('not-signed-in')
+// Default Firestore writer. The restore loop only uses these four calls, so a
+// safe test can pass its own writer through options.io.
+function firestoreIo() {
+  return {
+    timestamp: () => serverTimestamp(),
+    readExisting,
+    async commit(writes) {
+      const batch = writeBatch(db)
+      for (const write of writes) addWrite(batch, write)
+      await batch.commit()
+    },
+    async commitOne(write) {
+      const single = writeBatch(db)
+      addWrite(single, write)
+      await single.commit()
+    },
+    async followUp(write, { timestamp, userEmail }) {
+      const single = writeBatch(db)
+      single.update(docRef(write), {
+        ...write.followUp,
+        updatedAt: timestamp,
+        updatedBy: userEmail,
+      })
+      await single.commit()
+    },
+  }
+}
 
-  const existing = await readExisting()
+// Add missing records from a validated backup.
+// All records are checked before the first write. Writes go in batches of
+// CHUNK_SIZE. If a batch is refused as a whole, each record is tried alone so
+// one bad record does not block the rest. A paid or partial invoice is created
+// unpaid first, then its saved payment summary is written in a second step.
+export async function restoreBackup(backup, userEmail, { onProgress, io } = {}) {
+  if (!io && !db) throw fail('not-configured')
+  if (!userEmail) throw fail('not-signed-in')
+  if (!isBackupObject(backup)) throw fail('invalid-backup')
+
+  const adapter = io || firestoreIo()
+  const timestamp = adapter.timestamp ? adapter.timestamp() : serverTimestamp()
+  const existing = await adapter.readExisting()
   const plan = planRestore(backup, existing)
   const summary = summarizeRestore(plan)
-  const timestamp = serverTimestamp()
-
-  const writes = []
-  for (const row of plan) {
-    for (const item of row.items) {
-      if (item.action === 'create') {
-        const steps = row.collection === 'invoices' ? invoiceRestoreSteps(item.data) : null
-        writes.push({
-          collection: row.collection,
-          id: item.id,
-          kind: 'create',
-          data: prepareRestoreData(steps ? steps.initial : item.data, userEmail, timestamp),
-          followUp: steps ? steps.summary : null,
-        })
-      } else if (item.action === 'raiseCounter') {
-        writes.push({
-          collection: row.collection,
-          id: item.id,
-          kind: 'counter',
-          data: { value: item.value, updatedAt: timestamp },
-        })
-      }
-    }
-  }
+  const writes = buildRestoreWrites(plan, userEmail, timestamp)
 
   const failures = []
-  const failureOf = (write, error) => ({
+  const failureOf = (write, error, step) => ({
     collection: write.collection,
     id: write.id,
     code: (error && error.code) || 'error',
+    step: step || 'create',
   })
   let done = 0
   for (let index = 0; index < writes.length; index += CHUNK_SIZE) {
     const chunk = writes.slice(index, index + CHUNK_SIZE)
-    const committed = []
+    let committed = []
     try {
-      const batch = writeBatch(db)
-      for (const write of chunk) addWrite(batch, write)
-      await batch.commit()
+      await adapter.commit(chunk)
       done += chunk.length
-      committed.push(...chunk)
+      committed = chunk
     } catch {
       // The whole batch was refused. Try each record alone to find the bad one.
       for (const write of chunk) {
         try {
-          const single = writeBatch(db)
-          addWrite(single, write)
-          await single.commit()
+          await adapter.commitOne(write)
           done += 1
           committed.push(write)
         } catch (error) {
-          failures.push(failureOf(write, error))
+          failures.push(failureOf(write, error, 'create'))
         }
       }
     }
-    // A paid or partial invoice is created unpaid first, then its saved
-    // payment summary is written in a second step (security rule).
     for (const write of committed) {
       if (!write.followUp) continue
       try {
-        const single = writeBatch(db)
-        single.update(docRef(write), {
-          ...write.followUp,
-          updatedAt: timestamp,
-          updatedBy: userEmail,
-        })
-        await single.commit()
+        await adapter.followUp(write, { timestamp, userEmail })
       } catch (error) {
-        failures.push(failureOf(write, error))
+        // The record exists, but its saved payment summary was not written.
+        failures.push(failureOf(write, error, 'summary'))
       }
     }
     if (onProgress) onProgress(done, writes.length)
@@ -198,5 +211,6 @@ export async function restoreBackup(backup, userEmail, { onProgress } = {}) {
     skipped: summary.skipped,
     failed: failures.length,
     failures,
+    issues: summary.issues,
   }
 }

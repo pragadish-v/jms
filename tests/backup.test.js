@@ -119,7 +119,7 @@ test('planRestore adds missing records and skips existing ones', () => {
   const backup = makeBackup({
     customers: [
       { id: 'c1', data: { name: 'Existing' } },
-      { id: 'c2', data: { name: 'Missing' } },
+      { id: 'c2', data: { name: 'Missing', mobile: '9876543210' } },
     ],
   })
   const plan = planRestore(backup, { customers: { c1: { name: 'Existing' } } })
@@ -234,7 +234,7 @@ test('invoices with payments are restored in two steps, unpaid first then the sa
 test('stats stay in the backup file but restore skips them', () => {
   const backup = makeBackup({
     stats: [{ id: 'overview', data: { total: 10 } }],
-    customers: [{ id: 'c1', data: { name: 'Ravi' } }],
+    customers: [{ id: 'c1', data: { name: 'Ravi', mobile: '9876543210' } }],
   })
   const plan = planRestore(backup, {})
   const stats = plan.find((row) => row.collection === 'stats')

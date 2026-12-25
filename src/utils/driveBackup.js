@@ -83,6 +83,29 @@ export async function parseDriveBackupText(text) {
   return parseBackupText(integrity.text)
 }
 
+// Parse a backup file picked by the user. A newer manual backup carries a
+// checksum; it is verified when present. Older files without a checksum are
+// still accepted, so old backups stay compatible.
+export async function parseBackupFileText(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    return { ok: false, error: 'settings.backup.error.invalidFile' }
+  }
+  let raw
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { ok: false, error: 'settings.backup.error.invalidFile' }
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.prototype.hasOwnProperty.call(raw, 'checksum')) {
+    const result = await parseDriveBackupText(text)
+    if (!result.ok && (result.error === 'settings.drive.error.checksum' || result.error === 'settings.drive.error.noChecksum')) {
+      return { ok: false, error: 'settings.backup.error.checksum' }
+    }
+    return result
+  }
+  return parseBackupText(text)
+}
+
 // Automatic backup is due when there is no saved time or the last backup is
 // older than intervalMs. A future time (clock change) is not treated as due.
 export function driveBackupDue(lastBackupAt, now = new Date(), intervalMs = DRIVE_AUTO_INTERVAL_MS) {
