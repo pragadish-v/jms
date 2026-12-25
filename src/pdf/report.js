@@ -212,7 +212,7 @@ export async function generateReportPdf(report, settings) {
       theme: 'grid',
       head: [head],
       body,
-      styles: { ...TABLE_STYLES, font },
+      styles: { ...TABLE_STYLES, font, overflow: 'linebreak' },
       headStyles: { ...HEAD_STYLES, font },
       alternateRowStyles: { fillColor: STRIPE_ROW },
       columnStyles: columnStyles || {},
@@ -259,7 +259,7 @@ export async function generateReportPdf(report, settings) {
         valueCell(`${reportAmountText(outstanding.total)}  (${countText('reports.invoiceCount', outstanding.count || 0)})`, { fillColor: PALE_ROW }),
       ],
     ],
-    { 0: { cellWidth: 126 }, 1: right },
+    { 0: { cellWidth: 126 }, 1: { cellWidth: 60, ...right } },
   )
 
   // Tax summary by rate, the same rows as the Reports screen and Excel.
@@ -357,6 +357,10 @@ export async function generateReportPdf(report, settings) {
     y += 9
   }
 
+  if (y + 14 > CONTACT_Y) {
+    doc.addPage()
+    y = drawSlimHeader(doc, font, businessName, lineText)
+  }
   drawContactBar(doc, font, businessName, profile)
 
   // Footer on every page. The generated time is in the title band, so the

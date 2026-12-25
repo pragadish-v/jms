@@ -457,9 +457,9 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   const headerPadX = 3
   const textX = M + headerPadX // 10 mm
   const rightEdgeX = PAGE_W - M - headerPadX // 200 mm
-  const logoSize = 21
+  const logoSize = 23
   const logoX = textX
-  const logoY = headerTop + 2
+  const logoY = headerTop + 1
   const centerX = textX + logoSize + 3 // 34 mm
   const mapsSize = 18
   const mapsX = rightEdgeX - mapsSize

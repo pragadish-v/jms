@@ -152,18 +152,18 @@ export async function drawHeader(doc, settings, documentType) {
   const PT = 0.3527777778
 
   // Logo slot (left).
-  const logoBox = { id: 'logo', x: 7, y: 8, w: 30, h: 16, truncated: false }
+  const logoBox = { id: 'logo', x: 7, y: 8, w: 34, h: 18, truncated: false }
   addBox(logoBox)
   const logoAspect = logo ? await imageAspect(logo) : 1
   if (logo) {
-    let w = 30
-    let h = 16
-    if (logoAspect > 1) h = 30 / logoAspect
-    else w = 16 * logoAspect
+    let w = 34
+    let h = 18
+    if (logoAspect > 1) h = 34 / logoAspect
+    else w = 18 * logoAspect
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
-      doc.addImage(logo, fmt, 7 + (30 - w) / 2, 8 + (16 - h) / 2, w, h)
+      doc.addImage(logo, fmt, 7 + (34 - w) / 2, 8 + (18 - h) / 2, w, h)
     } catch {
       // Ignore a broken logo.
     }
@@ -172,8 +172,8 @@ export async function drawHeader(doc, settings, documentType) {
   // Vertical navy bar between the logo and the name.
   doc.setDrawColor(...NAVY)
   doc.setLineWidth(0.8)
-  doc.line(43, 7.5, 43, 23.5)
-  addBox({ id: 'divider', x: 42.6, y: 7.5, w: 0.8, h: 16, truncated: false })
+  doc.line(43, 7.5, 43, 26.5)
+  addBox({ id: 'divider', x: 42.6, y: 7.5, w: 0.8, h: 19, truncated: false })
 
   const textX = 48
   const textMaxW = 87

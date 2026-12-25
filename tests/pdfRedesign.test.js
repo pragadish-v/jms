@@ -832,7 +832,7 @@ test('Shop header is 32 mm and the metadata grid sits on the 7 mm frame with 92 
   assert.equal(debug.tableHeaderTop, TOP + 63) // 25 banner + 7 title + 5 sub-header + 23 body + 3 gap
   const box = (id) => debug.boxes.find((b) => b.id === id)
   const rightEdge = PAGE_W - M - 3
-  assert.equal(box('businessName').x, M + 3 + 21 + 3) // logo slot 21 mm, then 3 mm gap
+  assert.equal(box('businessName').x, M + 3 + 23 + 3) // logo slot 23 mm, then 3 mm gap
   assert.equal(box('mapsQr').w, 18)
   assert.equal(box('mapsQr').x + box('mapsQr').w, rightEdge)
   assert.equal(box('titleMeta').x + box('titleMeta').w, rightEdge)
