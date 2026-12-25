@@ -44,11 +44,11 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
   const makeModel = [job.vehicleMake, job.vehicleModel].filter(Boolean).join(' ').trim()
 
   return (
-    <article className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200">
+    <article className="min-w-0 rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200 md:p-3">
       <div className="flex items-start justify-between gap-2">
         <Link
           to={`/jobs/${job.id}`}
-          className="inline-flex min-h-11 min-w-0 items-center text-base font-bold tracking-tight text-brand-800 hover:underline"
+          className="inline-flex min-h-11 min-w-0 items-center break-all text-base font-bold tracking-tight text-brand-800 hover:underline md:min-h-8 md:text-sm"
         >
           {job.jobCardNo || t('records.noNumber')}
         </Link>
@@ -56,7 +56,7 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
           value={job.status}
           disabled={isBusy}
           onChange={(event) => void onChangeStatus(job, event.target.value)}
-          className={`min-h-10 shrink-0 rounded-full border-0 px-3 py-1 text-[11px] font-semibold ring-1 ${statusStyle(job.status)} disabled:opacity-60`}
+          className={`min-h-10 max-w-[50%] shrink-0 rounded-full border-0 px-3 py-1 text-[11px] font-semibold ring-1 md:min-h-8 md:px-2.5 md:py-0.5 ${statusStyle(job.status)} disabled:opacity-60`}
           aria-label={t('jobs.changeStatus')}
         >
           {JOB_CARD_STATUSES.map((statusOption) => (
@@ -67,42 +67,42 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
         </select>
       </div>
 
-      <p className="mt-1.5 truncate text-sm font-bold text-slate-900">
+      <p className="mt-1.5 line-clamp-2 break-words text-sm font-bold leading-5 text-slate-900 md:mt-1 md:text-[13px]">
         {job.customerName || '—'}
       </p>
 
-      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-        {makeModel ? <span className="truncate font-medium">{makeModel}</span> : null}
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+        {makeModel ? <span className="min-w-0 break-words font-medium">{makeModel}</span> : null}
         {makeModel && job.vehicleRegNo ? <span className="text-slate-400">•</span> : null}
         {job.vehicleRegNo ? (
-          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-slate-700 ring-1 ring-slate-200">
+          <span className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-slate-700 ring-1 ring-slate-200">
             {job.vehicleRegNo}
           </span>
         ) : null}
       </div>
 
-      <div className="mt-2">
+      <div className="mt-2 md:mt-1.5">
         {hasNotes(job.serviceNotes) ? (
-          <p className="line-clamp-2 text-xs leading-5 text-slate-600">{job.serviceNotes}</p>
+          <p className="line-clamp-2 break-words text-xs leading-5 text-slate-600">{job.serviceNotes}</p>
         ) : (
           <p className="text-xs italic text-slate-400">{t('jobs.noServiceNotes')}</p>
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 md:mt-2.5">
         <span className="text-[11px] font-medium text-slate-500">
           {createdLabel ? t('jobs.createdOn', { date: createdLabel }) : ''}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Link
             to={`/jobs/${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200 md:min-h-8 md:px-2"
           >
             {t('jobs.edit')}
           </Link>
           <Link
             to={`/estimates/new?job=${job.id}`}
-            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100"
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100 md:min-h-8 md:px-2"
           >
             {t('jobs.createEstimate')}
           </Link>
@@ -112,14 +112,14 @@ function JobCardItem({ job, changingId, onChangeStatus }) {
                 href={`https://wa.me/${digits}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 md:min-h-8 md:min-w-8"
                 aria-label="WhatsApp"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
               </a>
               <a
                 href={`tel:${phone}`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-sky-50 text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100 md:min-h-8 md:min-w-8"
                 aria-label="Call"
               >
                 <Phone className="h-4 w-4" aria-hidden="true" />
@@ -368,25 +368,27 @@ export default function JobCardsPage() {
             </div>
           </div>
 
-          {/* Desktop: Kanban columns */}
-          <div className="mt-5 hidden overflow-x-auto pb-2 md:block">
-            <div className="flex min-w-max gap-4">
+          {/* Desktop: responsive Kanban grid. Columns grow with their cards and
+              use the page scroll, so there are no nested scrollbars and no
+              horizontal overflow. */}
+          <div className="mt-5 hidden md:block">
+            <div className="grid items-start gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {JOB_CARD_STATUSES.map((status) => {
                 const items = filteredColumns[status] || []
                 return (
                   <section
                     key={status}
-                    className="w-80 shrink-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
+                    className="min-w-0 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-slate-200"
                   >
-                    <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                      <h2 className="text-sm font-semibold text-slate-900">
+                    <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
+                      <h2 className="min-w-0 truncate text-[13px] font-semibold text-slate-900">
                         {t(`jobs.status.${status}`)}
                       </h2>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                         {items.length}
                       </span>
                     </header>
-                    <div className="max-h-[62vh] space-y-3 overflow-y-auto p-3">
+                    <div className="space-y-2.5 p-2.5">
                       {items.length === 0 ? (
                         <p className="px-1 py-2 text-xs text-slate-500">{t('jobs.columnEmpty')}</p>
                       ) : (
