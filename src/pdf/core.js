@@ -251,7 +251,7 @@ export function computeColumns(record, rows) {
 function resolveTerms(kind, record, policies) {
   const own = String((record && record.terms) || '').trim()
   if (own) return own
-  if (kind === 'invoice') return ''
+  if (kind === 'invoice' || kind === 'receipt') return ''
   // Estimates and quotations fall back to the saved Settings policies.
   const p = policies || {}
   const first = kind === 'quotation' ? p.quotationFooter : p.estimateFooter
@@ -272,10 +272,11 @@ function invoiceBalanceOf(invoice) {
 // Main entry point. `kind` is 'invoice', 'estimate' or 'quotation'.
 // `debug`, when given, receives the page plan and every drawn bounding box.
 export async function generateDocumentPdf(kindArg, record, settings, customer, vehicle, debug) {
-  const kind = kindArg === 'estimate' || kindArg === 'quotation' ? kindArg : 'invoice'
+  const kind = kindArg === 'estimate' || kindArg === 'quotation' || kindArg === 'receipt' ? kindArg : 'invoice'
   const rec = record || {}
   const isInvoice = kind === 'invoice'
   const isQuotation = kind === 'quotation'
+  const isReceipt = kind === 'receipt'
   const nonGst = isInvoice && rec.billType === 'non_gst'
   const profile = (settings && settings.profile) || {}
   const policies = (settings && settings.policies) || {}
@@ -284,12 +285,12 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   const businessName = String(profile.businessName || 'JMS CAR SERVICE').trim()
   const logo = (settings && settings.logo) || ''
 
-  const title = isInvoice ? (nonGst ? 'INVOICE' : 'TAX INVOICE') : isQuotation ? 'QUOTATION' : 'ESTIMATION'
-  const docNo = String((isInvoice ? rec.invoiceNo : rec.estimateNo) || '').trim()
-  const statusLabel = isInvoice
+  const title = isReceipt ? 'PAYMENT RECEIPT' : isInvoice ? (nonGst ? 'INVOICE' : 'TAX INVOICE') : isQuotation ? 'QUOTATION' : 'ESTIMATION'
+  const docNo = String((isReceipt ? (rec.receiptNo || rec.invoiceNo) : isInvoice ? rec.invoiceNo : rec.estimateNo) || '').trim()
+  const statusLabel = (isInvoice || isReceipt)
     ? invoiceStatusLabel(rec.status || 'unpaid')
     : estimateStatusLabel(rec.status || 'draft')
-  const titleMeta = isInvoice
+  const titleMeta = (isInvoice || isReceipt)
     ? `Bill Type: ${nonGst ? 'Non-GST' : 'GST'}   |   Status: ${statusLabel}`
     : `${isQuotation ? 'Quotation' : 'Estimate'}   |   Status: ${statusLabel}`
 
@@ -305,10 +306,10 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
 
   const gstin = String(profile.gstin || '').trim().toUpperCase()
   const regName = String(profile.tradeName || profile.legalName || '').trim().replace(/MAINTANCE/gi, 'MAINTENANCE')
-  const showGstin = isInvoice
+  const showGstin = (isInvoice || isReceipt)
     ? !nonGst && Boolean(gstin)
     : Boolean(profile.showGstinOnEstimates) && Boolean(gstin)
-  const customerGstin = !nonGst && (isInvoice || profile.showGstinOnEstimates)
+  const customerGstin = !nonGst && ((isInvoice || isReceipt) || profile.showGstinOnEstimates)
     ? String(rec.customerGstin || (customer && customer.gstin) || '').trim().toUpperCase()
     : ''
 
@@ -318,8 +319,8 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   const joNo = String(rec.jobCardNo || rec.joNo || rec.jobCardNumber || '').trim() || '-'
   const mechanic = String(rec.mechanic || '').trim() || '-'
   const nextService = String(rec.nextService || '').trim() || '-'
-  const validTill = isInvoice ? '' : (formatDate(rec.validTill) || '-')
-  const docLabel = isInvoice ? 'Invoice No.:' : isQuotation ? 'Quotation No.:' : 'Estimate No.:'
+  const validTill = (isInvoice || isReceipt) ? '' : (formatDate(rec.validTill) || '-')
+  const docLabel = isReceipt ? 'Bill No.:' : isInvoice ? 'Invoice No.:' : isQuotation ? 'Quotation No.:' : 'Estimate No.:'
 
   const leftRows = [
     ['Name:', customerName || '-'],
@@ -330,7 +331,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
 
   let rightColA
   let rightColB
-  if (isInvoice) {
+  if (isInvoice || isReceipt) {
     rightColA = [[docLabel, docNo || '-'], ['Reg. No.:', vehicleReg || '-'], ['KM:', km], ['J.O. No.:', joNo]]
     rightColB = [['Date:', formatDate(rec.date) || '-'], ['Make & Model:', makeModel || '-'], ['Next Service:', nextService], ['MEC:', mechanic], ['Status:', statusLabel]]
   } else {
@@ -338,18 +339,43 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     rightColB = [['Make & Model:', makeModel || '-'], ['KM:', km], ['Next Service:', nextService], ['MEC:', mechanic], ['J.O. No.:', joNo]]
   }
 
-  const balance = isInvoice ? invoiceBalanceOf(rec) : 0
-  const summary = buildPdfSummary(rec)
-  const summaryGrand = summary.find((row) => row.grand) || { label: 'Grand Total', value: round2(rec.grandTotal) }
-  const summaryBody = summary.filter((row) => !row.grand)
-  const summaryExtra = isInvoice
-    ? [
-        { label: 'Paid:', value: round2(rec.paidAmount), strong: false },
-        { label: 'Balance Due:', value: balance, strong: balance > 0 },
-      ]
-    : []
+  const receivedAmt = isReceipt ? round2(rec.amount) : 0
+  const totalPaidReceipt = isReceipt
+    ? round2(rec.paidAfter !== null && rec.paidAfter !== undefined && rec.paidAfter !== '' ? rec.paidAfter : rec.paidAmount)
+    : 0
+  const balanceReceipt = isReceipt
+    ? round2(rec.balanceAfter !== null && rec.balanceAfter !== undefined && rec.balanceAfter !== '' ? rec.balanceAfter : (rec.balance !== null && rec.balance !== undefined && rec.balance !== '' ? rec.balance : invoiceBalanceOf(rec)))
+    : (isInvoice ? invoiceBalanceOf(rec) : 0)
+  const balance = isReceipt ? balanceReceipt : (isInvoice ? invoiceBalanceOf(rec) : 0)
+  let summary
+  let summaryGrand
+  let summaryBody
+  let summaryExtra
+  if (isReceipt) {
+    summaryBody = [
+      { label: 'Amount Received', value: receivedAmt },
+      { label: 'Total Paid', value: totalPaidReceipt },
+      { label: 'Balance Due', value: balanceReceipt },
+    ]
+    summaryGrand = { label: 'Grand Total', value: balanceReceipt }
+    summaryExtra = [
+      { label: 'Amount Received:', value: receivedAmt, strong: false },
+      { label: 'Balance Due:', value: balanceReceipt, strong: balanceReceipt > 0 },
+    ]
+    summary = [...summaryBody, { ...summaryGrand, grand: true }]
+  } else {
+    summary = buildPdfSummary(rec)
+    summaryGrand = summary.find((row) => row.grand) || { label: 'Grand Total', value: round2(rec.grandTotal) }
+    summaryBody = summary.filter((row) => !row.grand)
+    summaryExtra = isInvoice
+      ? [
+          { label: 'Paid:', value: round2(rec.paidAmount), strong: false },
+          { label: 'Balance Due:', value: balance, strong: balance > 0 },
+        ]
+      : []
+  }
   const footerLineText = String(policies.invoiceFooterMessage || policies.footerSlogan || '').trim()
-  const showSignatory = policies.showSignatory !== false
+  const showSignatory = isReceipt ? false : (policies.showSignatory !== false)
   const signatoryName = String(profile.signatoryName || '').trim()
   const signatoryDesignation = String(profile.designation || '').trim()
 
@@ -599,11 +625,13 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   doc.line(M, bodyTop, M + CONTENT_W, bodyTop)
 
   const subBaseline = gridTop + subH / 2 + pt(7) * 0.34
-  const rightHeader = isInvoice
-    ? 'INVOICE & VEHICLE DETAILS'
-    : isQuotation
-      ? 'QUOTATION & VEHICLE DETAILS'
-      : 'ESTIMATE & VEHICLE DETAILS'
+  const rightHeader = isReceipt
+    ? 'BILL & VEHICLE DETAILS'
+    : isInvoice
+      ? 'INVOICE & VEHICLE DETAILS'
+      : isQuotation
+        ? 'QUOTATION & VEHICLE DETAILS'
+        : 'ESTIMATE & VEHICLE DETAILS'
   doc.setFont(font, 'normal')
   doc.setFontSize(7)
   doc.setTextColor(...BLACK)
@@ -1020,7 +1048,17 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     const wordsSize = 6.8
     const wordsLineH = 2.75
     const bodyRows = summaryBody.map((row) => ({
-      label: row.label === 'Subtotal (Before Tax)' ? 'Taxable Subtotal:' : row.label === 'Subtotal' ? 'Subtotal:' : row.label === 'Discount' ? 'Discount:' : row.label === 'Round Off' ? 'Round Off:' : `${row.label}:`,
+      label: isReceipt
+        ? row.label
+        : row.label === 'Subtotal (Before Tax)'
+          ? 'Taxable Subtotal:'
+          : row.label === 'Subtotal'
+            ? 'Subtotal:'
+            : row.label === 'Discount'
+              ? 'Discount:'
+              : row.label === 'Round Off'
+                ? 'Round Off:'
+                : `${row.label}:`,
       value: row.value,
     }))
     // The mock-up shows Round Off even when it is 0.00 on GST invoices.
@@ -1034,7 +1072,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
       doc.setFontSize(7.6)
       return Math.max(...bodyRows.map((r) => doc.getTextWidth(r.label)), doc.getTextWidth('Balance Due:'), 20)
     })()
-    const wordsText = amountInWords(round2(summaryGrand.value))
+    const wordsText = amountInWords(round2(isReceipt ? receivedAmt : summaryGrand.value))
     doc.setFont(font, 'normal')
     doc.setFontSize(wordsSize)
     const wordsLabel = 'Amount in Words: '
@@ -1072,7 +1110,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     const paidBlockH = summaryExtra.length ? 1.2 + summaryExtra.length * rowH : 0
     const dividerH = 2.4
     const boxH = boxPad + bodyRows.length * rowH + grandH + boxPad * 0.6 + paidBlockH + (showSignatory || wordsText ? dividerH : 0) + wordsBlockH + signH + boxPad
-    return { boxPad, rowH, grandH, bodyRows, wordsText, wordsLabel, wordsLabelW, wordsLines: lines, wordsBlockH, wordsSize, wordsLineH, signLines, signH, paidBlockH, dividerH, boxH, labelW }
+    return { boxPad, rowH, grandH, bodyRows, bodyLabels: bodyRows.map((r) => r.label), grandLabel: summaryGrand.label, grandValue: round2(summaryGrand.value), received: receivedAmt, totalPaid: totalPaidReceipt, words: wordsText, wordsText, wordsLabel, wordsLabelW, wordsLines: lines, wordsBlockH, wordsSize, wordsLineH, signLines, signH, paidBlockH, dividerH, boxH, labelW, isReceipt, extraLabels: (summaryExtra || []).map((r) => r.label), extraValues: (summaryExtra || []).map((r) => r.value) }
   }
 
   function measureFooter() {
@@ -1351,6 +1389,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     debug.pages = pages.map((p) => ({ final: p.final, lineRows: p.rows.filter((r) => r.type === 'line').length, rowCount: p.rows.length, lastRowType: p.rows.length ? p.rows[p.rows.length - 1].type : '' }))
     debug.truncatedFields = truncatedFields
     debug.termsTruncated = false
+    debug.totals = footerLay.totals
   }
 
   return doc.output('blob')

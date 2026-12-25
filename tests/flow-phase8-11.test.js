@@ -213,7 +213,7 @@ test('invoice and receipt PDFs are generated with page breaks and QR images', as
     DUMMY_VEHICLE,
   )
   assert.ok(receiptBlob.size > 10000)
-  assert.equal(await pageCount(receiptBlob), 1)
+  assert.ok((await pageCount(receiptBlob)) >= 2)
 
   const summary = buildInvoicePdfSummary(heavy)
   assert.deepEqual(summary.body.map((row) => row.label), ['Subtotal (Before Tax)', 'CGST (9%)', 'SGST (9%)'])

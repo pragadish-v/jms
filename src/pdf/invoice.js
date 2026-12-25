@@ -570,119 +570,21 @@ function detailsFor(invoice, customer, vehicle) {
 }
 
 // ----- Payment receipt PDF -----
+// The receipt uses the same master layout as the invoice (shop banner, title
+// strip, customer/vehicle grid and the item table), with receipt labels. The
+// totals block shows the amount received, the total paid so far and the
+// balance due. The caller passes the payment record together with the bill it
+// pays; when the bill is missing, the payment record must already carry the
+// bill fields (items, totals, bill date) so the receipt still shows lines.
 
-export async function generateReceiptPdf(paymentRecord, invoice, settings, customer, vehicle) {
+export async function generateReceiptPdf(paymentRecord, invoice, settings, customer, vehicle, debug) {
   const p = paymentRecord || {}
   const inv = invoice || {}
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
-  const font = await loadFont(doc)
-
-  const profile = (settings && settings.profile) || {}
-  const policies = (settings && settings.policies) || {}
-  const payment = (settings && settings.payment) || {}
-  const links = (settings && settings.links) || {}
-  const businessName = profile.businessName || 'JMS CAR SERVICE'
-  const documentSettings = (settings && settings.documents && settings.documents.paymentReceipt) || {}
-  const qrConfig = documentSettings.qr || {}
-
-  const balance = paymentBalanceAfter(p, inv)
-  const { upiImage, reviewImage, mapsImage } = await loadQrImages(
-    qrConfig,
-    payment,
-    links,
-    p.receiptNo || inv.invoiceNo,
-    balance,
-  )
-
-  const details = detailsFor(inv, customer, vehicle)
-  const summaryRows = buildReceiptPdfSummary(p, inv)
-  const grand = { label: 'Amount Received', value: round2(p.amount) }
-  const noteText = String(policies.paymentReceiptFooter || policies.receiptFooter || '').trim()
-  const slogan = String(policies.footerSlogan || 'Drive Safe... Always!').trim()
-
-  const state = {
-    y: 0,
-    businessName,
-    lineText: [p.receiptNo, details.customerName, details.vehicleReg].filter(Boolean).join('  \u00b7  '),
+  const record = {
+    ...inv,
+    ...p,
+    date: p.date || inv.date,
+    receiptNo: p.receiptNo || inv.invoiceNo,
   }
-
-  const summaryH = summaryRows.length * ROW_H + BAND_H
-  const reservedEnd = summaryH + 12 + 26
-
-  const header = await drawHeader(doc, settings, 'paymentReceipt')
-  state.y = header.bottomY
-  state.y = drawTitleBar(doc, font, state.y, 'PAYMENT RECEIPT', [
-    ['Receipt No.', p.receiptNo || '\u2014'],
-    ['Date', formatDate(p.date) || '\u2014'],
-    ['Invoice No.', inv.invoiceNo || '\u2014'],
-  ])
-  state.y = drawDetailsCards(doc, font, state.y, details.left, details.right)
-
-  // Amount band.
-  {
-    const bandY = state.y
-    const bandH = 22
-    doc.setFillColor(...PALE)
-    doc.setDrawColor(...LIGHT_BLUE)
-    doc.setLineWidth(0.4)
-    doc.roundedRect(M, bandY, CONTENT_W, bandH, 2, 2, 'FD')
-    doc.setFont(font, 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(...MUTED)
-    doc.text('Amount Received', M + 5, bandY + 8)
-    doc.setFontSize(18)
-    doc.setTextColor(...NAVY)
-    strong(doc, `${rupee} ${numberText(p.amount)}`, M + 5, bandY + 17)
-
-    const methodLabel = methodLabelOf(p.method)
-    doc.setFont(font, 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(...SLATE)
-    if (methodLabel) {
-      doc.text(fitOneLine(doc, `Paid by ${methodLabel}`, CONTENT_W - 10), M + CONTENT_W - 5, bandY + 9, { align: 'right' })
-    }
-    if (p.notes) {
-      doc.setFontSize(8)
-      doc.setTextColor(...MUTED)
-      doc.text(fitOneLine(doc, `Note: ${p.notes}`, CONTENT_W - 10), M + CONTENT_W - 5, bandY + 15, { align: 'right' })
-    }
-    doc.setTextColor(0, 0, 0)
-    state.y = bandY + bandH + 5
-  }
-
-  // End block: UPI beside summary, then the note and the QR strip.
-  const leftColW = CONTENT_W - SUMMARY_W - 6
-  const noteH = termsHeight(doc, font, noteText, CONTENT_W, false)
-  const showUpi = Boolean(upiImage)
-  const showStrip = Boolean(reviewImage || mapsImage || slogan)
-  const rowAH = Math.max(showUpi ? UPI_H : 0, summaryH)
-  let y = state.y
-  const ensure = (needed) => {
-    if (y + needed > BOTTOM) {
-      doc.addPage()
-      state.y = drawSlimHeader(doc, font, businessName, state.lineText)
-      y = state.y
-    }
-  }
-  ensure(rowAH)
-  if (showUpi) drawUpiCard(doc, font, M, y, leftColW, UPI_H, upiImage, payment.upiId, balance)
-  drawSummaryPanel(doc, font, M + CONTENT_W - SUMMARY_W, y, SUMMARY_W, summaryRows, grand, [])
-  y += rowAH
-  if (noteH > 0) {
-    ensure(4 + noteH)
-    y += 4
-    drawTerms(doc, font, M, y, CONTENT_W, noteText, 'Note', false)
-    y += noteH
-  }
-  if (showStrip) {
-    ensure(3 + 14)
-    y += 3
-    drawStrip(doc, font, y, reviewImage, mapsImage, slogan)
-    y += 14
-  }
-  state.y = y
-
-  drawContactBar(doc, font, businessName, profile)
-  drawFooters(doc, font, businessName, p.receiptNo || inv.invoiceNo || 'Receipt')
-  return doc.output('blob')
+  return generateDocumentPdf('receipt', record, settings, customer, vehicle, debug)
 }

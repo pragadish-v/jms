@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createDefaultSettings } from '../src/config/businessDefaults.js'
 import { computeEstimateTotals } from '../src/utils/estimates.js'
 import { computeInvoiceTotals, invoicePaymentStatus } from '../src/utils/invoices.js'
-import { generateInvoicePdf } from '../src/pdf/invoice.js'
+import { generateInvoicePdf, generateReceiptPdf } from '../src/pdf/invoice.js'
 import { generateEstimatePdf } from '../src/pdf/estimate.js'
 import {
   buildPdfRows,
@@ -113,6 +113,83 @@ async function renderEstimate(estimate, extraSettings, cust, veh) {
   const blob = await generateEstimatePdf(estimate, extraSettings || settings, cust || customer, veh || vehicle, debug)
   return { blob, debug }
 }
+
+async function renderReceipt(payment, invoice, extraSettings, cust, veh) {
+  const debug = {}
+  const blob = await generateReceiptPdf(payment, invoice, extraSettings || settings, cust || customer, veh || vehicle, debug)
+  return { blob, debug }
+}
+
+function pageCount(blob) {
+  return blob.text().then((text) => (text.match(/\/Type\s*\/Page\b/g) || []).length)
+}
+
+// ---------------------------------------------------------------------------
+// 18. Payment receipt uses the same layout as the invoice
+// ---------------------------------------------------------------------------
+test('Payment receipt uses the new layout with item lines and receipt totals', async () => {
+  const invoice = makeInvoice({
+    customerName: customer.name,
+    vehicleRegNo: vehicle.regNo,
+    items: [{ heading: '', lines: [
+      L('Engine oil', 'spares', 1, 2850, 18),
+      L('Service labour', 'labour', 1, 1200, 18),
+    ] }],
+    paidAmount: 4000,
+    terms: 'Goods once sold will not be taken back.',
+  })
+  assert.equal(invoice.grandTotal, 4779)
+  assert.equal(invoice.balance, 779)
+  const payment = { receiptNo: 'RCP/26-27/0001', amount: 4000, method: 'cash', date: '2026-12-25', paidAfter: 4000, balanceAfter: 779 }
+  const debug = {}
+  const blob = await generateReceiptPdf(payment, invoice, settings, customer, vehicle, debug)
+  assert.ok(blob.size > 5000)
+  assert.equal(await pageCount(blob), 1)
+  assert.equal(debug.pageCount, 1)
+  assert.deepEqual(debug.cols.defs.map((d) => d.key), ['sl', 'desc', 'hsn', 'qty', 'spares', 'labour', 'machineries', 'amount'])
+  assert.equal(debug.cols.gst, true)
+  assert.equal(debug.headerOverflow, false)
+  assert.deepEqual(debug.truncatedFields, [])
+  const lines = debug.rows.filter((r) => r.type === 'line')
+  assert.equal(lines.length, 2)
+  assert.equal(lines[0].sl, '1')
+  assert.equal(lines[0].amount, '2,850.00')
+  assert.equal(lines[0].hsnLabel, 'HSN 8708')
+  assert.equal(lines[1].hsnLabel, 'SAC 998714')
+  assert.equal(lines[1].amount, '1,200.00')
+  const summary = debug.totals
+  assert.ok(summary, 'receipt must use the new totals box')
+  assert.equal(summary.isReceipt, true)
+  assert.deepEqual(summary.bodyLabels, ['Amount Received', 'Total Paid', 'Balance Due'])
+  assert.equal(summary.grandLabel, 'Grand Total')
+  assert.equal(summary.grandValue, 779)
+  assert.equal(summary.received, 4000)
+  assert.equal(summary.totalPaid, 4000)
+  assert.equal(summary.words, 'Rupees Four Thousand Only')
+  assert.deepEqual(summary.extraLabels, ['Amount Received:', 'Balance Due:'])
+  assert.equal(summary.extraValues[0], 4000)
+  assert.equal(summary.extraValues[1], 779)
+  assert.equal(summary.signLines.length, 0, 'receipt has no signatory block')
+  assertLayout(debug, 'receipt')
+})
+
+test('Receipt reprint keeps totals from the payment date', async () => {
+  // A second payment does not change the first receipt: it still shows what
+  // that payment covered and the balance after it.
+  const invoice = makeInvoice({
+    customerName: customer.name,
+    vehicleRegNo: vehicle.regNo,
+    items: [{ heading: '', lines: [L('Engine oil', 'spares', 1, 2850, 18), L('Service labour', 'labour', 1, 1200, 18)] }],
+    paidAmount: 7000,
+    terms: 'Goods once sold will not be taken back.',
+  })
+  const payment = { receiptNo: 'RCP/26-27/0002', amount: 3000, method: 'card', date: '2027-01-05', paidAfter: 7000, balanceAfter: -2221 }
+  const { debug } = await renderReceipt(payment, invoice)
+  assert.equal(debug.totals.received, 3000)
+  assert.equal(debug.totals.totalPaid, 7000)
+  assert.equal(debug.totals.grandValue, -2221)
+  assert.equal(debug.totals.words, 'Rupees Three Thousand Only')
+})
 
 function parseNum(text) {
   return Number(String(text).replace(/,/g, ''))
