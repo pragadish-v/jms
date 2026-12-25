@@ -61,6 +61,8 @@ export async function createJobCard(input, userEmail) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
+  // A job card has no separate document date. Its number is issued on the day
+  // it is created, so the current date picks the yearly counter series.
   const fy = financialYearShort()
   const counterRef = doc(db, 'counters', `jobCard_${fy}`)
   const jobCardRef = doc(jobCardsCol())

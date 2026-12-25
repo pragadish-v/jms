@@ -52,9 +52,36 @@ export function formatDateTime(value) {
   return `${formatDate(date)} ${hours}:${minutes}`
 }
 
+// Parse a YYYY-MM-DD document date as a local date, so the financial year
+// does not shift with time zones. Returns null for empty or invalid input.
+export function parseDocumentDate(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  if (value && typeof value.toDate === 'function') {
+    const date = value.toDate()
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null
+  }
+  const text = typeof value === 'string' ? value.trim() : ''
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (match) {
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    if (Number.isNaN(date.getTime())) return null
+    // Reject rolled dates such as 2027-02-31.
+    if (
+      date.getFullYear() !== Number(match[1]) ||
+      date.getMonth() !== Number(match[2]) - 1 ||
+      date.getDate() !== Number(match[3])
+    ) {
+      return null
+    }
+    return date
+  }
+  return toDate(value)
+}
+
 // Financial year label with April start: 18-Dec-2026 -> "2026-27" style short "26-27".
+// A document date in YYYY-MM-DD form is read as a local date.
 export function financialYearShort(value = new Date()) {
-  const date = toDate(value) || new Date()
+  const date = parseDocumentDate(value) || new Date()
   const year = date.getFullYear()
   const startYear = date.getMonth() + 1 >= 4 ? year : year - 1
   const short = (y) => String(y % 100).padStart(2, '0')
@@ -62,7 +89,7 @@ export function financialYearShort(value = new Date()) {
 }
 
 export function financialYearLong(value = new Date()) {
-  const date = toDate(value) || new Date()
+  const date = parseDocumentDate(value) || new Date()
   const year = date.getFullYear()
   const startYear = date.getMonth() + 1 >= 4 ? year : year - 1
   return `${startYear}-${startYear + 1}`
