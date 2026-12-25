@@ -457,13 +457,12 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   const headerPadX = 3
   const textX = M + headerPadX // 10 mm
   const rightEdgeX = PAGE_W - M - headerPadX // 200 mm
-  const logoSize = 23
+  const logoSize = 38
   const logoX = textX
-  const logoY = headerTop + 1
-  const centerX = textX + logoSize + 3 // 34 mm
+  const centerX = textX + logoSize + 3 // 51 mm
   const mapsSize = 18
   const mapsX = rightEdgeX - mapsSize
-  const mapsY = headerTop + 1.8
+  const mapsY = headerTop + (bannerH - mapsSize) / 2
   const textMaxW = (mapsImage ? mapsX - 3 : rightEdgeX) - centerX
 
   let headerOverflow = false
@@ -490,26 +489,23 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     return { text: out, size: fs, width: doc.getTextWidth(out) + 0.2, overflow }
   }
 
-  // Shop banner box: sharp corners, 0.4 mm black border, white fill.
+  // Shop banner box: sharp corners, white fill. The outer border is drawn once
+  // around the whole banner + title strip (see below).
   doc.setFillColor(255, 255, 255)
-  doc.setDrawColor(...BLACK)
-  doc.setLineWidth(0.4)
-  doc.rect(M, headerTop, CONTENT_W, bannerH, 'FD')
+  doc.rect(M, headerTop, CONTENT_W, bannerH, 'F')
 
   // Logo image fitted inside the 21 mm slot, at x = 10 mm, y = top + 2 mm. No circle frame.
   if (logo) {
     const logoAspect = await imageAspect(logo)
-    let drawW
-    let drawH
-    if (logoAspect > 1) {
-      drawW = logoSize
-      drawH = logoSize / logoAspect
-    } else {
-      drawH = logoSize
-      drawW = logoSize * logoAspect
+    const aspect = logoAspect && logoAspect > 0 ? logoAspect : 1
+    let drawW = logoSize
+    let drawH = logoSize / aspect
+    if (drawH > bannerH - 2) {
+      drawH = bannerH - 2
+      drawW = drawH * aspect
     }
     const lx = logoX + (logoSize - drawW) / 2
-    const ly = logoY + (logoSize - drawH) / 2
+    const ly = headerTop + (bannerH - drawH) / 2
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
@@ -532,9 +528,9 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     doc.setFontSize(6)
     doc.setTextColor(...BLACK)
     const mapsLabel = 'Find Us on Maps'
-    strongInk(mapsLabel, mapsX + mapsSize / 2, headerTop + 23, { align: 'center' })
+    strongInk(mapsLabel, mapsX + mapsSize / 2, headerTop + bannerH - 1.5, { align: 'center' })
     const lw = doc.getTextWidth(mapsLabel) + 0.3
-    addBox('mapsLabel', mapsX + mapsSize / 2 - lw / 2, headerTop + 23 - pt(6) * 0.85, lw, pt(6) * 1.05)
+    addBox('mapsLabel', mapsX + mapsSize / 2 - lw / 2, headerTop + bannerH - 1.5 - pt(6) * 0.85, lw, pt(6) * 1.05)
   }
 
   // Centre text block, one line per field at fixed baselines from the top.
@@ -584,10 +580,14 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
 
   // ----- B. Document title strip (7 mm, attached below the banner) -----
   const titleTop = headerTop + bannerH
-  doc.setFillColor(241, 245, 249) // #F1F5F9
+  doc.setFillColor(242, 242, 242) // #f2f2f2
+  doc.rect(M, titleTop, CONTENT_W, titleH, 'F')
+  // Single outer border around the whole banner + title strip, plus one crisp
+  // divider line between them.
   doc.setDrawColor(...BLACK)
   doc.setLineWidth(0.4)
-  doc.rect(M, titleTop, CONTENT_W, titleH, 'FD')
+  doc.rect(M, headerTop, CONTENT_W, bannerH + titleH, 'S')
+  doc.line(M, titleTop, M + CONTENT_W, titleTop)
   doc.setFont(font, 'normal')
   doc.setFontSize(10)
   doc.setTextColor(...BLACK)
@@ -859,15 +859,15 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     doc.setTextColor(...BLACK)
     const base0 = topY + height / 2 - ((descLines.length - 1) * bodyLineH) / 2 + pt(bodyFont) * 0.34
     descLines.forEach((line, i) => doc.text(line, descCol.x + padX, base0 + i * bodyLineH))
-    cellText(row.qty || '', cols.byKey.qty, 'right', bodyFont, false, topY, height, bodyLineH)
+    cellText(row.qty || '', cols.byKey.qty, 'right', bodyFont, true, topY, height, bodyLineH)
     for (const catKey of cols.cats) {
       let value = ''
       if (catKey === 'tinkeringPaint') value = row.tinkeringPaint || ''
       else value = row[catKey] != null ? String(row[catKey]) : ''
-      if (value) cellText(value, cols.byKey[catKey], 'right', bodyFont, false, topY, height, bodyLineH)
+      if (value) cellText(value, cols.byKey[catKey], 'right', bodyFont, true, topY, height, bodyLineH)
     }
     if (cols.gst) cellText(row.hsnLabel || '', cols.byKey.hsn, 'center', 7.5, false, topY, height, bodyLineH)
-    if (!row.noCharge) cellText(row.amount || '', amountCol, 'right', bodyFont, false, topY, height, bodyLineH)
+    if (!row.noCharge) cellText(row.amount || '', amountCol, 'right', bodyFont, true, topY, height, bodyLineH)
   }
 
   // Column-totals strip directly under the table:
@@ -914,8 +914,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
       const base = topY + totalsStripH / 2 + pt(7.5) * 0.34
       doc.setTextColor(...BLACK)
       strongInk(labelText, startX, base)
-      if (seg.label === 'SUBTOTAL:') strongInk(valueText, startX + lw + 1.2, base)
-      else doc.text(valueText, startX + lw + 1.2, base)
+      strongInk(valueText, startX + lw + 1.2, base)
       x += w
     })
   }
