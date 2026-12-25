@@ -15,7 +15,7 @@ import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
 import { financialYearShort, normalizeName, normalizeRegNo } from '../../utils/format.js'
 import { findRecordsByVehicleTerm } from './vehicles.js'
-import { buildDocumentNumber, nextSerialFromCounter } from '../../utils/settings.js'
+import { documentNumbering } from '../../utils/settings.js'
 import {
   JOB_CARD_STATUSES,
   normalizeJobCardInput,
@@ -61,7 +61,9 @@ export async function createJobCard(input, userEmail) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
-  const fy = financialYearShort()
+  // Job cards have no user-entered date: the creation date sets the year.
+  const createdDate = new Date()
+  const fy = financialYearShort(createdDate)
   const counterRef = doc(db, 'counters', `jobCard_${fy}`)
   const jobCardRef = doc(jobCardsCol())
   let jobCardNo = ''
@@ -94,16 +96,14 @@ export async function createJobCard(input, userEmail) {
     const settings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
     // A started counter always goes up by one. A new series uses its saved
     // starting number. Old issued numbers are never changed.
-    const nextSerial = nextSerialFromCounter(
-      counterSnap.exists() ? counterSnap.data().value : 0,
-      settings.numbering.jobCardStart,
-    )
-    jobCardNo = buildDocumentNumber(
-      settings.numbering.jobCardPrefix,
-      fy,
-      nextSerial,
-      settings.numbering.digits,
-    )
+    const numbering = documentNumbering({
+      kind: 'jobCard',
+      numbering: settings.numbering,
+      date: createdDate,
+      counterValue: counterSnap.exists() ? counterSnap.data().value : 0,
+    })
+    const nextSerial = numbering.serial
+    jobCardNo = numbering.number
 
     // Writes after.
     transaction.set(jobCardRef, {

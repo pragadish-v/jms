@@ -18,10 +18,10 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
-import { financialYearShort, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
+import { financialYearShort, localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { findRecordsByVehicleTerm } from './vehicles.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
-import { buildDocumentNumber, nextSerialFromCounter } from '../../utils/settings.js'
+import { documentNumbering } from '../../utils/settings.js'
 import {
   computeInvoiceTotals,
   isNonGstAllowed,
@@ -107,7 +107,9 @@ export async function createInvoice(input, userEmail, settings) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
-  const fy = financialYearShort()
+  // The financial year comes from the invoice date, not the computer clock.
+  const docDate = data.date || localDateString()
+  const fy = financialYearShort(docDate)
   const isNonGst = data.billType === 'non_gst'
   const counterRef = doc(db, 'counters', isNonGst ? `nonGstReceipt_${fy}` : `invoice_${fy}`)
   const invoiceRef = doc(invoicesCol())
@@ -141,30 +143,20 @@ export async function createInvoice(input, userEmail, settings) {
     if (isNonGst && !isNonGstAllowed(resolvedSettings)) {
       throw fail('invalid-argument', { fields: { billType: 'invoices.invalid.billType' } })
     }
-    // A new, unused series starts at the saved starting number. A started
-    // counter always goes up by one, so two devices never share a number.
-    const series = isNonGst
-      ? {
-          prefix: resolvedSettings.numbering.nonGstPrefix,
-          start: resolvedSettings.numbering.nonGstStart,
-        }
-      : {
-          prefix: resolvedSettings.numbering.invoicePrefix,
-          start: resolvedSettings.numbering.invoiceStart,
-        }
-    const nextSerial = nextSerialFromCounter(
-      counterSnap.exists() ? counterSnap.data().value : 0,
-      series.start,
-    )
     if (taxTreatment !== 'igst' && taxTreatment !== 'cgst_sgst') {
       taxTreatment = resolvedSettings.tax.defaultTreatment === 'igst' ? 'igst' : 'cgst_sgst'
     }
-    invoiceNo = buildDocumentNumber(
-      series.prefix,
-      fy,
-      nextSerial,
-      resolvedSettings.numbering.digits,
-    )
+    // A new, unused series starts at the saved starting number. A started
+    // counter always goes up by one, inside this transaction, so two devices
+    // never share a number.
+    const numbering = documentNumbering({
+      kind: isNonGst ? 'nonGst' : 'invoice',
+      numbering: resolvedSettings.numbering,
+      date: docDate,
+      counterValue: counterSnap.exists() ? counterSnap.data().value : 0,
+    })
+    const nextSerial = numbering.serial
+    invoiceNo = numbering.number
 
     const withNames = { ...data, customerName, customerNameLower: normalizeNameLower(customerName), vehicleRegNo }
     const totals = computeInvoiceTotals(withNames, resolvedSettings)
@@ -179,7 +171,7 @@ export async function createInvoice(input, userEmail, settings) {
       customerGstin,
       vehicleId: data.vehicleId,
       vehicleRegNo,
-      date: data.date || today(),
+      date: docDate,
       odometer: data.odometer,
       jobCardNo: data.jobCardNo,
       mechanic: data.mechanic,
@@ -305,7 +297,9 @@ export async function recordPayment(invoiceId, input, userEmail) {
 
   const invoiceRef = doc(db, 'invoices', invoiceId)
   const paymentRef = doc(paymentsCol())
-  const fy = financialYearShort()
+  // The receipt series follows the payment date's financial year.
+  const docDate = data.date || today()
+  const fy = financialYearShort(docDate)
   const counterRef = doc(db, 'counters', `receipt_${fy}`)
   let receiptNo = ''
 
@@ -336,16 +330,14 @@ export async function recordPayment(invoiceId, input, userEmail) {
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
     // A started counter always goes up by one. A new series uses its saved
     // starting number. Old issued numbers are never changed.
-    const nextSerial = nextSerialFromCounter(
-      counterSnap.exists() ? counterSnap.data().value : 0,
-      resolvedSettings.numbering.receiptStart,
-    )
-    receiptNo = buildDocumentNumber(
-      resolvedSettings.numbering.receiptPrefix,
-      fy,
-      nextSerial,
-      resolvedSettings.numbering.digits,
-    )
+    const numbering = documentNumbering({
+      kind: 'receipt',
+      numbering: resolvedSettings.numbering,
+      date: docDate,
+      counterValue: counterSnap.exists() ? counterSnap.data().value : 0,
+    })
+    const nextSerial = numbering.serial
+    receiptNo = numbering.number
 
     // Writes after.
     transaction.set(paymentRef, {
@@ -404,7 +396,9 @@ export async function createCreditNote(invoiceId, input, userEmail) {
 
   const invoiceRef = doc(db, 'invoices', invoiceId)
   const creditNoteRef = doc(creditNotesCol())
-  const fy = financialYearShort()
+  // The credit note series follows the credit note date's financial year.
+  const docDate = data.date || today()
+  const fy = financialYearShort(docDate)
   const counterRef = doc(db, 'counters', `creditNote_${fy}`)
   let creditNoteNo = ''
 
@@ -432,16 +426,14 @@ export async function createCreditNote(invoiceId, input, userEmail) {
     const status = nextBalance <= 0 ? 'paid' : paidAmount > 0 ? 'partial' : 'unpaid'
 
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : null)
-    const nextSerial = nextSerialFromCounter(
-      counterSnap.exists() ? counterSnap.data().value : 0,
-      resolvedSettings.numbering.creditNoteStart,
-    )
-    creditNoteNo = buildDocumentNumber(
-      resolvedSettings.numbering.creditNotePrefix,
-      fy,
-      nextSerial,
-      resolvedSettings.numbering.digits,
-    )
+    const numbering = documentNumbering({
+      kind: 'creditNote',
+      numbering: resolvedSettings.numbering,
+      date: docDate,
+      counterValue: counterSnap.exists() ? counterSnap.data().value : 0,
+    })
+    const nextSerial = numbering.serial
+    creditNoteNo = numbering.number
 
     // Writes after.
     transaction.set(creditNoteRef, {
