@@ -26,7 +26,7 @@ test('default settings use the given business details and empty optional fields'
   const s = createDefaultSettings()
   assert.equal(s.profile.businessName, 'JMS CAR SERVICE')
   assert.equal(s.profile.legalName, 'K JANARTHANAN')
-  assert.equal(s.profile.tradeName, 'JAYAM MAINTANCE SERVICE')
+  assert.equal(s.profile.tradeName, 'JAYAM MAINTENANCE SERVICE')
   assert.equal(s.profile.phone, '9962789359')
   assert.equal(s.profile.email, 'jmsjana.k@gmail.com')
   assert.equal(s.profile.gstin, '33AKQPK7046L2ZN')

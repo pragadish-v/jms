@@ -3,11 +3,12 @@
 // document types. Amounts always come from the saved document snapshot.
 //
 // Design rules (from the approved mock-up):
-// - A4 portrait, margins 8 mm (left, right, top) and 10 mm (bottom).
-// - Black text and borders, white background, light grey fills only for the
-//   table header, group headings and the grand total row.
-// - Rounded outer boxes for header, title, details, line-item table, footer
-//   panels and the bottom strip.
+// - A4 portrait, 7 mm side margins, 8 mm top margin and 10 mm bottom margin.
+// - Black text and borders, white background, light grey fills for the table
+//   header, group headings and the grand total row.
+// - Sharp 0.4 mm shop banner (25 mm) + title strip (7 mm) + two-panel
+//   customer/vehicle grid (5 mm sub-headers + 23 mm body), then a 3 mm gap.
+//   Rounded boxes for the line-item table, footer panels and the bottom strip.
 // - Table columns: SL. | Name of Work / Description | HSN/SAC (GST only) |
 //   Qty | Spares | Labour | Machineries | Tinkering/Paint (only when used) |
 //   Amount. Group headings are numbered 1, 2 ... and lines 1.1, 1.2 ...
@@ -21,7 +22,7 @@ import { loadFont, imageAspect, makeQr } from './primitives.js'
 
 export const PAGE_W = 210
 export const PAGE_H = 297
-export const M = 8
+export const M = 7
 export const TOP = 8
 export const CONTENT_W = PAGE_W - 2 * M // 194 mm
 export const CONTENT_BOTTOM = PAGE_H - 10 // 287 mm
@@ -283,8 +284,8 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     ? invoiceStatusLabel(rec.status || 'unpaid')
     : estimateStatusLabel(rec.status || 'draft')
   const titleMeta = isInvoice
-    ? `Bill Type: ${nonGst ? 'Non-GST' : 'GST'}  \u00B7  Status: ${statusLabel}`
-    : `${isQuotation ? 'Quotation' : 'Estimate'}  \u00B7  Status: ${statusLabel}`
+    ? `Bill Type: ${nonGst ? 'Non-GST' : 'GST'}   |   Status: ${statusLabel}`
+    : `${isQuotation ? 'Quotation' : 'Estimate'}   |   Status: ${statusLabel}`
 
   const customerName = String((customer && customer.name) || rec.customerName || '').trim()
   const customerMobile = String((customer && customer.mobile) || rec.customerMobile || '').trim()
@@ -297,7 +298,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
   ).trim()
 
   const gstin = String(profile.gstin || '').trim().toUpperCase()
-  const regName = String(profile.tradeName || profile.legalName || '').trim()
+  const regName = String(profile.tradeName || profile.legalName || '').trim().replace(/MAINTANCE/gi, 'MAINTENANCE')
   const showGstin = isInvoice
     ? !nonGst && Boolean(gstin)
     : Boolean(profile.showGstinOnEstimates) && Boolean(gstin)
@@ -415,323 +416,321 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     doc.roundedRect(x, top, w, h, r, r, style || 'FD')
   }
 
-  // ----- A. Business header (rounded box, at most 34 mm) -----
+  // ----- A. Shop header: 25 mm banner + 7 mm title strip = 32 mm -----
   const headerTop = TOP
-  const headerPad = 2.6
-  const logoSlotW = logo ? 31 : 0
-  const mapsSize = 17
-  const mapsX = M + CONTENT_W - 2.6 - mapsSize
-  const textX = M + 2.6 + logoSlotW
-  const textMaxW = (mapsOn ? mapsX - 3 : M + CONTENT_W - 2.6) - textX
+  const bannerH = 25
+  const titleH = 7
+  const headerH = bannerH + titleH
+  const headerTextH = bannerH
+  const headerPadX = 3
+  const textX = M + headerPadX // 10 mm
+  const rightEdgeX = PAGE_W - M - headerPadX // 200 mm
+  const logoSize = 21
+  const logoX = textX
+  const logoY = headerTop + 2
+  const centerX = textX + logoSize + 3 // 34 mm
+  const mapsSize = 18
+  const mapsX = rightEdgeX - mapsSize
+  const mapsY = headerTop + 1.8
+  const textMaxW = (mapsImage ? mapsX - 3 : rightEdgeX) - centerX
 
-  function layoutHeader(scale) {
+  let headerOverflow = false
+  // One-line fit: keep the given size, shrink only when the text is too wide,
+  // then cut with an ellipsis if it still does not fit.
+  const fitLine = (value, maxW, size, minSize) => {
+    const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim()
+    if (!text) return { text: '', size, width: 0, overflow: false }
     doc.setFont(font, 'normal')
-    const nameSize = 18 * scale
-    doc.setFontSize(nameSize)
-    const nameLines = doc.splitTextToSize(businessName, textMaxW).filter(Boolean)
-    const nameLH = pt(nameSize) * 1.14
-    const items = []
-    const pushItem = (text, size, bold) => {
-      const fs = Math.round(size * scale * 100) / 100
-      doc.setFont(font, 'normal')
+    let fs = size
+    while (fs > minSize) {
       doc.setFontSize(fs)
-      const lines = doc.splitTextToSize(String(text || '').replace(/\s+/g, ' ').trim(), textMaxW).filter(Boolean)
-      if (lines.length) items.push({ lines, size: fs, bold, lineH: pt(fs) * 1.22 })
+      if (doc.getTextWidth(text) <= maxW) break
+      fs = Math.round((fs - 0.25) * 100) / 100
     }
-    if (profile.showExtraHeaderLine && String(profile.extraHeaderLine || '').trim()) {
-      pushItem(profile.extraHeaderLine, 9, true)
+    doc.setFontSize(fs)
+    let out = text
+    let overflow = false
+    if (doc.getTextWidth(out) > maxW) {
+      overflow = true
+      while (out.length > 1 && doc.getTextWidth(`${out}\u2026`) > maxW) out = out.slice(0, -1)
+      out = `${out}\u2026`
     }
-    if (String(profile.address || '').trim()) pushItem(profile.address, 8.5, false)
-    const phone = String(profile.phone || '').trim()
-    const email = String(profile.email || '').trim()
-    if (phone || email) {
-      const contact = [phone ? `Phone: ${phone}` : '', email].filter(Boolean).join('  |  ')
-      pushItem(contact, 8.5, false)
-    }
-    return { nameSize, nameLines, nameLH, items }
+    return { text: out, size: fs, width: doc.getTextWidth(out) + 0.2, overflow }
   }
 
-  let headerTextH = 0
-  let headerLayout = null
-  let headerGST = 0
-  const buildGst = (scale) => {
-    if (!showGstin) return null
-    doc.setFont(font, 'normal')
-    const gs = Math.round(8.5 * scale * 100) / 100
-    doc.setFontSize(gs)
-    const gstText = `GSTIN: ${gstin}`
-    const gstW = doc.getTextWidth(gstText) + 0.4
-    let regLines = []
-    let regSize = Math.round(7 * scale * 100) / 100
-    if (regName) {
-      const regText = `Reg. Name: ${regName}`
-      doc.setFontSize(regSize)
-      const inlineW = textMaxW - gstW - 3
-      if (doc.getTextWidth(regText) <= inlineW) {
-        regLines = [regText]
-      } else {
-        doc.setFontSize(regSize)
-        regLines = doc.splitTextToSize(regText, textMaxW)
-      }
-    }
-    return { gs, gstText, gstW, regSize, regLines, regInline: regName ? doc.getTextWidth(`Reg. Name: ${regName}`) <= textMaxW - gstW - 3 : false }
-  }
+  // Shop banner box: sharp corners, 0.4 mm black border, white fill.
+  doc.setFillColor(255, 255, 255)
+  doc.setDrawColor(...BLACK)
+  doc.setLineWidth(0.4)
+  doc.rect(M, headerTop, CONTENT_W, bannerH, 'FD')
 
-  for (let scale = 1; scale >= 0.5; scale -= 0.04) {
-    headerLayout = layoutHeader(scale)
-    const gstInfo = buildGst(scale)
-    if (gstInfo) doc.setFontSize(gstInfo.regSize)
-    const gstH = gstInfo
-      ? pt(gstInfo.gs) * 1.24 + (gstInfo.regInline ? 0 : gstInfo.regLines.length * pt(gstInfo.regSize) * 1.3)
-      : 0
-    headerTextH = headerLayout.nameLines.length * headerLayout.nameLH
-      + headerLayout.items.reduce((sum, item) => sum + item.lines.length * item.lineH, 0)
-      + gstH
-      + (headerLayout.items.length + (gstInfo ? 1 : 0)) * 0.55
-    headerGST = gstH
-    if (headerTextH + 2 * headerPad <= 34) break
-  }
-
-  const mapsBlockH = mapsOn || mapsImage ? mapsSize + 3.4 : 0
-  const logoAspect = logo ? await imageAspect(logo) : 1
-  let logoW = 0
-  let logoH = 0
+  // Circular logo badge, 21 mm wide, at x = 10 mm, y = top + 2 mm.
   if (logo) {
-    const maxW = 28
-    const maxH = 22
-    if (logoAspect > maxW / maxH) {
-      logoW = maxW
-      logoH = maxW / logoAspect
-    } else {
-      logoH = maxH
-      logoW = maxH * logoAspect
-    }
-  }
-  const headerH = Math.min(34, Math.max(26, headerTextH + 2 * headerPad, mapsBlockH + 2 * headerPad, logoH + 2 * headerPad))
-  const headerMid = headerTop + headerH / 2
-
-  rounded(M, headerTop, CONTENT_W, headerH, 2, 'FD', 0.4, false)
-
-  if (logo) {
-    const lx = M + 2.6 + (28 - logoW) / 2
-    const ly = headerMid - logoH / 2
+    const logoAspect = await imageAspect(logo)
+    const cx = logoX + logoSize / 2
+    const cy = logoY + logoSize / 2
+    const r = logoSize / 2
+    doc.setFillColor(255, 255, 255)
+    doc.setDrawColor(...BLACK)
+    doc.setLineWidth(0.4)
+    doc.circle(cx, cy, r, 'FD')
+    const innerR = r - 1.1
+    const drawW = Math.min(logoSize - 2.4, (2 * innerR * logoAspect) / Math.sqrt(1 + logoAspect * logoAspect))
+    const drawH = drawW / logoAspect
+    const lx = cx - drawW / 2
+    const ly = cy - drawH / 2
     try {
       const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
       const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
-      doc.addImage(logo, fmt, lx, ly, logoW, logoH)
+      doc.addImage(logo, fmt, lx, ly, drawW, drawH)
     } catch {
       // Ignore a broken logo.
     }
-    addBox('logo', lx, ly, logoW, logoH)
+    addBox('logo', logoX, logoY, logoSize, logoSize)
   }
 
-  // Maps QR and its label, top right inside the header box.
+  // Maps QR (18 mm) at the right edge of the banner, with its label under it.
   if (mapsImage) {
-    const qy = headerTop + 2.2
     try {
-      doc.addImage(mapsImage, 'PNG', mapsX, qy, mapsSize, mapsSize)
+      doc.addImage(mapsImage, 'PNG', mapsX, mapsY, mapsSize, mapsSize)
     } catch {
       // Ignore a failed QR image.
     }
-    addBox('mapsQr', mapsX, qy, mapsSize, mapsSize)
+    addBox('mapsQr', mapsX, mapsY, mapsSize, mapsSize)
     doc.setFont(font, 'normal')
-    doc.setFontSize(6.5)
-    doc.setTextColor(...MUTED)
-    const label = 'Find Us on Maps'
-    doc.text(label, mapsX + mapsSize / 2, qy + mapsSize + 3.0, { align: 'center' })
-    const lw = doc.getTextWidth(label)
-    addBox('mapsLabel', mapsX + mapsSize / 2 - lw / 2, qy + mapsSize + 0.8, lw, 2.6)
+    doc.setFontSize(6)
+    doc.setTextColor(...BLACK)
+    const mapsLabel = 'Find Us on Maps'
+    strongInk(mapsLabel, mapsX + mapsSize / 2, headerTop + 23, { align: 'center' })
+    const lw = doc.getTextWidth(mapsLabel) + 0.3
+    addBox('mapsLabel', mapsX + mapsSize / 2 - lw / 2, headerTop + 23 - pt(6) * 0.85, lw, pt(6) * 1.05)
   }
 
-  // Header text block, vertically centred in the box.
-  let cursor = headerTop + (headerH - headerTextH) / 2
-  doc.setFont(font, 'normal')
-  doc.setFontSize(headerLayout.nameSize)
-  doc.setTextColor(...BLACK)
-  headerLayout.nameLines.forEach((line, i) => {
-    strongInk(line, textX, cursor + pt(headerLayout.nameSize) * 0.84 + i * headerLayout.nameLH)
-  })
-  addBox(
-    'businessName',
-    textX,
-    cursor + 0.3,
-    Math.min(textMaxW, Math.max(...headerLayout.nameLines.map((l) => {
-      doc.setFontSize(headerLayout.nameSize)
-      return doc.getTextWidth(l)
-    }), 0)),
-    headerLayout.nameLines.length * headerLayout.nameLH,
-  )
-  cursor += headerLayout.nameLines.length * headerLayout.nameLH + 0.55
-
-  headerLayout.items.forEach((item, itemIndex) => {
-    const itemTop = cursor
+  // Centre text block, one line per field at fixed baselines from the top.
+  const drawBannerLine = (id, value, size, bold, baseline, color) => {
+    const fit = fitLine(value, textMaxW, size, Math.max(5.8, size - 4))
+    if (!fit.text) return
     doc.setFont(font, 'normal')
-    doc.setFontSize(item.size)
-    doc.setTextColor(...BLACK)
-    item.lines.forEach((line) => {
-      if (item.bold) strongInk(line, textX, cursor + pt(item.size) * 0.82)
-      else doc.text(line, textX, cursor + pt(item.size) * 0.82)
-      cursor += item.lineH
-    })
-    const itemW = Math.min(textMaxW, Math.max(...item.lines.map((line) => {
-      doc.setFontSize(item.size)
-      return doc.getTextWidth(line)
-    }), 0))
-    addBox(`headerItem-${itemIndex}`, textX, itemTop, itemW, item.lines.length * item.lineH)
-    cursor += 0.55
-  })
+    doc.setFontSize(fit.size)
+    doc.setTextColor(...color)
+    if (bold) strongInk(fit.text, centerX, baseline)
+    else doc.text(fit.text, centerX, baseline)
+    if (fit.overflow) headerOverflow = true
+    addBox(id, centerX, baseline - pt(fit.size) * 0.82, fit.width, pt(fit.size) * 1.06)
+  }
+
+  drawBannerLine('businessName', businessName, 14, true, headerTop + 6.5, BLACK)
+  const subtitle = profile.showExtraHeaderLine ? String(profile.extraHeaderLine || '').trim() : ''
+  if (subtitle) drawBannerLine('headerItem-0', subtitle, 8, true, headerTop + 11, [17, 24, 39])
+  const shopAddress = String(profile.address || '').trim()
+  if (shopAddress) drawBannerLine('headerItem-1', shopAddress, 7.5, false, headerTop + 15.2, BLACK)
+  const shopPhone = String(profile.phone || '').trim()
+  const shopEmail = String(profile.email || '').trim()
+  const contactLine = [shopPhone ? `Phone: ${shopPhone}` : '', shopEmail ? `Email: ${shopEmail}` : ''].filter(Boolean).join('  |  ')
+  if (contactLine) drawBannerLine('headerItem-2', contactLine, 7.5, false, headerTop + 19.2, BLACK)
 
   if (showGstin) {
-    const g = buildGst(headerLayout.nameSize / 18)
-    const gTop = cursor
+    const gstText = `GSTIN: ${gstin}`
     doc.setFont(font, 'normal')
-    doc.setFontSize(g.gs)
+    doc.setFontSize(7.5)
+    const gstW = doc.getTextWidth(gstText) + 0.3
     doc.setTextColor(...BLACK)
-    strongInk(g.gstText, textX, cursor + pt(g.gs) * 0.82)
-    addBox('gstin', textX, gTop, g.gstW, pt(g.gs) * 1.15)
+    strongInk(gstText, centerX, headerTop + 23.2)
+    addBox('gstin', centerX, headerTop + 23.2 - pt(7.5) * 0.82, gstW, pt(7.5) * 1.06)
     if (regName) {
-      doc.setFontSize(g.regSize)
-      const regText = `Reg. Name: ${regName}`
-      if (g.regInline) {
-        const rx = textX + g.gstW + 3
-        doc.text(regText, rx, cursor + pt(g.gs) * 0.82)
-        addBox('registeredName', rx, gTop, doc.getTextWidth(regText), pt(g.gs) * 1.15)
-      } else {
-        let ry = cursor + pt(g.gs) * 1.24
-        g.regLines.forEach((line) => {
-          doc.text(line, textX, ry + pt(g.regSize) * 0.82)
-          ry += pt(g.regSize) * 1.3
-        })
-        addBox('registeredName', textX, cursor + pt(g.gs) * 1.24, textMaxW, g.regLines.length * pt(g.regSize) * 1.3)
+      const regX = centerX + gstW + 4
+      const regMaxW = (mapsImage ? mapsX - 3 : rightEdgeX) - regX
+      const regFit = fitLine(`Reg. Name: ${regName}`, regMaxW, 7.5, 5.8)
+      if (regFit.text) {
+        if (regFit.overflow) headerOverflow = true
+        doc.setFontSize(regFit.size)
+        doc.setTextColor(...BLACK)
+        doc.text(regFit.text, regX, headerTop + 23.2)
+        addBox('registeredName', regX, headerTop + 23.2 - pt(regFit.size) * 0.82, regFit.width, pt(regFit.size) * 1.06)
       }
     }
   }
 
-  let y = headerTop + headerH + 2
+  // ----- B. Document title strip (7 mm, attached below the banner) -----
+  const titleTop = headerTop + bannerH
+  doc.setFillColor(241, 245, 249) // #F1F5F9
+  doc.setDrawColor(...BLACK)
+  doc.setLineWidth(0.4)
+  doc.rect(M, titleTop, CONTENT_W, titleH, 'FD')
+  doc.setFont(font, 'normal')
+  doc.setFontSize(10)
+  doc.setTextColor(...BLACK)
+  strongInk(title, textX, titleTop + titleH / 2 + pt(10) * 0.34)
+  const titleW = doc.getTextWidth(title) + 0.3
+  addBox('titleText', textX, titleTop + titleH / 2 - pt(10) * 0.5, titleW, pt(10) * 1.05)
 
-  // ----- B. Document title bar (rounded box) -----
-  {
-    const titleH = 8.5
-    rounded(M, y, CONTENT_W, titleH, 1.5, 'FD', 0.4, false)
-    doc.setFont(font, 'normal')
-    doc.setFontSize(13)
+  const metaFit = fitLine(titleMeta, rightEdgeX - (textX + titleW + 8), 8, 6)
+  if (metaFit.text) {
+    if (metaFit.overflow) headerOverflow = true
+    doc.setFontSize(metaFit.size)
     doc.setTextColor(...BLACK)
-    strongInk(title, M + 2.8, y + titleH / 2 + pt(13) * 0.34)
-    const titleW = doc.getTextWidth(title)
-    addBox('titleText', M + 2.8, y + 1.8, titleW, 5)
-    const metaSize = fitShrink(titleMeta, CONTENT_W - 70, 8, 6.2)
-    doc.setFontSize(metaSize)
-    doc.text(titleMeta, PAGE_W - M - 2.8, y + titleH / 2 + pt(8) * 0.3, { align: 'right' })
-    const metaW = doc.getTextWidth(titleMeta)
-    addBox('titleMeta', PAGE_W - M - 2.8 - metaW, y + 2.0, metaW, 4.4)
-    y += titleH + 2
+    strongInk(metaFit.text, rightEdgeX, titleTop + titleH / 2 + pt(metaFit.size) * 0.34, { align: 'right' })
+    addBox('titleMeta', rightEdgeX - metaFit.width, titleTop + titleH / 2 - pt(metaFit.size) * 0.5, metaFit.width, pt(metaFit.size) * 1.05)
   }
 
-  // ----- C. Details box (one rounded box, left details and right pairs) -----
+  // ----- C. Customer & vehicle metadata grid (5 mm sub-headers + 23 mm body) -----
+  const gridTop = titleTop + titleH
+  const subH = 5
+  const bodyH = 23
+  const bodyTop = gridTop + subH
+  const gridBottom = bodyTop + bodyH
+  const leftPanelW = 92
+  const dividerX = M + leftPanelW
+  const rightPanelX = dividerX
+
+  // Sub-header band fill (#F8FAFC), outer border, vertical divider, header rule.
+  doc.setFillColor(248, 250, 252) // #F8FAFC
+  doc.rect(M, gridTop, CONTENT_W, subH, 'F')
+  doc.setDrawColor(...BLACK)
+  doc.setLineWidth(0.4)
+  doc.rect(M, gridTop, CONTENT_W, subH + bodyH, 'S')
+  doc.line(dividerX, gridTop, dividerX, gridBottom)
+  doc.setLineWidth(0.25)
+  doc.line(M, bodyTop, M + CONTENT_W, bodyTop)
+
+  const subBaseline = gridTop + subH / 2 + pt(7) * 0.34
+  const rightHeader = isInvoice
+    ? 'INVOICE & VEHICLE DETAILS'
+    : isQuotation
+      ? 'QUOTATION & VEHICLE DETAILS'
+      : 'ESTIMATE & VEHICLE DETAILS'
+  doc.setFont(font, 'normal')
+  doc.setFontSize(7)
+  doc.setTextColor(...BLACK)
+  strongInk('CUSTOMER DETAILS', textX, subBaseline)
+  const leftHeaderW = doc.getTextWidth('CUSTOMER DETAILS') + 0.3
+  addBox('detailsHeaderLeft', textX, gridTop + subH / 2 - pt(7) * 0.5, leftHeaderW, pt(7) * 1.05)
+  strongInk(rightHeader, rightPanelX + 3, subBaseline)
+  const rightHeaderW = doc.getTextWidth(rightHeader) + 0.3
+  addBox('detailsHeaderRight', rightPanelX + 3, gridTop + subH / 2 - pt(7) * 0.5, rightHeaderW, pt(7) * 1.05)
+
+  const ROW_SIZE = 7.5
+  const leftLabelX = M + 3 // 10 mm
+  const leftValueX = M + 18 // 25 mm (18 mm label column)
+  const leftValueW = dividerX - leftValueX - 2 // 72 mm
+  const rightInnerX = rightPanelX + 3 // 102 mm
+  const rightInnerRight = rightEdgeX // 200 mm
+  const rightInnerW = rightInnerRight - rightInnerX
+
+  const drawBold = (text, x, baseline, size, align) => {
+    doc.setFont(font, 'normal')
+    doc.setFontSize(size)
+    doc.setTextColor(...BLACK)
+    if (align === 'right') strongInk(text, x, baseline, { align: 'right' })
+    else strongInk(text, x, baseline)
+  }
+  const drawPlain = (text, x, baseline, size) => {
+    doc.setFont(font, 'normal')
+    doc.setFontSize(size)
+    doc.setTextColor(...BLACK)
+    doc.text(text, x, baseline)
+  }
+
+  // Left panel: customer details.
+  drawBold('Name:', leftLabelX, bodyTop + 4.5, ROW_SIZE)
+  const nameFit = fitLine(customerName || '-', leftValueW, ROW_SIZE, 6.2)
+  if (nameFit.overflow) truncatedFields.push('Name:')
+  drawBold(nameFit.text, leftValueX, bodyTop + 4.5, nameFit.size)
+
+  drawBold('Mobile:', leftLabelX, bodyTop + 9.0, ROW_SIZE)
+  const mobileFit = fitLine(customerMobile || '-', leftValueW, ROW_SIZE, 6.2)
+  if (mobileFit.overflow) truncatedFields.push('Mobile:')
+  drawPlain(mobileFit.text, leftValueX, bodyTop + 9.0, mobileFit.size)
+
+  drawBold('Address:', leftLabelX, bodyTop + 13.5, ROW_SIZE)
   {
-    const detailsY = y
-    const padD = 2.9
-    const innerX = M + padD
-    const leftW = 84
-    const dividerX = innerX + leftW
-    const rightX = dividerX + 3.6
-    const rightW = M + CONTENT_W - padD - rightX
-    const rightColGap = 3.4
-    const rightColW = (rightW - rightColGap) / 2
-    const LABEL_SIZE = 7.0
-    const LABEL_GAP = 1.6
-    const LEFT_VALUE_SIZE = 8.2
-    const RIGHT_VALUE_SIZE = 8.0
-    const MULTI_LINE = { 'Name:': 2, 'Address:': 3, 'Make & Model:': 2, 'MEC:': 2 }
-
-    const labelWidth = (pairs) => {
-      doc.setFont(font, 'normal')
-      doc.setFontSize(LABEL_SIZE)
-      let w = 0
-      pairs.forEach(([label]) => { w = Math.max(w, doc.getTextWidth(label)) })
-      return Math.ceil((w + LABEL_GAP) * 10) / 10
+    const addr = String(customerAddress || '-').replace(/\s+/g, ' ').trim()
+    doc.setFont(font, 'normal')
+    let fs = ROW_SIZE
+    let lines = []
+    while (true) {
+      doc.setFontSize(fs)
+      lines = doc.splitTextToSize(addr, leftValueW)
+      if (lines.length <= 2 || fs <= 6.4) break
+      fs = Math.round((fs - 0.2) * 100) / 100
     }
-    const labelWLeft = labelWidth(leftRows)
-    const rightLabelW = [labelWidth(rightColA), labelWidth(rightColB)]
-
-    truncatedFields = []
-    const wrapValue = (value, width, maxLines, startSize, fieldName) => {
-      const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim() || '-'
-      let fs = startSize
-      let lines = []
-      while (true) {
-        doc.setFont(font, 'normal')
-        doc.setFontSize(fs)
-        lines = doc.splitTextToSize(text, Math.max(4, width))
-        if (lines.length <= maxLines || fs <= 5.6) break
-        fs = Math.round((fs - 0.2) * 100) / 100
-      }
-      let truncated = false
-      if (lines.length > maxLines) {
-        lines = lines.slice(0, maxLines)
-        truncated = true
-        truncatedFields.push(fieldName)
-      }
-      return { lines, size: fs, truncated, fieldName }
+    doc.setFontSize(fs)
+    if (lines.length > 2) {
+      const cutLine = String(lines[1])
+      let cut = cutLine
+      while (cut.length > 1 && doc.getTextWidth(`${cut}\u2026`) > leftValueW) cut = cut.slice(0, -1)
+      lines = [lines[0], `${cut.replace(/\s+\S*$/, '').trim() || cut}\u2026`]
+      truncatedFields.push('Address:')
     }
-
-    const left = leftRows.map(([label, value]) => ({
-      label,
-      bold: label === 'Name:',
-      ...wrapValue(value, leftW - labelWLeft, MULTI_LINE[label] || 1, LEFT_VALUE_SIZE, label),
-    }))
-    const rightCols = [rightColA, rightColB].map((pairs, ci) =>
-      pairs.map(([label, value]) => ({
-        label,
-        bold: label === docLabel,
-        ...wrapValue(value, rightColW - rightLabelW[ci], MULTI_LINE[label] || 1, RIGHT_VALUE_SIZE, label),
-      })),
-    )
-    const leftLines = left.reduce((sum, r) => sum + r.lines.length, 0)
-    const rightLines = Math.max(...rightCols.map((colRows) => colRows.reduce((sum, r) => sum + r.lines.length, 0)))
-    const maxLines = Math.max(leftLines, rightLines, 1)
-    let rowLineH = 3.45
-    const maxDetailsH = 28
-    if (padD * 2 + maxLines * rowLineH > maxDetailsH) {
-      rowLineH = Math.max(2.9, (maxDetailsH - padD * 2) / maxLines)
-    }
-    const boxH = Math.max(19, padD * 2 + maxLines * rowLineH)
-    const contentTop = detailsY + (boxH - maxLines * rowLineH) / 2
-
-    rounded(M, detailsY, CONTENT_W, boxH, 1.8, 'FD', 0.4, false)
-    doc.setDrawColor(...BLACK)
-    doc.setLineWidth(GRID)
-    doc.line(dividerX, detailsY + 1.8, dividerX, detailsY + boxH - 1.8)
-
-    // Labels sit on the first value line of their pair. Every column starts at
-    // the same top edge so the rows read as a clean grid.
-    const drawPairRows = (x, rowsList, labelWidthPx, valueColor) => {
-      let cy = contentTop
-      rowsList.forEach((row) => {
-        const base = cy + rowLineH / 2 + pt(row.size) * 0.34
-        doc.setFont(font, 'normal')
-        doc.setFontSize(LABEL_SIZE)
-        doc.setTextColor(...MUTED)
-        doc.text(row.label, x, base)
-        doc.setFontSize(row.size)
-        doc.setTextColor(...(valueColor || BLACK))
-        row.lines.forEach((line, i) => {
-          if (row.bold) strongInk(line, x + labelWidthPx, base + i * rowLineH)
-          else doc.text(line, x + labelWidthPx, base + i * rowLineH)
-        })
-        cy += row.lines.length * rowLineH
-      })
-      return { top: contentTop, height: cy - contentTop }
-    }
-    const leftBox = drawPairRows(innerX, left, labelWLeft)
-    addBox('detailsLeft', innerX, leftBox.top, leftW - 0.5, leftBox.height)
-    rightCols.forEach((colRows, ci) => {
-      const rx = rightX + ci * (rightColW + rightColGap)
-      const rb = drawPairRows(rx, colRows, rightLabelW[ci])
-      addBox(`detailsRight-${ci}`, rx, rb.top, rightColW, rb.height)
+    lines.forEach((line, i) => {
+      drawPlain(line, leftValueX, bodyTop + 13.5 + i * 3.6, fs)
     })
-    y = detailsY + boxH + 2
   }
+
+  if (customerGstin) {
+    drawBold('GSTIN:', leftLabelX, bodyTop + 21.0, ROW_SIZE)
+    const gstinFit = fitLine(customerGstin, leftValueW, ROW_SIZE, 6.2)
+    if (gstinFit.overflow) truncatedFields.push('GSTIN:')
+    drawBold(gstinFit.text, leftValueX, bodyTop + 21.0, gstinFit.size)
+  }
+
+  // Right panel: aligned key-value grid, 4 columns, Vehicle spans both values.
+  const rightRows = isInvoice
+    ? [
+        [{ label: docLabel, value: docNo || '-', bold: true }, { label: 'Date:', value: formatDate(rec.date) || '-' }],
+        [{ label: 'Reg. No.:', value: vehicleReg || '-', bold: true }, { label: 'KM:', value: km }],
+        [{ label: 'Vehicle:', value: makeModel || '-', bold: true, wide: true }],
+        [{ label: 'J.O. No.:', value: joNo }, { label: 'Next Service:', value: nextService }],
+        [{ label: 'MEC:', value: mechanic }],
+      ]
+    : [
+        [{ label: docLabel, value: docNo || '-', bold: true }, { label: 'Date:', value: formatDate(rec.date) || '-' }],
+        [{ label: 'Reg. No.:', value: vehicleReg || '-', bold: true }, { label: 'KM:', value: km }],
+        [{ label: 'Vehicle:', value: makeModel || '-', bold: true, wide: true }],
+        [{ label: 'Valid Till:', value: validTill || '-' }, { label: 'Next Service:', value: nextService }],
+        [{ label: 'J.O. No.:', value: joNo }, { label: 'MEC:', value: mechanic }],
+      ]
+  const rowOffsets = [4.5, 9.0, 13.5, 18.0, 22.0]
+
+  doc.setFont(font, 'normal')
+  doc.setFontSize(ROW_SIZE)
+  const widestText = (labels) => labels.reduce((w, t) => Math.max(w, doc.getTextWidth(t)), 0)
+  const label1W = Math.ceil((widestText(rightRows.map((r) => r[0].label)) + 2) * 10) / 10
+  const label2W = Math.ceil((widestText(rightRows.slice(0, 4).filter((r) => r[1]).map((r) => r[1].label)) + 2) * 10) / 10
+  const col1Need = Math.ceil((rightRows.reduce((w, r) => (r[0].wide ? w : Math.max(w, doc.getTextWidth(String(r[0].value)))), 0) + 4) * 10) / 10
+  const col2Need = Math.ceil((rightRows.slice(0, 4).filter((r) => r[1]).reduce((w, r) => Math.max(w, doc.getTextWidth(String(r[1].value))), 0) + 1) * 10) / 10
+  const colGap = 3
+  let value1W = Math.max(24, col1Need)
+  const maxValue1W = rightInnerW - label1W - label2W - colGap - col2Need
+  if (value1W > maxValue1W) value1W = Math.max(18, maxValue1W)
+  const value1X = rightInnerX + label1W
+  const key2X = value1X + value1W + colGap
+  const value2X = key2X + label2W
+  const value2W = rightInnerRight - value2X
+  const wideValueW = rightInnerRight - value1X
+
+  rightRows.forEach((row, ri) => {
+    const baseline = bodyTop + rowOffsets[ri]
+    const pair1 = row[0]
+    drawBold(pair1.label, rightInnerX, baseline, ROW_SIZE)
+    const v1 = fitLine(pair1.value, pair1.wide ? wideValueW : value1W - 1.5, ROW_SIZE, 6.2)
+    if (v1.overflow) truncatedFields.push(pair1.label)
+    if (pair1.bold) drawBold(v1.text, value1X, baseline, v1.size)
+    else drawPlain(v1.text, value1X, baseline, v1.size)
+    const pair2 = row[1]
+    if (pair2) {
+      drawBold(pair2.label, key2X, baseline, ROW_SIZE)
+      const v2 = fitLine(pair2.value, value2W - 0.5, ROW_SIZE, 6.2)
+      if (v2.overflow) truncatedFields.push(pair2.label)
+      drawPlain(v2.text, value2X, baseline, v2.size)
+    }
+  })
+
+  addBox('detailsLeft', leftLabelX, bodyTop + 0.8, dividerX - 2 - leftLabelX, bodyH - 0.8)
+  addBox('detailsRight-0', rightInnerX, bodyTop + 0.8, rightInnerW, bodyH - 0.8)
+
+  // 3 mm clean gap after the metadata grid before the line-item table.
+  let y = gridBottom + 3
 
   // ----- D. Line-item table geometry and column layout -----
   const descCol = cols.byKey.desc
@@ -1341,7 +1340,7 @@ export async function generateDocumentPdf(kindArg, record, settings, customer, v
     debug.footerTop = footerTopY
     debug.headerHeight = headerH
     debug.headerTextH = headerTextH
-    debug.headerOverflow = headerTextH + 2 * headerPad > 34.01
+    debug.headerOverflow = headerOverflow
     debug.tableHeaderTop = tableHeaderTop1
     debug.pageHeights = pages.map((p) => p.heights.reduce((a, b) => a + b, 0))
     debug.pages = pages.map((p) => ({ final: p.final, lineRows: p.rows.filter((r) => r.type === 'line').length, rowCount: p.rows.length, lastRowType: p.rows.length ? p.rows[p.rows.length - 1].type : '' }))

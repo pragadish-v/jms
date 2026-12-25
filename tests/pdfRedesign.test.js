@@ -13,6 +13,7 @@ import {
   M,
   CONTENT_W,
   PAGE_W,
+  TOP,
   CONTENT_BOTTOM,
 } from '../src/pdf/core.js'
 
@@ -737,6 +738,34 @@ test('Golden: re-rendering 5 finalized historical invoices keeps every total, ta
     // Old snapshots have no mechanic / next service / job card fields: the PDF still renders with '-' values.
     assert.equal(debug.truncatedFields.length, 0)
   }
+})
+
+// Shop header and metadata grid geometry.
+test('Shop header is 32 mm and the metadata grid sits on the 7 mm frame with 92 + 104 mm panels', async () => {
+  const invoice = makeInvoice({
+    customerName: businessCustomer.name,
+    customerGstin: businessCustomer.gstin,
+    vehicleRegNo: vehicle.regNo,
+    items: [{ heading: '', lines: [L('Engine oil', 'spares', 1, 1000, 18)] }],
+    terms: '',
+  })
+  const { debug } = await renderInvoice(invoice, settings, businessCustomer)
+  assert.equal(debug.headerHeight, 32)
+  assert.equal(debug.headerOverflow, false)
+  assert.equal(debug.tableHeaderTop, TOP + 63) // 25 banner + 7 title + 5 sub-header + 23 body + 3 gap
+  const box = (id) => debug.boxes.find((b) => b.id === id)
+  const rightEdge = PAGE_W - M - 3
+  assert.equal(box('businessName').x, M + 3 + 21 + 3) // logo slot 21 mm, then 3 mm gap
+  assert.equal(box('mapsQr').w, 18)
+  assert.equal(box('mapsQr').x + box('mapsQr').w, rightEdge)
+  assert.equal(box('titleMeta').x + box('titleMeta').w, rightEdge)
+  assert.equal(box('detailsHeaderLeft').x, M + 3)
+  assert.equal(box('detailsHeaderRight').x, M + 92 + 3)
+  assert.equal(box('detailsLeft').x, M + 3)
+  assert.equal(box('detailsRight-0').x, M + 92 + 3)
+  assert.equal(box('detailsRight-0').x + box('detailsRight-0').w, rightEdge)
+  assert.ok(box('gstin'))
+  assertLayout(debug, 'header-grid')
 })
 
 // Columns helper: only used categories, compact widths, description gets the rest.

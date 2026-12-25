@@ -27,7 +27,7 @@ const payment = {
 }
 
 const settings = {
-  profile: { businessName: 'JMS CAR SERVICE', tagline: 'Car Service Centre Billing & Management', address: 'No. 1/185, V.G.P. Road, Palavakkam, Chennai – 600041', phone: '9962789359', email: 'jmsjana.k@gmail.com', gstin: '33AKQPK7046L2ZN', tradeName: 'JAYAM MAINTANCE SERVICE' },
+  profile: { businessName: 'JMS CAR SERVICE', tagline: 'Car Service Centre Billing & Management', address: 'No. 1/185, V.G.P. Road, Palavakkam, Chennai – 600041', phone: '9962789359', email: 'jmsjana.k@gmail.com', gstin: '33AKQPK7046L2ZN', tradeName: 'JAYAM MAINTENANCE SERVICE' },
   logo, logoVersionId: '',
   payment: { upiId: 'jms@upi', payeeName: 'JMS' },
   links: { reviewUrl: 'https://g.page/review', mapsUrl: 'https://maps.google.com/?q=jms' },

@@ -36,7 +36,7 @@ const settings = {
     phone: '9962789359',
     email: 'jmsjana.k@gmail.com',
     gstin: '33AKQPK7046L2ZN',
-    tradeName: 'JAYAM MAINTANCE SERVICE',
+    tradeName: 'JAYAM MAINTENANCE SERVICE',
     legalName: 'K JANARTHANAN',
     contactPerson: 'K. Janarthanan',
     designation: 'AMIE (Manager)',

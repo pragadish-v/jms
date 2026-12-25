@@ -28,7 +28,7 @@ export const FINANCIAL_YEAR_START_MONTH = 4 // April, fixed by the specification
 export const DEFAULT_PROFILE = {
   businessName: 'JMS CAR SERVICE',
   legalName: 'K JANARTHANAN',
-  tradeName: 'JAYAM MAINTANCE SERVICE',
+  tradeName: 'JAYAM MAINTENANCE SERVICE',
   contactPerson: 'K. Janarthanan',
   designation: 'AMIE (Manager)',
   signatoryName: '',
