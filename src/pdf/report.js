@@ -5,14 +5,14 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import {
-  drawHeader,
   loadFont,
   strong,
   fitOneLine,
-  drawDocIcon,
   drawPhoneIcon,
   drawPin,
 } from './estimate.js'
+import { imageAspect, makeQr } from './primitives.js'
+import { cleanQrUrl } from '../qr/links.js'
 import { formatDate, formatIndianNumber } from '../utils/format.js'
 import { billTypeLabel, countText, paymentMethodLabel, reportAmountText, reportFilterLabels } from '../utils/reports.js'
 import { t } from '../i18n/index.js'
@@ -88,35 +88,147 @@ function drawSlimHeader(doc, font, businessName, lineText) {
   return 20
 }
 
-// Navy title band: document icon, title, then the date labels on the right.
-// The band grows with the rows so the last row never touches the edge.
-function drawTitleBar(doc, font, y, title, labels) {
-  const bandH = Math.max(16, 6.8 + labels.length * 4.4)
-  doc.setFillColor(...NAVY)
-  doc.roundedRect(M, y, CONTENT_W, bandH, 2, 2, 'F')
+// Same three-column shop banner and title strip as the invoice PDF: logo on
+// the left, shop details in the centre, Maps QR on the right, then the title
+// strip (#f2f2f2) inside the same outer border.
+async function drawShopHeader(doc, font, settings, title, metaText) {
+  const profile = (settings && settings.profile) || {}
+  const logo = (settings && settings.logo) || ''
+  const links = (settings && settings.links) || {}
+  const PT = 0.3527777778
+  const headerTop = 8
+  const bannerH = 25
+  const titleH = 7
+  const headerPadX = 3
+  const textX = M + headerPadX
+  const rightEdgeX = PAGE_W - M - headerPadX
+  const logoSize = 38
+  const logoX = textX
+  const centerX = textX + logoSize + 3
+  const mapsSize = 18
+  const mapsX = rightEdgeX - mapsSize
+  const mapsY = headerTop + (bannerH - mapsSize) / 2
 
-  drawDocIcon(doc, M + 5, y + bandH / 2 - 3)
-  doc.setTextColor(255, 255, 255)
-  doc.setFont(font, 'normal')
-  doc.setFontSize(16.5)
-  strong(doc, title, M + 15, y + bandH / 2 + 2.6)
+  const mapsUrl = cleanQrUrl(links.mapsUrl)
+  const mapsImage = mapsUrl ? await makeQr(mapsUrl, 240) : ''
+  const textMaxW = (mapsImage ? mapsX - 3 : rightEdgeX) - centerX
 
-  doc.setDrawColor(120, 145, 200)
+  const fitLine = (value, maxW, size, minSize) => {
+    const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim()
+    if (!text) return { text: '', size, width: 0 }
+    doc.setFont(font, 'normal')
+    let fs = size
+    while (fs > minSize) {
+      doc.setFontSize(fs)
+      if (doc.getTextWidth(text) <= maxW) break
+      fs = Math.round((fs - 0.25) * 100) / 100
+    }
+    doc.setFontSize(fs)
+    let out = text
+    if (doc.getTextWidth(out) > maxW) {
+      while (out.length > 1 && doc.getTextWidth(`${out}\u2026`) > maxW) out = out.slice(0, -1)
+      out = `${out}\u2026`
+    }
+    return { text: out, size: fs, width: doc.getTextWidth(out) + 0.2 }
+  }
+
+  doc.setFillColor(255, 255, 255)
+  doc.rect(M, headerTop, CONTENT_W, bannerH, 'F')
+
+  if (logo) {
+    const logoAspect = await imageAspect(logo)
+    const aspect = logoAspect && logoAspect > 0 ? logoAspect : 1
+    let drawW = logoSize
+    let drawH = logoSize / aspect
+    if (drawH > bannerH - 2) {
+      drawH = bannerH - 2
+      drawW = drawH * aspect
+    }
+    const lx = logoX + (logoSize - drawW) / 2
+    const ly = headerTop + (bannerH - drawH) / 2
+    try {
+      const mime = String(logo).match(/^data:(image\/[a-z+]+);/i)
+      const fmt = mime && /png/i.test(mime[1]) ? 'PNG' : mime && /webp/i.test(mime[1]) ? 'WEBP' : 'JPEG'
+      doc.addImage(logo, fmt, lx, ly, drawW, drawH)
+    } catch {
+      // Ignore a broken logo.
+    }
+  }
+
+  if (mapsImage) {
+    try {
+      doc.addImage(mapsImage, 'PNG', mapsX, mapsY, mapsSize, mapsSize)
+    } catch {
+      // Ignore a failed QR image.
+    }
+    doc.setFont(font, 'normal')
+    doc.setFontSize(6)
+    doc.setTextColor(0, 0, 0)
+    const mapsLabel = 'Find Us on Maps'
+    strong(doc, mapsLabel, mapsX + mapsSize / 2, headerTop + bannerH - 1.5, { align: 'center' })
+  }
+
+  const drawBannerLine = (value, size, bold, baseline) => {
+    const fit = fitLine(value, textMaxW, size, Math.max(5.8, size - 4))
+    if (!fit.text) return
+    doc.setFont(font, 'normal')
+    doc.setFontSize(fit.size)
+    doc.setTextColor(0, 0, 0)
+    if (bold) strong(doc, fit.text, centerX, baseline)
+    else doc.text(fit.text, centerX, baseline)
+  }
+
+  drawBannerLine(String(profile.businessName || t('app.name')).trim(), 14, true, headerTop + 6.5)
+  const subtitle = profile.showExtraHeaderLine ? String(profile.extraHeaderLine || '').trim() : ''
+  if (subtitle) drawBannerLine(subtitle, 8, true, headerTop + 11)
+  const shopAddress = String(profile.address || '').trim()
+  if (shopAddress) drawBannerLine(shopAddress, 7.5, false, headerTop + 15.2)
+  const shopPhone = String(profile.phone || '').trim()
+  const shopEmail = String(profile.email || '').trim()
+  const contactLine = [shopPhone ? `Phone: ${shopPhone}` : '', shopEmail ? `Email: ${shopEmail}` : ''].filter(Boolean).join('  |  ')
+  if (contactLine) drawBannerLine(contactLine, 7.5, false, headerTop + 19.2)
+
+  const gstin = String(profile.gstin || '').trim().toUpperCase()
+  const regName = String(profile.tradeName || profile.legalName || '').trim().replace(/MAINTANCE/gi, 'MAINTENANCE')
+  if (gstin) {
+    const gstText = `GSTIN: ${gstin}`
+    doc.setFont(font, 'normal')
+    doc.setFontSize(7.5)
+    const gstW = doc.getTextWidth(gstText) + 0.3
+    doc.setTextColor(0, 0, 0)
+    strong(doc, gstText, centerX, headerTop + 23.2)
+    if (regName) {
+      const regX = centerX + gstW + 4
+      const regMaxW = (mapsImage ? mapsX - 3 : rightEdgeX) - regX
+      const regFit = fitLine(`Reg. Name: ${regName}`, regMaxW, 7.5, 5.8)
+      if (regFit.text) {
+        doc.setFontSize(regFit.size)
+        doc.setTextColor(0, 0, 0)
+        doc.text(regFit.text, regX, headerTop + 23.2)
+      }
+    }
+  }
+
+  const titleTop = headerTop + bannerH
+  doc.setFillColor(242, 242, 242)
+  doc.rect(M, titleTop, CONTENT_W, titleH, 'F')
+  doc.setDrawColor(0, 0, 0)
   doc.setLineWidth(0.4)
-  doc.line(M + 112, y + 4, M + 112, y + bandH - 4)
-
-  const rowStep = 4.4
-  let ly = y + bandH / 2 - ((labels.length - 1) * rowStep) / 2 + 1.1
-  doc.setFontSize(8.2)
-  labels.forEach(([label, value]) => {
-    doc.setTextColor(190, 208, 240)
-    doc.text(label, M + 117, ly)
-    doc.setTextColor(255, 255, 255)
-    doc.text(fitOneLine(doc, String(value), 40), M + 147, ly)
-    ly += rowStep
-  })
+  doc.rect(M, headerTop, CONTENT_W, bannerH + titleH, 'S')
+  doc.line(M, titleTop, M + CONTENT_W, titleTop)
+  doc.setFont(font, 'normal')
+  doc.setFontSize(10)
   doc.setTextColor(0, 0, 0)
-  return y + bandH + 3
+  strong(doc, title, textX, titleTop + titleH / 2 + PT * 10 * 0.34)
+  const titleW = doc.getTextWidth(title) + 0.3
+  const metaFit = fitLine(metaText, rightEdgeX - (textX + titleW + 8), 8, 6)
+  if (metaFit.text) {
+    doc.setFontSize(metaFit.size)
+    doc.setTextColor(0, 0, 0)
+    strong(doc, metaFit.text, rightEdgeX, titleTop + titleH / 2 + PT * metaFit.size * 0.34, { align: 'right' })
+  }
+  doc.setTextColor(0, 0, 0)
+  return headerTop + bannerH + titleH
 }
 
 // Navy contact bar above the footer, the same as on the invoice and receipt.
@@ -155,18 +267,9 @@ export async function generateReportPdf(report, settings) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const font = await loadFont(doc)
 
-  const header = await drawHeader(doc, settings, 'invoice')
-  let y = header.bottomY
-
   const filterLabels = reportFilterLabels(data.billType, data.status)
-  const labelRows = [
-    [t('reports.from'), fromText],
-    [t('reports.to'), toText],
-    [t('reports.generated'), data.generatedAt || '\u2014'],
-  ]
-  if (data.billType) labelRows.push([t('reports.billType'), filterLabels.billType])
-  if (data.status) labelRows.push([t('reports.paymentStatus'), filterLabels.status])
-  y = drawTitleBar(doc, font, y, t('reports.pdfTitle'), labelRows) + 1
+  const metaText = `${t('reports.from')}: ${fromText}  |  ${t('reports.to')}: ${toText}`
+  let y = (await drawShopHeader(doc, font, settings, t('reports.pdfTitle'), metaText)) + 3
 
   // Clear note so the file is not treated as a GST return or filing. With a
   // bill type or status filter, also say which figures cover the full period.
@@ -179,7 +282,10 @@ export async function generateReportPdf(report, settings) {
     doc.text(lines, M, noteY)
     noteY += lines.length * 3.4
   }
+  drawNote(`${t('reports.generated')}: ${data.generatedAt || '\u2014'}`)
   drawNote(t('reports.auditorNote'))
+  if (data.billType) drawNote(`${t('reports.billType')}: ${filterLabels.billType}`)
+  if (data.status) drawNote(`${t('reports.paymentStatus')}: ${filterLabels.status}`)
   if (data.billType || data.status) drawNote(t('reports.filterNote'))
   doc.setTextColor(0, 0, 0)
   y = noteY + 2
