@@ -363,9 +363,11 @@ export default {
   'settings.tax.removeRate': 'Remove rate',
   'settings.tax.codesTitle': 'HSN and SAC codes',
   'settings.tax.hsnGoods': 'HSN code for goods (spare parts)',
-  'settings.tax.hsnGoodsHint': 'Optional. 4 to 8 digits.',
+  'settings.tax.hsnGoodsHint': 'Optional. 4 to 8 digits. Example: 8708 for motor vehicle parts.',
   'settings.tax.sacServices': 'SAC code for services (labour)',
-  'settings.tax.sacServicesHint': 'Optional. 6 digits.',
+  'settings.tax.sacServicesHint': 'Optional. 6 digits. Example: 998714 for motor vehicle repair services.',
+  'settings.tax.hsnGoods8705Note':
+    '8705 is the HSN for special purpose vehicles, not spare parts. Check with your CA and change it if needed. For example, 8708 is used for motor vehicle parts.',
   'settings.tax.optionsTitle': 'Invoice options',
   'settings.tax.roundOff': 'Round off grand total to the nearest rupee',
   'settings.tax.roundOffHint': 'Turn off to keep exact paise.',

@@ -11,6 +11,7 @@ import {
   lineFromSavedService,
 } from '../../utils/serviceCatalog.js'
 import { isNoChargeLine } from '../../utils/estimates.js'
+import { defaultHsnForCategory, nextHsnForCategory } from '../../utils/hsn.js'
 import { formatCurrency } from '../../utils/format.js'
 import { fieldError, inputClass } from '../settings/Fields.jsx'
 import ServiceCataloguePicker from './ServiceCataloguePicker.jsx'
@@ -47,6 +48,8 @@ export default function BillItemsEditor({
   billType = 'gst',
 }) {
   const { settings } = useSettings()
+  const tax = (settings && settings.tax) || {}
+  const defaultHsn = (category) => defaultHsnForCategory(tax, category)
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [collapsed, setCollapsed] = useState({})
   const [suggestAt, setSuggestAt] = useState('')
@@ -83,13 +86,18 @@ export default function BillItemsEditor({
   const addLine = (gi) => {
     updateItems((current) =>
       (current.length ? current : [EMPTY_GROUP]).map((group, index) =>
-        index === gi ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE }] } : group,
+        index === gi
+          ? { ...group, lines: [...(group.lines || []), { ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] }
+          : group,
       ),
     )
   }
 
   const addGroup = () => {
-    updateItems((current) => [...(current.length ? current : [EMPTY_GROUP]), { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE }] }])
+    updateItems((current) => [
+      ...(current.length ? current : [EMPTY_GROUP]),
+      { ...EMPTY_GROUP, lines: [{ ...EMPTY_LINE, hsnSac: defaultHsn('labour') }] },
+    ])
     setCollapsed({})
   }
 
@@ -157,11 +165,18 @@ export default function BillItemsEditor({
   }, [suggestAt, groups, savedServices, catalog])
 
   const applySuggestion = (gi, li, suggestion) => {
+    const currentLine = groups[gi] && Array.isArray(groups[gi].lines) ? groups[gi].lines[li] : null
     patchLine(gi, li, {
       description: suggestion.line.description,
       category: suggestion.line.category,
       rate: suggestion.line.rate,
       gstPercent: suggestion.line.gstPercent,
+      hsnSac: nextHsnForCategory(
+        currentLine && currentLine.hsnSac,
+        tax,
+        (currentLine && currentLine.category) || 'labour',
+        suggestion.line.category,
+      ),
       priceMode: 'priced',
     })
     setSuggestAt('')
@@ -366,7 +381,12 @@ export default function BillItemsEditor({
                                 patchLine(gi, li, {
                                   category,
                                   gstPercent: defaultGstPercent(category),
-                                  ...(String(line.hsnSac || '').trim() ? {} : { hsnSac: defaultHsn(category) }),
+                                  hsnSac: nextHsnForCategory(
+                                    line.hsnSac,
+                                    tax,
+                                    line.category || 'labour',
+                                    category,
+                                  ),
                                 })
                               }}
                                 className={inputClass(false)}
