@@ -260,13 +260,46 @@ test('backup and restore keep existing records, raise counters only and split pa
         { id: 'c1', data: existingCustomer },
         { id: 'c2', data: { name: 'New Customer', mobile: '9000000001' } },
       ],
+      vehicles: [
+        {
+          id: 'v2',
+          data: {
+            regNo: 'TN09AB1234',
+            make: 'Maruti',
+            makeLower: 'maruti',
+            model: 'Swift',
+            modelLower: 'swift',
+            year: 2020,
+            customerId: 'c2',
+            customerName: 'New Customer',
+          },
+        },
+      ],
       invoices: [
         { id: 'i1', data: existingInvoice },
         {
           id: 'i2',
           data: {
             invoiceNo: 'JMS/26-27/0002',
+            customerId: 'c2',
+            customerName: 'New Customer',
+            customerNameLower: 'new customer',
+            vehicleId: 'v2',
+            vehicleRegNo: 'TN09AB1234',
+            date: '2026-12-01',
+            odometer: null,
+            items: [],
+            subtotal: 500,
+            gstByRate: [],
+            totalGst: 0,
+            discount: 0,
+            roundOff: 0,
             grandTotal: 500,
+            sparesSubtotal: 0,
+            labourSubtotal: 500,
+            machineriesSubtotal: 0,
+            terms: '',
+            settingsVersionId: '',
             paidAmount: 500,
             balance: 0,
             status: 'paid',
@@ -301,6 +334,7 @@ test('backup and restore keep existing records, raise counters only and split pa
     ['c1', 'skipExisting'],
     ['c2', 'create'],
   ])
+  assert.deepEqual(byCollection.vehicles.map((item) => [item.id, item.action]), [['v2', 'create']])
   assert.deepEqual(byCollection.invoices.map((item) => [item.id, item.action]), [
     ['i1', 'skipExisting'],
     ['i2', 'create'],
@@ -310,7 +344,7 @@ test('backup and restore keep existing records, raise counters only and split pa
     ['receipt_26-27', 'skipExisting', undefined],
   ])
   const summary = summarizeRestore(plan)
-  assert.equal(summary.add, 3)
+  assert.equal(summary.add, 4)
   // c1, i1, p1 and the higher receipt counter already exist.
   assert.equal(summary.existed, 4)
   // The existing records are not changed by planning.
@@ -323,7 +357,7 @@ test('backup and restore keep existing records, raise counters only and split pa
   assert.equal(steps.initial.paidAmount, 0)
   assert.equal(steps.initial.balance, 500)
   assert.deepEqual(steps.summary, { paidAmount: 500, balance: 0, status: 'paid', version: 2 })
-  const prepared = prepareRestoreData(steps.initial, 'tester@example.com', 'SERVER_TIME')
+  const prepared = prepareRestoreData(steps.initial, 'tester@example.com', 'SERVER_TIME', 'invoices')
   assert.equal(prepared.createdAt, 'SERVER_TIME')
   assert.equal(prepared.createdBy, 'tester@example.com')
   assert.equal(parsed.backup.collections.invoices.find((entry) => entry.id === 'i2').data.status, 'paid')

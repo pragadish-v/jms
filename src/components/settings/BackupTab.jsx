@@ -11,11 +11,12 @@ import {
   backupCounts,
   backupFilename,
   backupReminder,
-  parseBackupText,
 } from '../../utils/backup.js'
 import {
+  addBackupChecksum,
   backupSizeText,
   driveErrorKey,
+  parseBackupFileText,
   parseDriveBackupText,
 } from '../../utils/driveBackup.js'
 import { formatDateTime } from '../../utils/format.js'
@@ -55,6 +56,27 @@ function backupErrorMessage(error) {
   }
   if (code === 'permission-denied') return t('settings.backup.error.permission')
   return t('settings.backup.error.failed')
+}
+
+// Readable text for one skipped record reason from the restore plan.
+function reasonText(issue) {
+  const key = `settings.backup.reason.${issue.reason || 'notRestored'}`
+  const label = t(key)
+  const text = label === key ? t('settings.backup.reason.notRestored') : label
+  return issue.field ? `${text} (${issue.field})` : text
+}
+
+// Readable text for one failed write code from Firestore.
+function failureText(code) {
+  const keys = {
+    'permission-denied': 'settings.backup.code.permissionDenied',
+    'invalid-argument': 'settings.backup.code.invalidArgument',
+    'not-found': 'settings.backup.code.notFound',
+    unavailable: 'settings.backup.code.unavailable',
+    'failed-precondition': 'settings.backup.code.failedPrecondition',
+  }
+  const key = keys[String(code || '')]
+  return key ? t(key) : t('settings.backup.code.other')
 }
 
 function CountRow({ label, value, tone = 'slate' }) {
@@ -189,7 +211,9 @@ export default function BackupTab() {
       const backup = await exportBackup(email, {
         onProgress: (done, total) => setExportStep(`${done}/${total}`),
       })
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+      // A manual backup also gets a checksum. Restore checks it when present.
+      const signed = await addBackupChecksum(backup)
+      const blob = new Blob([JSON.stringify(signed, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -236,7 +260,7 @@ export default function BackupTab() {
         return
       }
       const text = await picked.text()
-      const parsed = parseBackupText(text)
+      const parsed = await parseBackupFileText(text)
       if (!parsed.ok) {
         setError(t(parsed.error))
         return
@@ -683,6 +707,34 @@ export default function BackupTab() {
                 tone={result.failed > 0 ? 'bad' : 'slate'}
               />
             </div>
+            {result.failures && result.failures.length > 0 && (
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-700">
+                  {t('settings.backup.failedListTitle')}
+                </p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {result.failures.map((failure, index) => (
+                    <li key={`${failure.collection}-${failure.id}-${failure.step || 'create'}-${index}`}>
+                      {collectionLabel(failure.collection)} · {failure.id} · {failureText(failure.code)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {result.issues && result.issues.length > 0 && (
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {t('settings.backup.notRestoredListTitle')}
+                </p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {result.issues.map((issue, index) => (
+                    <li key={`${issue.collection}-${issue.id}-${index}`}>
+                      {collectionLabel(issue.collection)} · {issue.id} · {reasonText(issue)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         )}
 
