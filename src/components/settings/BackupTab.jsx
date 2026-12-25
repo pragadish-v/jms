@@ -11,6 +11,7 @@ import {
   backupCounts,
   backupFilename,
   backupReminder,
+  findBackupIssues,
 } from '../../utils/backup.js'
 import {
   addBackupChecksum,
@@ -188,7 +189,13 @@ export default function BackupTab() {
         setError(t('settings.backup.emptyFile'))
         return
       }
-      setFile({ name: item.name, backup: parsed.backup, rows, source: 'drive' })
+      setFile({
+        name: item.name,
+        backup: parsed.backup,
+        rows,
+        issues: findBackupIssues(parsed.backup),
+        source: 'drive',
+      })
     } catch (e) {
       setError(t(driveErrorKey(e)))
     } finally {
@@ -270,7 +277,13 @@ export default function BackupTab() {
         setError(t('settings.backup.emptyFile'))
         return
       }
-      setFile({ name: picked.name, backup: parsed.backup, rows, source: 'manual' })
+      setFile({
+        name: picked.name,
+        backup: parsed.backup,
+        rows,
+        issues: findBackupIssues(parsed.backup),
+        source: 'manual',
+      })
     } catch {
       setError(t('settings.backup.error.read'))
     } finally {
@@ -626,6 +639,31 @@ export default function BackupTab() {
                   </tbody>
                 </table>
               </div>
+
+              {file.issues && file.issues.length > 0 && (
+                <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-100">
+                  <p className="font-semibold">
+                    {t('settings.backup.issuesNote', { count: file.issues.length })}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {file.issues.slice(0, 12).map((issue, index) => (
+                      <li key={`${issue.collection}-${issue.id}-${index}`} className="break-words">
+                        {t('settings.backup.issueLine', {
+                          collection: collectionLabel(issue.collection),
+                          id: issue.id,
+                          reason: reasonText(issue),
+                        })}
+                        {issue.detail ? ` (${issue.detail})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                  {file.issues.length > 12 && (
+                    <p className="mt-1">
+                      {t('settings.backup.moreIssues', { count: file.issues.length - 12 })}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <button

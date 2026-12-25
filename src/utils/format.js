@@ -78,6 +78,15 @@ export function parseDocumentDate(value) {
   return toDate(value)
 }
 
+// Local calendar date key: YYYY-MM-DD in the computer's own timezone.
+export function localDateString(value = new Date()) {
+  const date = parseDocumentDate(value)
+  if (!date) return ''
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
 // Financial year label with April start: 18-Dec-2026 -> "2026-27" style short "26-27".
 // A document date in YYYY-MM-DD form is read as a local date.
 export function financialYearShort(value = new Date()) {

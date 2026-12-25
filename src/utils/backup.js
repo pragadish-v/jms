@@ -175,6 +175,63 @@ export function buildBackup({ collections = {}, exportedAt = new Date(), exporte
 
 // Read a backup file text. Returns { ok: true, backup } or
 // { ok: false, error } where error is an i18n key.
+// Validate the backup object before any write starts. Returns { ok, errors }
+// where each error is { code, collection, id }. A hard error stops the restore.
+export function validateBackupStructure(backup) {
+  const errors = []
+  const add = (code, collection = '', id = '') => errors.push({ code, collection, id })
+  if (!isPlainObject(backup)) return { ok: false, errors: [{ code: 'invalidFormat', collection: '', id: '' }] }
+  if (backup.app !== BACKUP_APP || backup.kind !== BACKUP_KIND) add('invalidFormat')
+  if (backup.formatVersion !== BACKUP_FORMAT_VERSION) {
+    add(Number(backup.formatVersion) > BACKUP_FORMAT_VERSION ? 'invalidVersion' : 'invalidFormat')
+  }
+  if (!isPlainObject(backup.collections)) {
+    add('invalidFormat')
+    return { ok: false, errors }
+  }
+  for (const name of EXPORT_COLLECTIONS) {
+    const source = backup.collections[name]
+    if (source === undefined || source === null) continue
+    if (!Array.isArray(source)) {
+      add('invalidFormat', name)
+      continue
+    }
+    const seen = new Set()
+    for (const entry of source) {
+      const id = entry && entry.id
+      if (!isPlainObject(entry) || !isValidDocId(id) || !isPlainObject(entry.data)) {
+        add('invalidRecord', name, typeof id === 'string' ? id : '')
+        continue
+      }
+      if (name === 'settings' && id !== BACKUP_SETTINGS_ID) {
+        add('invalidRecord', name, id)
+        continue
+      }
+      if (seen.has(id)) {
+        add('duplicateId', name, id)
+        continue
+      }
+      seen.add(id)
+    }
+  }
+  return { ok: errors.length === 0, errors }
+}
+
+// Problems inside the backup file that can be seen without the cloud copy:
+// duplicate document numbers, missing document numbers and invalid records.
+// The preview shows this list before restore; planRestore skips these records.
+export function findBackupIssues(backup) {
+  const plan = planRestore(backup, {})
+  return summarizeRestore(plan)
+    .issues.filter((issue) => issue.action === 'skipInvalid' || issue.action === 'skipDuplicate')
+    .map((issue) => ({
+      collection: issue.collection,
+      id: issue.id,
+      reason: issue.reason,
+      ...(issue.detail ? { detail: issue.detail } : {}),
+    }))
+}
+
 export function parseBackupText(text) {
   if (typeof text !== 'string' || !text.trim()) {
     return { ok: false, error: 'settings.backup.error.invalidFile' }
@@ -307,7 +364,11 @@ function normalizeVehicle(d, context) {
   if (!customerId) return invalid('missingField', 'customerId')
   const customer = context.customers.get(customerId)
   const customerName = cleanText(d.customerName) || cleanText(customer && customer.name)
-  if (!customerName || customerName.length > 120) return invalid('missingField', 'customerName')
+  if (!customerName || customerName.length > 120) {
+    return context.customers.has(customerId)
+      ? invalid('missingField', 'customerName')
+      : invalid('missingCustomer', 'customerId')
+  }
   const out = {
     regNo,
     make,
@@ -329,7 +390,7 @@ function normalizeVehicle(d, context) {
 
 function normalizeJobCard(d, context) {
   const jobCardNo = cleanText(d.jobCardNo)
-  if (!jobCardNo || jobCardNo.length > 40) return invalid('missingField', 'jobCardNo')
+  if (!jobCardNo || jobCardNo.length > 40) return invalid('missingNumber', 'jobCardNo')
   const customerId = cleanText(d.customerId)
   if (!customerId) return invalid('missingField', 'customerId')
   const vehicleId = cleanText(d.vehicleId)
@@ -337,9 +398,17 @@ function normalizeJobCard(d, context) {
   const customer = context.customers.get(customerId)
   const vehicle = context.vehicles.get(vehicleId)
   const customerName = cleanText(d.customerName) || cleanText(customer && customer.name)
-  if (!customerName || customerName.length > 120) return invalid('missingField', 'customerName')
+  if (!customerName || customerName.length > 120) {
+    return context.customers.has(customerId)
+      ? invalid('missingField', 'customerName')
+      : invalid('missingCustomer', 'customerId')
+  }
   const vehicleRegNo = normalizeRegNo(d.vehicleRegNo || (vehicle && vehicle.regNo))
-  if (!REG_NO_RE.test(vehicleRegNo)) return invalid('invalidRegno', 'vehicleRegNo')
+  if (!REG_NO_RE.test(vehicleRegNo)) {
+    return !vehicle && !cleanText(d.vehicleRegNo)
+      ? invalid('missingVehicle', 'vehicleId')
+      : invalid('invalidRegno', 'vehicleRegNo')
+  }
   const complaint = cleanText(d.complaint)
   if (!complaint || complaint.length > 1000) return invalid('missingField', 'complaint')
   const status = cleanText(d.status) || 'received'
@@ -366,7 +435,7 @@ function normalizeJobCard(d, context) {
 
 function normalizeEstimate(d, context) {
   const estimateNo = cleanText(d.estimateNo)
-  if (!estimateNo || estimateNo.length > 40) return invalid('missingField', 'estimateNo')
+  if (!estimateNo || estimateNo.length > 40) return invalid('missingNumber', 'estimateNo')
   const customerId = cleanText(d.customerId)
   if (!customerId) return invalid('missingField', 'customerId')
   const vehicleId = cleanText(d.vehicleId)
@@ -374,9 +443,17 @@ function normalizeEstimate(d, context) {
   const customer = context.customers.get(customerId)
   const vehicle = context.vehicles.get(vehicleId)
   const customerName = cleanText(d.customerName) || cleanText(customer && customer.name)
-  if (!customerName || customerName.length > 120) return invalid('missingField', 'customerName')
+  if (!customerName || customerName.length > 120) {
+    return context.customers.has(customerId)
+      ? invalid('missingField', 'customerName')
+      : invalid('missingCustomer', 'customerId')
+  }
   const vehicleRegNo = normalizeRegNo(d.vehicleRegNo || (vehicle && vehicle.regNo))
-  if (!REG_NO_RE.test(vehicleRegNo)) return invalid('invalidRegno', 'vehicleRegNo')
+  if (!REG_NO_RE.test(vehicleRegNo)) {
+    return !vehicle && !cleanText(d.vehicleRegNo)
+      ? invalid('missingVehicle', 'vehicleId')
+      : invalid('invalidRegno', 'vehicleRegNo')
+  }
   const status = cleanText(d.status) || 'draft'
   if (!ESTIMATE_STATUSES.includes(status)) return invalid('invalidStatus', 'status')
   if (d.documentType !== undefined && d.documentType !== null && d.documentType !== '' &&
@@ -429,7 +506,7 @@ function normalizeEstimate(d, context) {
 
 function normalizeInvoice(d, context) {
   const invoiceNo = cleanText(d.invoiceNo)
-  if (!invoiceNo || invoiceNo.length > 40) return invalid('missingField', 'invoiceNo')
+  if (!invoiceNo || invoiceNo.length > 40) return invalid('missingNumber', 'invoiceNo')
   const customerId = cleanText(d.customerId)
   if (!customerId) return invalid('missingField', 'customerId')
   const vehicleId = cleanText(d.vehicleId)
@@ -437,9 +514,17 @@ function normalizeInvoice(d, context) {
   const customer = context.customers.get(customerId)
   const vehicle = context.vehicles.get(vehicleId)
   const customerName = cleanText(d.customerName) || cleanText(customer && customer.name)
-  if (!customerName || customerName.length > 120) return invalid('missingField', 'customerName')
+  if (!customerName || customerName.length > 120) {
+    return context.customers.has(customerId)
+      ? invalid('missingField', 'customerName')
+      : invalid('missingCustomer', 'customerId')
+  }
   const vehicleRegNo = normalizeRegNo(d.vehicleRegNo || (vehicle && vehicle.regNo))
-  if (!REG_NO_RE.test(vehicleRegNo)) return invalid('invalidRegno', 'vehicleRegNo')
+  if (!REG_NO_RE.test(vehicleRegNo)) {
+    return !vehicle && !cleanText(d.vehicleRegNo)
+      ? invalid('missingVehicle', 'vehicleId')
+      : invalid('invalidRegno', 'vehicleRegNo')
+  }
   const date =
     typeof d.date === 'string' && d.date.length > 0 && d.date.length <= 20
       ? d.date
@@ -512,9 +597,10 @@ function normalizeInvoice(d, context) {
 
 function normalizePayment(d, context) {
   const receiptNo = cleanText(d.receiptNo)
-  if (!receiptNo || receiptNo.length > 40) return invalid('missingField', 'receiptNo')
+  if (!receiptNo || receiptNo.length > 40) return invalid('missingNumber', 'receiptNo')
   const invoiceId = cleanText(d.invoiceId)
   if (!invoiceId) return invalid('missingField', 'invoiceId')
+  if (!context.invoices.has(invoiceId)) return invalid('missingInvoice', 'invoiceId')
   const invoice = context.invoices.get(invoiceId)
   const invoiceNo = cleanText(d.invoiceNo) || cleanText(invoice && invoice.invoiceNo)
   if (!invoiceNo || invoiceNo.length > 40) return invalid('missingField', 'invoiceNo')
@@ -553,9 +639,10 @@ function normalizePayment(d, context) {
 
 function normalizeCreditNote(d, context) {
   const creditNoteNo = cleanText(d.creditNoteNo)
-  if (!creditNoteNo || creditNoteNo.length > 40) return invalid('missingField', 'creditNoteNo')
+  if (!creditNoteNo || creditNoteNo.length > 40) return invalid('missingNumber', 'creditNoteNo')
   const invoiceId = cleanText(d.invoiceId)
   if (!invoiceId) return invalid('missingField', 'invoiceId')
+  if (!context.invoices.has(invoiceId)) return invalid('missingInvoice', 'invoiceId')
   const invoice = context.invoices.get(invoiceId)
   const invoiceNo = cleanText(d.invoiceNo) || cleanText(invoice && invoice.invoiceNo)
   if (!invoiceNo || invoiceNo.length > 40) return invalid('missingField', 'invoiceNo')
@@ -690,6 +777,9 @@ export function planRestore(backup, existingByCollection = {}) {
         }
         return { id, action: 'skipExisting' }
       }
+      if (name === 'settings' && id !== BACKUP_SETTINGS_ID) {
+        return { id, action: 'skipInvalid', reason: 'invalidSettings', field: 'id' }
+      }
       if (exists) return { id, action: 'skipExisting' }
 
       const normalized = normalizeRestoreRecord(name, data, context)
@@ -707,6 +797,7 @@ export function planRestore(backup, existingByCollection = {}) {
             action: 'skipDuplicate',
             reason: first.from === 'existing' ? 'numberExists' : 'duplicateNumber',
             field: numberField,
+            detail: record[numberField],
           }
         }
       }
@@ -761,6 +852,7 @@ export function summarizeRestore(plan) {
           action: item.action,
           reason: item.reason || 'notRestored',
           field: item.field || '',
+          detail: item.detail || '',
         })
       }
     }
@@ -780,10 +872,13 @@ export function summarizeRestore(plan) {
 // write is enough.
 export function invoiceRestoreSteps(data) {
   const source = data || {}
-  const grandTotal = Number(source.grandTotal) || 0
-  const paidAmount = Number(source.paidAmount) || 0
+  const grandTotal = Math.max(0, round2(Number(source.grandTotal) || 0))
+  const paidAmount = Math.min(grandTotal, Math.max(0, round2(Number(source.paidAmount) || 0)))
   const savedBalance = Number(source.balance)
-  const balance = Number.isFinite(savedBalance) ? savedBalance : Math.max(0, grandTotal - paidAmount)
+  const maxBalance = round2(Math.max(0, grandTotal - paidAmount))
+  const balance = Number.isFinite(savedBalance)
+    ? Math.min(maxBalance, Math.max(0, round2(savedBalance)))
+    : maxBalance
   const version = Number(source.version) || 1
   const status = source.status || 'unpaid'
   const needsSummary =
@@ -792,8 +887,8 @@ export function invoiceRestoreSteps(data) {
 
   const initial = { ...source, status: 'unpaid', paidAmount: 0, balance: grandTotal, version: 1 }
   const summary = {
-    paidAmount: Math.max(0, round2(paidAmount)),
-    balance: Math.min(grandTotal, Math.max(0, round2(balance))),
+    paidAmount,
+    balance,
     status,
     version: version > 1 ? Math.floor(version) : 2,
   }

@@ -16,6 +16,7 @@ import {
   planRestore,
   summarizeRestore,
   toBackupValue,
+  validateBackupStructure,
 } from '../../utils/backup.js'
 
 const CHUNK_SIZE = 400
@@ -25,20 +26,6 @@ function fail(code, extra) {
   error.code = code
   if (extra) Object.assign(error, extra)
   return error
-}
-
-function isBackupObject(backup) {
-  return (
-    Boolean(backup) &&
-    typeof backup === 'object' &&
-    !Array.isArray(backup) &&
-    backup.app === BACKUP_APP &&
-    backup.kind === BACKUP_KIND &&
-    backup.formatVersion === BACKUP_FORMAT_VERSION &&
-    Boolean(backup.collections) &&
-    typeof backup.collections === 'object' &&
-    !Array.isArray(backup.collections)
-  )
 }
 
 // Read all collections, one after the other. settings/access is left out.
@@ -139,7 +126,9 @@ function firestoreIo() {
 export async function restoreBackup(backup, userEmail, { onProgress, io } = {}) {
   if (!io && !db) throw fail('not-configured')
   if (!userEmail) throw fail('not-signed-in')
-  if (!isBackupObject(backup)) throw fail('invalid-backup')
+  // Validate the whole file before anything is read or written.
+  const structure = validateBackupStructure(backup)
+  if (!structure.ok) throw fail('invalid-backup', { errors: structure.errors })
 
   const adapter = io || firestoreIo()
   const timestamp = adapter.timestamp ? adapter.timestamp() : serverTimestamp()
@@ -147,6 +136,12 @@ export async function restoreBackup(backup, userEmail, { onProgress, io } = {}) 
   const plan = planRestore(backup, existing)
   const summary = summarizeRestore(plan)
   const writes = buildRestoreWrites(plan, userEmail, timestamp)
+  const skippedItems = summary.issues.map((issue) => ({
+    collection: issue.collection,
+    id: issue.id,
+    reason: issue.reason || 'invalidRecord',
+    ...(issue.field ? { detail: issue.field } : {}),
+  }))
 
   const failures = []
   const failureOf = (write, error, step) => ({
@@ -154,6 +149,8 @@ export async function restoreBackup(backup, userEmail, { onProgress, io } = {}) 
     id: write.id,
     code: (error && error.code) || 'error',
     step: step || 'create',
+    stage: step === 'summary' ? 'payment-summary' : step || 'create',
+    message: String((error && error.message) || '').slice(0, 200),
   })
   let done = 0
   for (let index = 0; index < writes.length; index += CHUNK_SIZE) {
@@ -212,5 +209,6 @@ export async function restoreBackup(backup, userEmail, { onProgress, io } = {}) 
     failed: failures.length,
     failures,
     issues: summary.issues,
+    skippedItems,
   }
 }

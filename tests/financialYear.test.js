@@ -79,12 +79,17 @@ test('the April boundary starts a new counter and never renumbers history', () =
   assert.equal(buildDocumentNumber('JMS', marchFy, nextSerialFromCounter(41, 25), 4), 'JMS/26-27/0042')
 })
 
-test('invoice, payment and credit note services use the document date for the financial year', () => {
+test('invoice, payment, credit note and estimate services use the document date for the financial year', () => {
   const invoiceSource = readFileSync(new URL('../src/services/firebase/invoices.js', import.meta.url), 'utf8')
   const estimateSource = readFileSync(new URL('../src/services/firebase/estimates.js', import.meta.url), 'utf8')
-  assert.equal(invoiceSource.includes('financialYearShort(data.date || today())'), true)
-  assert.equal((invoiceSource.match(/financialYearShort\(data\.date \|\| today\(\)\)/g) || []).length, 3)
-  assert.equal(/financialYearShort\(\)/.test(invoiceSource), false)
-  assert.equal(estimateSource.includes('financialYearShort(data.date ||'), true)
-  assert.equal(/financialYearShort\(\)/.test(estimateSource), false)
+  const jobCardSource = readFileSync(new URL('../src/services/firebase/jobCards.js', import.meta.url), 'utf8')
+  // Invoice, payment receipt and credit note each plan numbering from the document date.
+  assert.equal((invoiceSource.match(/documentNumbering\(\{/g) || []).length, 3)
+  assert.equal((invoiceSource.match(/date: docDate/g) || []).length >= 3, true)
+  assert.equal(/documentNumbering\(\{[^}]*date: undefined/.test(invoiceSource), false)
+  // Estimates and quotations pass the estimate date. Job cards have no date field.
+  assert.equal(estimateSource.includes('documentNumbering({'), true)
+  assert.equal(estimateSource.includes('date: docDate'), true)
+  assert.equal(jobCardSource.includes('documentNumbering({'), true)
+  assert.equal(jobCardSource.includes('date: createdDate'), true)
 })

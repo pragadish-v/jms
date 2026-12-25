@@ -106,6 +106,12 @@ export async function parseBackupFileText(text) {
   return parseBackupText(text)
 }
 
+// Name used by the backup screen for manual download files. Same checks as
+// Drive files: verify the checksum when present, accept older files without it.
+export function parseDownloadedBackupText(text) {
+  return parseBackupFileText(text)
+}
+
 // Automatic backup is due when there is no saved time or the last backup is
 // older than intervalMs. A future time (clock change) is not treated as due.
 export function driveBackupDue(lastBackupAt, now = new Date(), intervalMs = DRIVE_AUTO_INTERVAL_MS) {

@@ -13,14 +13,10 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { normalizeSettings } from '../../utils/settings.js'
-import { financialYearShort, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
+import { localDateString, normalizeName, normalizeNameLower, normalizeRegNo } from '../../utils/format.js'
 import { findRecordsByVehicleTerm } from './vehicles.js'
 import { prefixEnd } from '../../utils/customerVehicle.js'
-import {
-  buildDocumentNumber,
-  nextSerialFromCounter,
-  resolveNumberingSeries,
-} from '../../utils/settings.js'
+import { counterDocumentId, documentNumbering } from '../../utils/settings.js'
 import {
   ESTIMATE_STATUSES,
   computeEstimateTotals,
@@ -60,9 +56,8 @@ export async function createEstimate(input, userEmail, settings) {
   const settingsRef = doc(db, 'settings', 'business')
   const customerRef = doc(db, 'customers', data.customerId)
   const vehicleRef = doc(db, 'vehicles', data.vehicleId)
-  // The financial year comes from the document date, so boundary dates and
-  // back-dated estimates use the correct yearly counter series.
-  const fy = financialYearShort(data.date || new Date().toISOString().slice(0, 10))
+  // The financial year comes from the estimate/quotation date, not the clock.
+  const docDate = data.date || localDateString()
   const estimateRef = doc(estimatesCol())
   let estimateNo = ''
   let customerName = data.customerName
@@ -75,8 +70,11 @@ export async function createEstimate(input, userEmail, settings) {
     // which counter this document uses.
     const settingsSnap = await transaction.get(settingsRef)
     const resolvedSettings = normalizeSettings(settingsSnap.exists() ? settingsSnap.data() : normalizedSettings)
-    const series = resolveNumberingSeries(data.documentType, resolvedSettings.numbering)
-    const counterRef = doc(db, 'counters', `${series.counterKey}_${fy}`)
+    const counterRef = doc(
+      db,
+      'counters',
+      counterDocumentId(data.documentType, resolvedSettings.numbering, docDate),
+    )
 
     const customerSnap = await transaction.get(customerRef)
     const vehicleSnap = await transaction.get(vehicleRef)
@@ -94,16 +92,14 @@ export async function createEstimate(input, userEmail, settings) {
 
     // A started counter always goes up by one. A new series uses its saved
     // starting number. Old issued numbers are never changed.
-    const nextSerial = nextSerialFromCounter(
-      counterSnap.exists() ? counterSnap.data().value : 0,
-      series.start,
-    )
-    estimateNo = buildDocumentNumber(
-      series.prefix,
-      fy,
-      nextSerial,
-      resolvedSettings.numbering.digits,
-    )
+    const numbering = documentNumbering({
+      kind: data.documentType,
+      numbering: resolvedSettings.numbering,
+      date: docDate,
+      counterValue: counterSnap.exists() ? counterSnap.data().value : 0,
+    })
+    const nextSerial = numbering.serial
+    estimateNo = numbering.number
 
     const withNames = { ...data, customerName, customerNameLower: normalizeName(customerName).toLowerCase(), vehicleRegNo }
     const totals = computeEstimateTotals(withNames, resolvedSettings)
@@ -121,7 +117,7 @@ export async function createEstimate(input, userEmail, settings) {
       customerNameLower: normalizeName(customerName).toLowerCase(),
       vehicleId: data.vehicleId,
       vehicleRegNo,
-      date: data.date || new Date().toISOString().slice(0, 10),
+      date: docDate,
       validTill,
       odometer: data.odometer,
       jobCardNo: data.jobCardNo,
